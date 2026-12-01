@@ -1,0 +1,21 @@
+# Entorno virtual de Pinokio
+env/
+__pycache__/
+*.pyc
+
+# Datos locales: nunca se suben
+entrada/*
+!entrada/.gitkeep
+salidas/*
+!salidas/.gitkeep
+proyectos/*
+!proyectos/.gitkeep
+modelos/*
+!modelos/.gitkeep
+
+# Varios
+.DS_Store
+Thumbs.db
+ENVIRONMENT
+node_modules/
+*.log

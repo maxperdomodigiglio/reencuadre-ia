@@ -1,0 +1,22 @@
+# Reencuadre IA — dependencias (binarios precompilados para Windows, macOS y Linux, Python 3.11)
+# PyTorch con CUDA lo instala torch.js (después de esto), según la placa.
+
+# Servidor local del editor
+fastapi>=0.110
+uvicorn>=0.29
+python-multipart>=0.0.9
+
+# Cálculo
+numpy>=1.24
+scipy>=1.10
+opencv-python>=4.8
+
+# Reconocimiento y seguimiento de sujetos (YOLO11 + ByteTrack)
+ultralytics>=8.3.0
+lap>=0.5.12
+
+# Lectura de información del video
+av>=12.0
+
+# FFmpeg incluido (binario estático con libx264, x265 y NVENC): no hace falta instalarlo aparte
+imageio-ffmpeg>=0.5

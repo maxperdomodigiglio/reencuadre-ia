@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reencuadre IA</title>
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="barra">
+    <div class="marca"><span class="logo" aria-hidden="true"></span>Reencuadre IA</div>
+    <label class="sr" for="selProyecto">Proyecto</label>
+    <select id="selProyecto" title="Proyectos"></select>
+    <button id="btnBorrar" class="chico" title="Borrar este proyecto (no borra tu video original)" hidden>🗑</button>
+    <button id="btnNuevo" class="primario">+ Abrir video</button>
+    <div class="espacio"></div>
+    <span id="chipGpu" class="chip">…</span>
+  </header>
+
+  <main>
+    <!-- Inicio / abrir video -->
+    <section id="vistaInicio" class="vista">
+      <div class="tarjeta inicio">
+        <h1>Optical flow, seguimiento y reencuadre vertical</h1>
+        <p class="sub">Abrí un video: la app separa las tomas, reconoce a los sujetos y te deja elegir a quién seguir en cada una.
+          Después renderizás en 9:16 (o 4:5, 1:1) con cámaras lentas suaves y, si querés, en 4K.</p>
+        <div class="abrir">
+          <h2>1 · Videos en la carpeta <code>entrada</code></h2>
+          <p class="sub">Copiá tus videos ahí (en Pinokio: menú <b>Carpeta de entrada</b>) y aparecen acá.</p>
+          <div id="listaEntrada" class="lista-entrada"><p class="vacio">No hay videos en la carpeta de entrada.</p></div>
+          <h2>2 · O pegá la ruta del archivo</h2>
+          <form id="formRuta" class="fila-form">
+            <input id="inpRuta" type="text" placeholder="C:\Users\vos\Videos\mi_video.mov" aria-label="Ruta del video">
+            <button class="primario" type="submit">Abrir</button>
+          </form>
+          <h2>3 · O subilo desde el navegador</h2>
+          <label class="soltar" id="zonaSoltar">
+            <input id="inpArchivo" type="file" accept="video/*" hidden>
+            <span>Soltá un video acá o tocá para elegir</span>
+            <progress id="progSubida" max="1" value="0" hidden></progress>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- Análisis -->
+    <section id="vistaAnalizar" class="vista" hidden>
+      <div class="tarjeta inicio">
+        <h1 id="anaNombre"></h1>
+        <p id="anaInfo" class="sub"></p>
+        <p class="sub">El análisis crea una vista previa liviana, separa las tomas, detecta cuadros repetidos (cámaras lentas)
+          y reconoce a cada sujeto. Con GPU tarda más o menos lo que dura el video.</p>
+        <button id="btnAnalizar" class="primario grande">Analizar video</button>
+        <div id="anaProg" class="prog" hidden><div class="prog-barra"><i></i></div><span></span>
+          <button class="chico" id="btnCancelarAna">Cancelar</button></div>
+      </div>
+    </section>
+
+    <!-- Editor -->
+    <section id="vistaEditor" class="vista editor" hidden>
+      <div class="col-orig">
+        <div class="caja-orig" id="cajaOrig">
+          <video id="video" playsinline preload="auto" muted></video>
+          <canvas id="overlay" tabindex="0" aria-label="Video original: tocá un sujeto para seguirlo desde ese momento, o arrastrá el recuadro para corregirlo"></canvas>
+        </div>
+        <div class="controles">
+          <button id="btnInicio" title="Inicio de la toma (Inicio)">⏮</button>
+          <button id="btnAtras" title="Cuadro anterior (←)">◀︎</button>
+          <button id="btnPlay" class="primario" title="Reproducir (espacio)">▶︎</button>
+          <button id="btnAdelante" title="Cuadro siguiente (→)">▶︎|</button>
+          <button id="btnFin" title="Toma siguiente (Fin)">⏭</button>
+          <span id="lblTiempo" class="tiempo">0:00.00</span>
+          <label class="check"><input type="checkbox" id="chkSujetos" checked> sujetos</label>
+          <label class="check"><input type="checkbox" id="chkSonido"> sonido</label>
+          <span class="espacio"></span>
+          <span class="ayuda">Tocá a alguien en el video = seguirlo desde acá · arrastrá el recuadro = corregir</span>
+        </div>
+        <canvas id="timeline" aria-label="Línea de tiempo"></canvas>
+        <div class="recortes">
+          <button id="btnIn" title="Marcar entrada (I)">[ Entrada</button>
+          <button id="btnOut" title="Marcar salida (O)">Salida ]</button>
+          <button id="btnRecortar" class="peligro" title="Eliminar el tramo marcado">✂ Eliminar tramo</button>
+          <button id="btnRecortarToma" title="Eliminar la toma actual entera">Eliminar toma</button>
+          <span id="lblMarcas" class="sub"></span>
+          <div id="listaRecortes" class="chips"></div>
+        </div>
+      </div>
+
+      <div class="col-vert">
+        <div class="titulo-col">Vista vertical</div>
+        <canvas id="vertical"></canvas>
+        <div class="seg" id="segAspecto" role="radiogroup" aria-label="Formato">
+          <button data-v="9:16" class="on">9:16</button><button data-v="4:5">4:5</button><button data-v="1:1">1:1</button><button data-v="16:9">16:9</button>
+        </div>
+      </div>
+
+      <aside class="panel">
+        <div class="bloque" id="panelToma">
+          <div class="bloque-tit"><span id="lblToma">Toma</span><button class="chico" id="btnResetToma">Restablecer</button></div>
+          <div class="seg modos" id="segModo" role="radiogroup" aria-label="Modo de encuadre">
+            <button data-v="auto">Automático</button><button data-v="sujeto">Seguir sujeto</button><button data-v="centro">Centrado</button><button data-v="fijo">Fijo</button>
+          </div>
+          <div id="boxFijo" hidden>
+            <button class="chico" id="btnFijoActual">Usar el recuadro de este momento</button>
+          </div>
+          <div class="sub" id="lblSujetos">Sujetos en esta toma (tocá uno para seguirlo toda la toma):
+            <label class="check"><input type="checkbox" id="chkTodos"> incluir vehículos</label></div>
+          <div id="gridSujetos" class="grid-sujetos"></div>
+          <div class="deslizadores">
+            <label>Zoom máximo <output id="oZoom">1.30</output><input type="range" id="rngZoom" min="1" max="2" step="0.05" value="1.3"></label>
+            <label>Tamaño del sujeto <output id="oTam">0.38</output><input type="range" id="rngTam" min="0.2" max="0.7" step="0.02" value="0.38"></label>
+            <label>Altura en el cuadro <output id="oAlt">0.55</output><input type="range" id="rngAlt" min="0.35" max="0.75" step="0.01" value="0.55"></label>
+            <label>Suavidad <output id="oSuav">1.0</output><input type="range" id="rngSuav" min="0.4" max="2.5" step="0.1" value="1"></label>
+          </div>
+          <div class="sub">Cambios dentro de la toma:</div>
+          <div id="listaClaves" class="lista-claves"></div>
+        </div>
+
+        <div class="bloque" id="panelRender">
+          <div class="bloque-tit">Exportar</div>
+          <label>Resolución
+            <select id="selRes"><option value="1080">1080 (1080x1920)</option><option value="4k">4K (2160x3840)</option></select></label>
+          <label id="lblUpscale" hidden>Upscale a 4K
+            <select id="selUpscale"><option value="ia">IA · Real-ESRGAN (más nítido)</option><option value="rapido">Rápido · bicúbico</option></select></label>
+          <label class="check"><input type="checkbox" id="chkArreglar" checked> Optical flow en cámaras lentas con cuadros repetidos <span id="lblRep" class="sub"></span></label>
+          <label>Cuadros por segundo
+            <select id="selFps"><option value="">Igual que el original</option><option value="60">60 fps (optical flow)</option><option value="120">120 fps (optical flow)</option></select></label>
+          <label>Cámara lenta
+            <select id="selLenta"><option value="1">No</option><option value="2">x2 (optical flow)</option><option value="4">x4 (optical flow)</option></select></label>
+          <label>Encoder <select id="selEnc"></select></label>
+          <label>Calidad
+            <select id="selCal"><option value="maxima">Máxima</option><option value="alta" selected>Alta</option><option value="liviana">Liviana</option></select></label>
+          <label class="check"><input type="checkbox" id="chkAudio" checked> Incluir audio original</label>
+          <button id="btnRender" class="primario grande">Renderizar</button>
+        </div>
+
+        <div class="bloque">
+          <div class="bloque-tit">Trabajos</div>
+          <div id="listaTrabajos" class="lista-trab"><p class="vacio">Nada en curso.</p></div>
+        </div>
+        <div class="bloque">
+          <div class="bloque-tit">Videos exportados</div>
+          <div id="listaSalidas" class="lista-trab"><p class="vacio">Todavía no exportaste nada.</p></div>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>
