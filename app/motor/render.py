@@ -227,6 +227,82 @@ class Colorista:
         return F.grid_sample(f, g, mode="bilinear", padding_mode="border", align_corners=True).reshape(1, 3, h, w)
 
 
+class LectorFuente:
+    """Lee cuadros de la fuente por índice. Hacia adelante con saltos chicos lee y descarta (sin guardarlos);
+    para saltos grandes o hacia atrás (montaje con tramos borrados, repetidos o reordenados) reabre el decodificador
+    justo en ese cuadro. Guarda en memoria solo los últimos cuadros."""
+
+    def __init__(self, src, inf, pix, n):
+        self.src, self.pix, self.n = src, pix, int(n)
+        self.W, self.H = inf["ancho"], inf["alto"]
+        self.fps = float(inf["fps"])
+        self.rango_tv = inf.get("rango") == "pc"
+        self.salto = max(30, int(self.fps * 2))
+        self.gen = None
+        self.nxt = 0
+        self.cache = OrderedDict()
+        self.reaperturas = 0
+        self.tiempos = None
+
+    def _tiempo(self, i):
+        """Momento (s, desde el inicio del archivo) entre el cuadro i-1 y el i, con las marcas reales del archivo."""
+        if self.tiempos is None:
+            self.tiempos = []
+            try:
+                import av
+                with av.open(self.src) as c:
+                    st = c.streams.video[0]
+                    pts = sorted(pk.pts for pk in c.demux(st) if pk.pts is not None)
+                    if len(pts) > self.n:
+                        pts = pts[len(pts) - self.n:]
+                    t0 = (c.start_time or 0) / 1_000_000.0
+                    tb = float(st.time_base)
+                    self.tiempos = [p * tb - t0 for p in pts]
+            except Exception:
+                self.tiempos = []
+        if 0 < i < len(self.tiempos):
+            return 0.5 * (self.tiempos[i - 1] + self.tiempos[i])
+        return (i - 0.5) / self.fps
+
+    def _abrir(self, i):
+        self.cerrar()
+        inicio = max(0.0, self._tiempo(i)) if i > 0 else None
+        self.gen = ffm.leer(self.src, self.W, self.H, self.pix, inicio=inicio, escalar=False, rango_tv=self.rango_tv)
+        self.nxt = i
+        self.reaperturas += 1
+
+    def __call__(self, i):
+        i = int(min(max(i, 0), self.n - 1))
+        if i in self.cache:
+            self.cache.move_to_end(i)
+            return self.cache[i]
+        if self.gen is None or i < self.nxt or i - self.nxt > self.salto:
+            self._abrir(i)
+        while self.nxt <= i:
+            try:
+                b = next(self.gen)
+            except StopIteration:
+                break
+            if self.nxt >= i - 1:
+                self.cache[self.nxt] = b
+                while len(self.cache) > 6:
+                    self.cache.popitem(last=False)
+            self.nxt += 1
+        if i in self.cache:
+            return self.cache[i]
+        if self.cache:  # fin del archivo: el último cuadro que haya
+            return self.cache[next(reversed(self.cache))]
+        raise RuntimeError("No pude leer el cuadro %d de la fuente" % i)
+
+    def cerrar(self):
+        if self.gen is not None:
+            try:
+                self.gen.close()
+            except Exception:
+                pass
+        self.gen = None
+
+
 # ---------------------------------------------------------------- render
 def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, cache=None, geo=None, carpeta_luts=""):
     """op: aspecto, res ('1080'|'4k'), upscale ('ia'|'rapido'), arreglar, fps_salida, lenta (1|2|4), formato
@@ -305,25 +381,15 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
 
     # ---- fuente: lectura secuencial con un búfer chico
     pix = ffm.pix_fuente(inf)
-    gen = ffm.leer(src, W, H, pix, escalar=False, rango_tv=inf.get("rango") == "pc")
-    buf = {}
-    nxt = 0
+    lector = LectorFuente(src, inf, pix, n)
     gpu_cache = OrderedDict()
 
     def fuente(i):
-        nonlocal nxt
-        while nxt <= i:
-            try:
-                buf[nxt] = next(gen)
-            except StopIteration:
-                break
-            nxt += 1
-        if i not in buf:
-            i = max(k for k in buf) if buf else 0
+        i = int(min(max(i, 0), n - 1))
         if i in gpu_cache:
             gpu_cache.move_to_end(i)
             return gpu_cache[i]
-        c = Cuadro(buf[i], W, H, pix, dev)
+        c = Cuadro(lector(i), W, H, pix, dev)
         gpu_cache[i] = c
         while len(gpu_cache) > 4:
             gpu_cache.popitem(last=False)
@@ -338,8 +404,6 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
     total = len(plan)
     try:
         for k, (a, b, t, s) in enumerate(plan):
-            for old in [x for x in buf if x < a - 1]:
-                del buf[old]
             cx, cy, cw, ch = ev(s)
             si = int(np.clip(np.searchsorted(cortes_np, math.floor(s + 1e-6), side="right") - 1, 0, len(cortes_np) - 2))
             tau = s / float(fps)
@@ -406,22 +470,24 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
     except BaseException:
         try:
             encp.kill()
+            encp.wait(timeout=10)
         except Exception:
             pass
         try:
             logf.close()
         except Exception:
             pass
-        try:
-            os.remove(tmp)
-        except Exception:
-            pass
+        for f in (tmp, log_path):
+            for _ in range(5):
+                try:
+                    if os.path.exists(f):
+                        os.remove(f)
+                    break
+                except Exception:
+                    time.sleep(0.5)
         raise
     finally:
-        try:
-            gen.close()
-        except Exception:
-            pass
+        lector.cerrar()
     return {"archivo": salida, "nombre": os.path.basename(salida), "cuadros": total, "intermedios": n_flow,
             "repetidos": n_rep, "encoder": enc, "formato": FORMATOS[fmt]["nombre"], "tam": [ow, oh], "fps": float(fps_out),
             "segundos": round(time.time() - t0, 1), "corregido": bool(corrige)}
