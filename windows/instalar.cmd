@@ -13,6 +13,11 @@ set "UV_PYTHON_INSTALL_DIR=%APPDIR%python"
 set "UV_LINK_MODE=copy"
 set "PY=%APPDIR%env\Scripts\python.exe"
 set "LOG=%APPDIR%logs\instalacion.txt"
+set "DESC=%APPDIR%cache\descargas"
+set "CURL=%SystemRoot%\System32\curl.exe"
+rem uv corta una descarga si se queda 30 s sin datos; con PyTorch (3,4 GB) pasa seguido
+set "UV_HTTP_TIMEOUT=1800"
+set "UV_CONCURRENT_DOWNLOADS=2"
 set PYTHONUTF8=1
 set PYTHONIOENCODING=utf-8
 if not exist "%APPDIR%logs" mkdir "%APPDIR%logs"
@@ -60,19 +65,18 @@ if defined NVIDIA (
 echo.
 echo [3/5] PyTorch
 if defined NVIDIA (
-  rem con +cu128 explicito: si antes quedo la version sin CUDA, uv la reemplaza
-  "%UV%" pip install --python "%PY%" "torch==2.7.0+cu128" "torchvision==0.22.0+cu128" --index-url https://download.pytorch.org/whl/cu128 || goto :error
+  call :torch_cuda || goto :error
 ) else (
-  "%UV%" pip install --python "%PY%" torch==2.7.0 torchvision==0.22.0 --index-url https://download.pytorch.org/whl/cpu || goto :error
+  call :reintentar "%UV%" pip install --python "%PY%" torch==2.7.0 torchvision==0.22.0 --index-url https://download.pytorch.org/whl/cpu || goto :error
 )
 
 echo.
 echo [4/5] Dependencias
-"%UV%" pip install --python "%PY%" -r "%APPDIR%requirements.txt" || goto :error
+call :reintentar "%UV%" pip install --python "%PY%" -r "%APPDIR%requirements.txt" || goto :error
 if defined NVIDIA (
   "%PY%" -c "import sys, torch; sys.exit(0 if torch.version.cuda else 1)" >nul 2>nul || (
     echo   Las dependencias cambiaron PyTorch por la version sin CUDA: vuelvo a poner la de CUDA
-    "%UV%" pip install --python "%PY%" --reinstall-package torch --reinstall-package torchvision --no-deps "torch==2.7.0+cu128" "torchvision==0.22.0+cu128" --index-url https://download.pytorch.org/whl/cu128 || goto :error
+    call :torch_cuda || goto :error
   )
 )
 
@@ -112,3 +116,64 @@ if not exist "%~1" exit /b 0
 "%~1" -L >nul 2>nul
 if not errorlevel 1 set "NVIDIA=nvidia-smi"
 exit /b 0
+
+rem ---------------------------------------------------------------- PyTorch con CUDA
+rem Baja los wheels con curl (sigue desde donde se corto) y despues los instala desde el disco.
+:torch_cuda
+"%PY%" -c "import sys, importlib.metadata as m; sys.exit(0 if m.version('torch') == '2.7.0+cu128' and m.version('torchvision') == '0.22.0+cu128' else 1)" >nul 2>nul
+if not errorlevel 1 (
+  echo   PyTorch con CUDA ya estaba instalado
+  exit /b 0
+)
+set "WT=%DESC%\torch-2.7.0+cu128-cp311-cp311-win_amd64.whl"
+set "WV=%DESC%\torchvision-0.22.0+cu128-cp311-cp311-win_amd64.whl"
+if not exist "%CURL%" goto :torch_uv
+echo   Bajando PyTorch con CUDA, unos 3,4 GB. Si se corta, sigue solo desde donde quedo.
+set "URL=https://download.pytorch.org/whl/cu128/torch-2.7.0%%2Bcu128-cp311-cp311-win_amd64.whl"
+set "DEST=%WT%"
+call :bajar || goto :torch_uv
+set "URL=https://download.pytorch.org/whl/cu128/torchvision-0.22.0%%2Bcu128-cp311-cp311-win_amd64.whl"
+set "DEST=%WV%"
+call :bajar || goto :torch_uv
+echo   Instalando PyTorch con CUDA...
+"%UV%" pip install --python "%PY%" --no-cache --reinstall-package torch --reinstall-package torchvision "%WT%" "%WV%"
+if not errorlevel 1 exit /b 0
+echo   El archivo bajado parece danado: lo borro y pruebo de nuevo
+del "%WT%" "%WV%" >nul 2>nul
+:torch_uv
+echo   Bajando PyTorch con CUDA con uv...
+call :reintentar "%UV%" pip install --python "%PY%" --reinstall-package torch --reinstall-package torchvision "torch==2.7.0+cu128" "torchvision==0.22.0+cu128" --index-url https://download.pytorch.org/whl/cu128
+exit /b %errorlevel%
+
+rem Descarga URL en DEST con reanudacion; termina cuando el archivo es un zip completo.
+:bajar
+if not exist "%DESC%" mkdir "%DESC%"
+set "N=0"
+:bajar_otra
+"%PY%" -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).close()" "%DEST%" >nul 2>nul
+if not errorlevel 1 exit /b 0
+set /a N+=1
+if %N% gtr 40 exit /b 1
+if %N% gtr 1 echo   La descarga se corto: sigo desde donde quedo, intento %N%
+"%CURL%" -L -C - --connect-timeout 30 --speed-limit 20000 --speed-time 90 -w "%%{http_code}" -o "%DEST%" "%URL%" > "%DESC%\codigo.txt"
+set "COD="
+set /p COD=<"%DESC%\codigo.txt"
+echo.
+rem 416: lo que hay en disco no coincide con el archivo del servidor; 403/404: direccion invalida
+if "%COD%"=="416" del "%DEST%" >nul 2>nul
+if "%COD%"=="404" exit /b 1
+if "%COD%"=="403" exit /b 1
+timeout /t 3 >nul
+goto :bajar_otra
+
+rem Corre un comando hasta 3 veces (cortes de red).
+:reintentar
+set "R=0"
+:reintentar_otra
+set /a R+=1
+%*
+if not errorlevel 1 exit /b 0
+if %R% geq 3 exit /b 1
+echo   Fallo, reintento %R% de 2 en 10 segundos...
+timeout /t 10 >nul
+goto :reintentar_otra
