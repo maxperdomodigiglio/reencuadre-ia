@@ -1,0 +1,203 @@
+"""Abre Reencuadre IA como una app de Windows: arranca el servidor sin consola y lo muestra en una ventana propia
+(Edge en modo aplicación). Al cerrar la ventana se apaga el servidor. Si los componentes no están instalados,
+corre instalar.cmd primero."""
+import configparser
+import os
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+import webbrowser
+
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+PY = os.path.join(APP_DIR, "env", "Scripts", "python.exe")
+LOGS = os.path.join(APP_DIR, "logs")
+PERFIL = os.path.join(APP_DIR, "perfil-ventana")
+SIN_CONSOLA = 0x08000000  # CREATE_NO_WINDOW
+CONSOLA_NUEVA = 0x00000010  # CREATE_NEW_CONSOLE
+
+
+def carpeta_datos():
+    cfg = configparser.ConfigParser()
+    try:
+        cfg.read(os.path.join(APP_DIR, "config.ini"), encoding="utf-8")
+        d = cfg.get("rutas", "datos", fallback="")
+    except Exception:
+        d = ""
+    if not d:
+        d = os.path.join(os.path.expanduser("~"), "Documents", "Reencuadre IA")
+    for sub in ("entrada", "salidas", "luts"):
+        os.makedirs(os.path.join(d, sub), exist_ok=True)
+    return d
+
+
+def aviso(titulo, texto):
+    try:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, texto, titulo, 0x40)
+    except Exception:
+        pass
+
+
+def puerto_libre(desde=7870):
+    for p in range(desde, desde + 60):
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", p))
+                return p
+            except OSError:
+                continue
+    return desde
+
+
+def responde(url, espera=1.5):
+    try:
+        with urllib.request.urlopen(url + "/api/proyectos", timeout=espera) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
+def edge():
+    for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles"), os.environ.get("LOCALAPPDATA")):
+        if base:
+            f = os.path.join(base, "Microsoft", "Edge", "Application", "msedge.exe")
+            if os.path.exists(f):
+                return f
+    return None
+
+
+class Cartel:
+    """Ventanita de 'Abriendo…' mientras arranca el servidor (tarda unos segundos en cargar PyTorch)."""
+
+    def __init__(self):
+        self.tk = None
+        try:
+            import tkinter as tk
+            self.tk = tk.Tk()
+            self.tk.title("Reencuadre IA")
+            self.tk.geometry("360x110")
+            self.tk.resizable(False, False)
+            self.tk.configure(bg="#0f1115")
+            self.lbl = tk.Label(self.tk, text="Abriendo Reencuadre IA…", fg="#e6e9ef", bg="#0f1115", font=("Segoe UI", 12))
+            self.lbl.pack(expand=True)
+            ico = os.path.join(APP_DIR, "icono.ico")
+            if os.path.exists(ico):
+                self.tk.iconbitmap(ico)
+            self.tk.update()
+        except Exception:
+            self.tk = None
+
+    def texto(self, t):
+        if self.tk:
+            self.lbl.configure(text=t)
+            self.tk.update()
+
+    def cerrar(self):
+        if self.tk:
+            self.tk.destroy()
+            self.tk = None
+
+
+def abrir_ventana(url):
+    e = edge()
+    if e:
+        os.makedirs(PERFIL, exist_ok=True)
+        return subprocess.Popen([e, "--app=" + url, "--user-data-dir=" + PERFIL, "--no-first-run",
+                                 "--no-default-browser-check", "--window-size=1560,980"])
+    webbrowser.open(url)
+    return None
+
+
+def ventana_abierta():
+    """Edge tiene tomado el archivo 'lockfile' del perfil mientras haya alguna ventana abierta."""
+    f = os.path.join(PERFIL, "lockfile")
+    if not os.path.exists(f):
+        return False
+    try:
+        os.remove(f)
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return True
+
+
+def main():
+    os.makedirs(LOGS, exist_ok=True)
+    if not (os.path.exists(PY) and os.path.exists(os.path.join(APP_DIR, "env", ".instalado"))):
+        subprocess.call(["cmd", "/c", os.path.join(APP_DIR, "instalar.cmd")], cwd=APP_DIR, creationflags=CONSOLA_NUEVA)
+        if not os.path.exists(os.path.join(APP_DIR, "env", ".instalado")):
+            aviso("Reencuadre IA", "Faltan componentes. Corré \"Reparar instalación\" desde el menú Inicio.")
+            return
+    # si ya hay uno abierto, solo se abre otra ventana
+    f_puerto = os.path.join(LOGS, "puerto.txt")
+    try:
+        viejo = open(f_puerto).read().strip()
+        if viejo and responde("http://127.0.0.1:" + viejo):
+            abrir_ventana("http://127.0.0.1:" + viejo)
+            return
+    except Exception:
+        pass
+    cartel = Cartel()
+    port = puerto_libre()
+    url = "http://127.0.0.1:%d" % port
+    env = dict(os.environ, PORT=str(port), REENCUADRE_DATOS=carpeta_datos(), PYTHONUTF8="1", PYTHONIOENCODING="utf-8",
+               PYTHONUNBUFFERED="1")
+    log = open(os.path.join(LOGS, "servidor.log"), "w", encoding="utf-8", errors="replace")
+    srv = subprocess.Popen([PY, os.path.join(APP_DIR, "app", "server.py")], cwd=APP_DIR, env=env, stdout=log,
+                           stderr=subprocess.STDOUT, creationflags=SIN_CONSOLA)
+    try:
+        t0 = time.time()
+        while not responde(url):
+            if srv.poll() is not None:
+                cartel.cerrar()
+                log.close()
+                cola = open(os.path.join(LOGS, "servidor.log"), encoding="utf-8", errors="replace").read()[-1500:]
+                aviso("Reencuadre IA no pudo arrancar", cola or "El servidor se cerró. Probá \"Reparar instalación\".")
+                return
+            if time.time() - t0 > 240:
+                cartel.cerrar()
+                aviso("Reencuadre IA", "El servidor tarda demasiado en arrancar. Mirá logs\\servidor.log en la carpeta de la app.")
+                return
+            cartel.texto("Abriendo Reencuadre IA… %d s" % int(time.time() - t0))
+            time.sleep(0.4)
+        with open(f_puerto, "w") as fh:
+            fh.write(str(port))
+        cartel.cerrar()
+        ventana = abrir_ventana(url)
+        if ventana is not None:
+            ventana.wait()
+            time.sleep(2)
+            while ventana_abierta():
+                time.sleep(2)
+        else:
+            # sin Edge: queda abierto en el navegador; una ventanita permite cerrar la app
+            try:
+                import tkinter as tk
+                r = tk.Tk()
+                r.title("Reencuadre IA")
+                r.geometry("380x120")
+                tk.Label(r, text="Reencuadre IA está abierto en el navegador:\n" + url + "\n\nCerrá esta ventana para salir.",
+                         font=("Segoe UI", 10)).pack(expand=True)
+                r.mainloop()
+            except Exception:
+                srv.wait()
+    finally:
+        try:
+            os.remove(f_puerto)
+        except Exception:
+            pass
+        if srv.poll() is None:
+            subprocess.call(["taskkill", "/PID", str(srv.pid), "/T", "/F"], creationflags=SIN_CONSOLA,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        log.close()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:
+        aviso("Reencuadre IA", "Error al abrir: %s" % e)
+        sys.exit(1)

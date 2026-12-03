@@ -26,16 +26,18 @@ import numpy as np  # noqa: E402
 
 from motor import analisis, color, correccion, encuadre, ffm, geometria, giro, lente, modelos, render  # noqa: E402
 
+# carpetas del usuario: junto a la app (Pinokio) o donde diga REENCUADRE_DATOS (instalador de Windows: Documentos)
+DATOS = os.environ.get("REENCUADRE_DATOS") or RAIZ
 PROY = os.path.join(RAIZ, "proyectos")
-SALIDAS = os.path.join(RAIZ, "salidas")
-ENTRADA = os.path.join(RAIZ, "entrada")
-LUTS = os.path.join(RAIZ, "luts")
+SALIDAS = os.path.join(DATOS, "salidas")
+ENTRADA = os.path.join(DATOS, "entrada")
+LUTS = os.path.join(DATOS, "luts")
 for d in (PROY, SALIDAS, ENTRADA, LUTS):
     os.makedirs(d, exist_ok=True)
 
 EXT_VIDEO = (".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mts", ".m2ts", ".webm", ".lrv", ".insv")
 EXT_SALIDA = (".mp4", ".mov")
-VERSION = "1.1.1"
+VERSION = "1.2.0"
 DETECCION = 2  # versión de la detección de giroscopio/lente (al subirla se re-detecta en proyectos viejos)
 N_LUT = 41
 

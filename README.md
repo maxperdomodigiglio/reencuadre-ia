@@ -35,7 +35,18 @@ Pensada para tomas de acción (skate, FPV, deportes), donde el sujeto se mueve p
 Requisitos: Windows o Linux con placa **NVIDIA** (RTX recomendada). Sin NVIDIA también anda, pero en CPU el
 análisis, el optical flow y el 4K son muy lentos. FFmpeg viene incluido (paquete `imageio-ffmpeg`).
 
-Sin Pinokio: `python -m venv env`, activar, `pip install -r requirements.txt`, instalar torch con CUDA
+### Instalador de Windows (sin Pinokio)
+
+En [Releases](https://github.com/maxperdomodigiglio/reencuadre-ia/releases) está **ReencuadreIA-Setup-x.y.z.exe**
+(unos 20 MB, Windows 10/11 de 64 bits). Se instala para tu usuario (no pide administrador) y durante la instalación
+baja Python, PyTorch (con CUDA si hay placa NVIDIA; si no, la versión para procesador) y los modelos: unos 4 GB la
+primera vez, con el avance en una ventana negra. Queda **Reencuadre IA** en el menú Inicio y el escritorio: se abre en
+su propia ventana y al cerrarla se apaga. Tus videos van en **Documentos\Reencuadre IA** (`entrada`, `salidas`,
+`luts`). Si algo falla, **Reparar instalación** en el menú Inicio vuelve a revisar los componentes.
+Como el instalador no está firmado, Windows puede mostrar "Windows protegió tu PC": *Más información* → *Ejecutar de
+todas formas*. El instalador lo arma GitHub Actions solo cada vez que se publica una versión (`git tag vX.Y.Z`).
+
+Sin Pinokio ni instalador: `python -m venv env`, activar, `pip install -r requirements.txt`, instalar torch con CUDA
 (`pip install torch==2.7.0 torchvision==0.22.0 --index-url https://download.pytorch.org/whl/cu128`) y `python app/server.py`.
 
 ## 2. Cómo se usa
@@ -131,6 +142,8 @@ reencuadre-ia/
 ├── start.js / update.js / reset.js / torch.js
 ├── requirements.txt
 ├── herramientas/armar_lentes.py   ← arma la base de lentes compacta desde gyroflow/lens_profiles
+├── windows/          ← instalador de Windows (Inno Setup), instalar.cmd y el lanzador
+├── .github/workflows/windows.yml  ← compila el instalador y lo publica en Releases
 ├── app/
 │   ├── server.py              ← servidor local (FastAPI) y trabajos en segundo plano
 │   ├── datos/lentes.json.gz   ← base de perfiles de lentes (CC0)

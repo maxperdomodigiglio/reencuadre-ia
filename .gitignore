@@ -21,3 +21,7 @@ Thumbs.db
 ENVIRONMENT
 node_modules/
 *.log
+
+# instalador de Windows
+windows/uv.exe
+dist/
