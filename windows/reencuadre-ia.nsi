@@ -1,0 +1,133 @@
+﻿; Instalador de Windows de Reencuadre IA (NSIS 3). Liviano: trae la app, uv y el lanzador.
+; Python 3.11, PyTorch (CUDA si hay placa NVIDIA) y los modelos se bajan al instalar con instalar.cmd.
+; Compilar (Linux o Windows):  makensis -DVERSION=1.2.0 -DUV=ruta\a\uv.exe windows/reencuadre-ia.nsi
+
+Unicode true
+!include "MUI2.nsh"
+!include "x64.nsh"
+!include "LogicLib.nsh"
+
+!ifndef VERSION
+  !define VERSION "1.2.0"
+!endif
+!ifndef UV
+  !define UV "uv.exe"
+!endif
+!define NOMBRE "Reencuadre IA"
+!define CLAVE "Software\Microsoft\Windows\CurrentVersion\Uninstall\ReencuadreIA"
+
+Name "${NOMBRE}"
+OutFile "..\dist\ReencuadreIA-Setup-${VERSION}.exe"
+InstallDir "$LOCALAPPDATA\Programs\Reencuadre IA"
+InstallDirRegKey HKCU "${CLAVE}" "InstallLocation"
+RequestExecutionLevel user
+SetCompressor /SOLID lzma
+BrandingText "${NOMBRE} ${VERSION}"
+VIProductVersion "${VERSION}.0"
+VIAddVersionKey "ProductName" "${NOMBRE}"
+VIAddVersionKey "FileDescription" "Instalador de ${NOMBRE}"
+VIAddVersionKey "FileVersion" "${VERSION}"
+VIAddVersionKey "ProductVersion" "${VERSION}"
+VIAddVersionKey "LegalCopyright" "MIT - github.com/maxperdomodigiglio/reencuadre-ia"
+
+!define MUI_ICON "icono.ico"
+!define MUI_UNICON "icono.ico"
+!define MUI_ABORTWARNING
+!define MUI_WELCOMEPAGE_TITLE "Instalar ${NOMBRE} ${VERSION}"
+!define MUI_WELCOMEPAGE_TEXT "Optical flow, reencuadre vertical con seguimiento, estabilización con giroscopio, corrección de lente y color.$\r$\n$\r$\nDurante la instalación se bajan Python, PyTorch (con CUDA si tenés placa NVIDIA) y los modelos: unos 4 GB la primera vez. Se abre una ventana negra con el avance; no la cierres.$\r$\n$\r$\nTus videos van a quedar en Documentos\Reencuadre IA."
+!define MUI_FINISHPAGE_TITLE "${NOMBRE} quedó instalado"
+!define MUI_FINISHPAGE_TEXT "Lo encontrás en el menú Inicio y en el escritorio. Tus videos: Documentos\Reencuadre IA (carpetas entrada, salidas y luts).$\r$\n$\r$\nSi algo falla, usá $\"Reparar instalación$\" en el menú Inicio."
+!define MUI_FINISHPAGE_RUN ""
+!define MUI_FINISHPAGE_RUN_FUNCTION AbrirApp
+!define MUI_FINISHPAGE_RUN_TEXT "Abrir ${NOMBRE}"
+
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "Spanish"
+
+Function AbrirApp
+  ${If} ${FileExists} "$INSTDIR\env\Scripts\pythonw.exe"
+    Exec '"$INSTDIR\env\Scripts\pythonw.exe" "$INSTDIR\lanzador.pyw"'
+  ${EndIf}
+FunctionEnd
+
+Function .onInit
+  ${IfNot} ${RunningX64}
+    MessageBox MB_ICONSTOP "${NOMBRE} necesita Windows de 64 bits."
+    Abort
+  ${EndIf}
+FunctionEnd
+
+Section "Reencuadre IA" SecPrincipal
+  SetOutPath "$INSTDIR\app"
+  File /r /x "__pycache__" /x "*.pyc" "..\app\*.*"
+  SetOutPath "$INSTDIR"
+  File "..\requirements.txt"
+  File "..\LICENSE"
+  File "..\README.md"
+  File "/oname=uv.exe" "${UV}"
+  File "instalar.cmd"
+  File "lanzador.pyw"
+  File "icono.ico"
+  CreateDirectory "$INSTDIR\modelos"
+  CreateDirectory "$INSTDIR\proyectos"
+  CreateDirectory "$INSTDIR\logs"
+  CreateDirectory "$DOCUMENTS\Reencuadre IA\entrada"
+  CreateDirectory "$DOCUMENTS\Reencuadre IA\salidas"
+  CreateDirectory "$DOCUMENTS\Reencuadre IA\luts"
+  WriteINIStr "$INSTDIR\config.ini" "rutas" "datos" "$DOCUMENTS\Reencuadre IA"
+
+  WriteUninstaller "$INSTDIR\Desinstalar.exe"
+  WriteRegStr HKCU "${CLAVE}" "DisplayName" "${NOMBRE}"
+  WriteRegStr HKCU "${CLAVE}" "DisplayVersion" "${VERSION}"
+  WriteRegStr HKCU "${CLAVE}" "Publisher" "maxperdomodigiglio"
+  WriteRegStr HKCU "${CLAVE}" "URLInfoAbout" "https://github.com/maxperdomodigiglio/reencuadre-ia"
+  WriteRegStr HKCU "${CLAVE}" "DisplayIcon" "$INSTDIR\icono.ico"
+  WriteRegStr HKCU "${CLAVE}" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKCU "${CLAVE}" "UninstallString" '"$INSTDIR\Desinstalar.exe"'
+  WriteRegDWORD HKCU "${CLAVE}" "NoModify" 1
+  WriteRegDWORD HKCU "${CLAVE}" "NoRepair" 1
+  WriteRegDWORD HKCU "${CLAVE}" "EstimatedSize" 4500000
+
+  CreateDirectory "$SMPROGRAMS\${NOMBRE}"
+  CreateShortCut "$SMPROGRAMS\${NOMBRE}\${NOMBRE}.lnk" "$INSTDIR\env\Scripts\pythonw.exe" '"$INSTDIR\lanzador.pyw"' "$INSTDIR\icono.ico"
+  CreateShortCut "$SMPROGRAMS\${NOMBRE}\Videos de ${NOMBRE}.lnk" "$DOCUMENTS\Reencuadre IA"
+  CreateShortCut "$SMPROGRAMS\${NOMBRE}\Reparar instalación.lnk" "$INSTDIR\instalar.cmd" "" "$INSTDIR\icono.ico"
+  CreateShortCut "$SMPROGRAMS\${NOMBRE}\Desinstalar ${NOMBRE}.lnk" "$INSTDIR\Desinstalar.exe"
+  CreateShortCut "$DESKTOP\${NOMBRE}.lnk" "$INSTDIR\env\Scripts\pythonw.exe" '"$INSTDIR\lanzador.pyw"' "$INSTDIR\icono.ico"
+
+  DetailPrint "Instalando Python, PyTorch y los modelos (unos 4 GB la primera vez; el avance se ve en la ventana negra)..."
+  ExecWait '"$SYSDIR\cmd.exe" /c ""$INSTDIR\instalar.cmd""' $0
+  ${If} $0 != 0
+    MessageBox MB_ICONEXCLAMATION "No se pudieron instalar todos los componentes (código $0). Revisá la conexión a internet y usá $\"Reparar instalación$\" en el menú Inicio: lo ya descargado no se vuelve a bajar."
+  ${EndIf}
+SectionEnd
+
+Section "Uninstall"
+  ; solo lo que crea la app (no se borra la carpeta de videos de Documentos)
+  RMDir /r "$INSTDIR\app"
+  RMDir /r "$INSTDIR\env"
+  RMDir /r "$INSTDIR\python"
+  RMDir /r "$INSTDIR\cache"
+  RMDir /r "$INSTDIR\modelos"
+  RMDir /r "$INSTDIR\proyectos"
+  RMDir /r "$INSTDIR\logs"
+  RMDir /r "$INSTDIR\perfil-ventana"
+  Delete "$INSTDIR\requirements.txt"
+  Delete "$INSTDIR\LICENSE"
+  Delete "$INSTDIR\README.md"
+  Delete "$INSTDIR\uv.exe"
+  Delete "$INSTDIR\instalar.cmd"
+  Delete "$INSTDIR\lanzador.pyw"
+  Delete "$INSTDIR\icono.ico"
+  Delete "$INSTDIR\config.ini"
+  Delete "$INSTDIR\Desinstalar.exe"
+  RMDir "$INSTDIR"
+  Delete "$DESKTOP\${NOMBRE}.lnk"
+  RMDir /r "$SMPROGRAMS\${NOMBRE}"
+  DeleteRegKey HKCU "${CLAVE}"
+SectionEnd

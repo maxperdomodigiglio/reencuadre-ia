@@ -44,7 +44,9 @@ primera vez, con el avance en una ventana negra. Queda **Reencuadre IA** en el m
 su propia ventana y al cerrarla se apaga. Tus videos van en **Documentos\Reencuadre IA** (`entrada`, `salidas`,
 `luts`). Si algo falla, **Reparar instalación** en el menú Inicio vuelve a revisar los componentes.
 Como el instalador no está firmado, Windows puede mostrar "Windows protegió tu PC": *Más información* → *Ejecutar de
-todas formas*. El instalador lo arma GitHub Actions solo cada vez que se publica una versión (`git tag vX.Y.Z`).
+todas formas*. El instalador es NSIS (`windows/reencuadre-ia.nsi`): lo compila GitHub Actions al publicar una versión
+(`git tag vX.Y.Z`, o a mano en Actions → *Instalador de Windows* → *Run workflow*), o en Linux/Windows con
+`makensis -DVERSION=1.2.0 -DUV=ruta/a/uv.exe windows/reencuadre-ia.nsi`.
 
 Sin Pinokio ni instalador: `python -m venv env`, activar, `pip install -r requirements.txt`, instalar torch con CUDA
 (`pip install torch==2.7.0 torchvision==0.22.0 --index-url https://download.pytorch.org/whl/cu128`) y `python app/server.py`.
@@ -142,7 +144,7 @@ reencuadre-ia/
 ├── start.js / update.js / reset.js / torch.js
 ├── requirements.txt
 ├── herramientas/armar_lentes.py   ← arma la base de lentes compacta desde gyroflow/lens_profiles
-├── windows/          ← instalador de Windows (Inno Setup), instalar.cmd y el lanzador
+├── windows/          ← instalador de Windows (NSIS), instalar.cmd y el lanzador
 ├── .github/workflows/windows.yml  ← compila el instalador y lo publica en Releases
 ├── app/
 │   ├── server.py              ← servidor local (FastAPI) y trabajos en segundo plano

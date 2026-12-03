@@ -1,5 +1,6 @@
 name: Instalador de Windows
 
+# Compila el instalador liviano (NSIS) con cada etiqueta vX.Y.Z (o a mano desde Actions → Run workflow)
 on:
   push:
     tags: ["v*"]
@@ -10,41 +11,27 @@ permissions:
 
 jobs:
   instalador:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
       - name: Versión
-        shell: pwsh
         run: |
-          $ref = "${{ github.ref_name }}"
-          if ($ref -match '^v(\d.*)$') { $v = $Matches[1] }
-          else { $v = (Select-String -Path app/server.py -Pattern 'VERSION = "([^"]+)"').Matches[0].Groups[1].Value }
-          "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          Write-Host "Versión $v"
+          if [[ "${GITHUB_REF_NAME}" =~ ^v([0-9].*)$ ]]; then V="${BASH_REMATCH[1]}"; else V=$(grep -oP 'VERSION = "\K[^"]+' app/server.py); fi
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+          echo "Versión $V"
 
-      - name: Bajar uv
-        shell: pwsh
+      - name: Herramientas
         run: |
-          Invoke-WebRequest https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip -OutFile uv.zip
-          Expand-Archive uv.zip -DestinationPath uvtmp -Force
-          $uv = Get-ChildItem uvtmp -Recurse -Filter uv.exe | Select-Object -First 1
-          Copy-Item $uv.FullName windows/uv.exe
-          & windows/uv.exe --version
+          sudo apt-get update -q && sudo apt-get install -y -q nsis
+          curl -sSL -o uv.zip https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip
+          unzip -o -q uv.zip -d uvwin
 
-      - name: Revisar el lanzador
-        shell: pwsh
+      - name: Compilar el instalador
         run: |
-          & windows/uv.exe run --no-project --python 3.11 python -c "import ast,sys; ast.parse(open('windows/lanzador.pyw',encoding='utf-8').read()); print('lanzador ok')"
-
-      - name: Compilar el instalador (Inno Setup)
-        shell: pwsh
-        run: |
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
-          & $iscc /DMyAppVersion=$env:VERSION windows\reencuadre-ia.iss
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-ChildItem dist
+          mkdir -p dist
+          cd windows && makensis -V2 -DVERSION=$VERSION -DUV=../uvwin/uv.exe reencuadre-ia.nsi
+          ls -la ../dist
 
       - uses: actions/upload-artifact@v4
         with:

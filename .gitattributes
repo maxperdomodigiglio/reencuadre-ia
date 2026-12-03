@@ -1,2 +1,2 @@
 windows/*.cmd text eol=crlf
-windows/*.iss text eol=crlf
+windows/*.nsi text eol=crlf
