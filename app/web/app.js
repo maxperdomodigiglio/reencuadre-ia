@@ -116,7 +116,7 @@ async function init() {
     S.sistema = await api('/api/sistema');
     const g = S.sistema.gpu;
     const chip = $('#chipGpu');
-    chip.textContent = g.cuda ? ('GPU: ' + g.nombre) : 'Sin GPU (CPU, lento)';
+    chip.textContent = (g.cuda ? ('GPU: ' + g.nombre) : 'Sin GPU (CPU, lento)') + ' · v' + S.sistema.version;
     chip.className = 'chip ' + (g.cuda ? 'ok' : 'mal');
     const enc = S.sistema.encoders;
     const forms = S.sistema.formatos.filter(([k]) => k === 'h264' || (k === 'h265_10' && (enc.includes('hevc_nvenc_10') || enc.includes('libx265_10'))) ||
