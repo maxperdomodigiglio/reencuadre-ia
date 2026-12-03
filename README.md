@@ -59,8 +59,14 @@ Sin Pinokio: `python -m venv env`, activar, `pip install -r requirements.txt`, i
 4. **Editar** (la vista vertical se actualiza en vivo y ya muestra el color):
    - **Modo por toma**: *Automático*, *Seguir sujeto*, *Centrado* o *Fijo*; ajustes de zoom, tamaño, altura y suavidad.
    - **Miniaturas / video**: tocá un sujeto para seguirlo (o *desde acá*); arrastrá el recuadro para corregirlo.
-   - **Eliminar tramos**: **Entrada (I)** y **Salida (O)** → **Eliminar tramo**, o **Eliminar toma**.
-   - **Velocidad**: debajo de la línea de tiempo está la curva de velocidad. Tocá la línea para poner un punto y
+   - **Montaje** (la línea de tiempo es el video final): rueda del mouse = zoom, Shift + rueda = desplazarse,
+     clic = ir, **arrastrar = seleccionar** (Shift amplía), doble clic = seleccionar la toma entera.
+     **Borrar** (Supr), **Cortar** en el cursor (S), **Copiar / Pegar / Duplicar** (Ctrl+C / Ctrl+V / Ctrl+D),
+     **Borrar toma**, **Deshacer / Rehacer** (Ctrl+Z / Ctrl+Shift+Z). Arriba está la tira del **original completo**
+     (en verde lo que está usado): arrastrá sobre ella para marcar un tramo y **+ Agregar al cursor** (para
+     recuperar algo borrado o repetir un truco). **Restaurar todo** vuelve al video entero.
+   - **Velocidad**: debajo de la línea de tiempo está la curva de velocidad (sigue al montaje: una toma duplicada
+     puede ir en cámara lenta y la original a velocidad normal). Tocá la línea para poner un punto y
      arrastralo: abajo es cámara lenta (hasta 10 %), arriba más rápido (hasta 400 %). La app agrega anclas al 100 %
      a los costados para que la rampa sea solo en ese momento. Doble clic borra un punto. Al reproducir se ve el
      tiempo de la rampa; en el render los cuadros que faltan se generan con optical flow.
@@ -70,8 +76,9 @@ Sin Pinokio: `python -m venv env`, activar, `pip install -r requirements.txt`, i
 5. **Exportar**: formato de archivo, resolución 1080 o 4K, optical flow, fps, cámara lenta, encoder y calidad →
    **Renderizar**. Los videos quedan en **Videos exportados**.
 
-**Atajos**: espacio = reproducir/pausar · ← → = cuadro a cuadro (Shift = de a 10) · Inicio/Fin = toma anterior/siguiente ·
-I / O = marcar entrada/salida. Doble clic en un deslizador de color o una rueda = volver a neutro.
+**Atajos**: espacio = reproducir/pausar · ← → = cuadro a cuadro (Shift = de a 10) · Inicio/Fin = corte anterior/siguiente ·
+I / O = inicio/fin de la selección en el cursor · Supr = borrar · S = cortar · Ctrl+C / V / D = copiar / pegar / duplicar ·
+Ctrl+Z = deshacer · + / − = zoom · Esc = quitar la selección. Doble clic en un deslizador de color o una rueda = volver a neutro.
 
 ## 3. Opciones de exportación
 
@@ -135,6 +142,10 @@ reencuadre-ia/
 ## 7. Problemas comunes
 
 - **Dice "Sin GPU"**: en el menú, **Reset** y después **Instalar** de nuevo (reinstala PyTorch con CUDA).
+- **DJI (O4 Pro, Avata, Osmo)**: guardan la orientación de la cámara como cuaterniones en lugar del giroscopio
+  crudo; la app los usa igual (dice "Orientación de la cámara encontrada").
+- **Mejor abrir por la carpeta de entrada o pegando la ruta** que subiendo desde el navegador: subir copia el
+  archivo entero a la carpeta `entrada` (con videos de varios GB ocupa el doble).
 - **Sincronización "mala"**: pasa con videos casi quietos o muy oscuros. Probá elegir el perfil de lente correcto y
   volver a sincronizar.
 - **GoPro en SuperView / HyperView**: el estirado digital de esos modos no se modela; elegí un perfil de la base

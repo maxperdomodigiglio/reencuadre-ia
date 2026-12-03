@@ -184,7 +184,31 @@
           <span class="espacio"></span>
           <span class="ayuda">Tocá a alguien = seguirlo desde acá · arrastrá el recuadro = corregir</span>
         </div>
-        <canvas id="timeline" aria-label="Línea de tiempo"></canvas>
+        <div class="montaje">
+          <div class="barra-montaje">
+            <button class="chico" id="btnCortar" title="Cortar en el cursor (S)">✂ Cortar</button>
+            <button class="chico peligro" id="btnBorrarSel" title="Borrar la selección (Supr)">🗑 Borrar</button>
+            <button class="chico" id="btnCopiar" title="Copiar la selección (Ctrl+C)">Copiar</button>
+            <button class="chico" id="btnPegar" title="Pegar en el cursor (Ctrl+V)">Pegar</button>
+            <button class="chico" id="btnDuplicar" title="Duplicar la selección a continuación (Ctrl+D)">Duplicar</button>
+            <button class="chico" id="btnBorrarToma" title="Borrar la toma donde está el cursor">Borrar toma</button>
+            <button class="chico" id="btnDeshacer" title="Deshacer (Ctrl+Z)">↶</button>
+            <button class="chico" id="btnRehacer" title="Rehacer (Ctrl+Shift+Z)">↷</button>
+            <span class="sep"></span>
+            <button class="chico" id="btnZoomMenos" title="Alejar (−)">−</button>
+            <button class="chico" id="btnZoomMas" title="Acercar (+)">+</button>
+            <button class="chico" id="btnZoomAjustar" title="Ver todo">Ajustar</button>
+            <span id="lblSel" class="sub mini"></span>
+          </div>
+          <div class="fila-fuente">
+            <span class="sub mini">Original</span>
+            <canvas id="tiraFuente" aria-label="Video original completo: arrastrá para marcar un tramo y agregarlo"></canvas>
+            <button class="chico" id="btnAgregar" title="Agregar el tramo marcado del original donde está el cursor" disabled>+ Agregar al cursor</button>
+            <button class="chico" id="btnRestaurar" title="Volver al video original completo">Restaurar todo</button>
+          </div>
+          <canvas id="timeline" aria-label="Montaje: clic = ir, arrastrar = seleccionar, doble clic = seleccionar la toma, rueda = zoom"></canvas>
+          <p class="sub mini ayuda-montaje">Clic = ir · arrastrar = seleccionar (Shift amplía) · doble clic = toda la toma · rueda = zoom · Shift + rueda = desplazar · I / O = inicio y fin de la selección en el cursor</p>
+        </div>
         <div class="velocidad">
           <div class="vel-tit"><b>Velocidad</b>
             <span class="sub mini">Tocá la línea para poner un punto y arrastralo: arriba más rápido, abajo cámara lenta (con optical flow). Doble clic borra el punto.</span>
@@ -195,19 +219,11 @@
           </div>
           <canvas id="curvaVel" aria-label="Curva de velocidad"></canvas>
         </div>
-        <div class="recortes">
-          <button id="btnIn" title="Marcar entrada (I)">[ Entrada</button>
-          <button id="btnOut" title="Marcar salida (O)">Salida ]</button>
-          <button id="btnRecortar" class="peligro" title="Eliminar el tramo marcado">✂ Eliminar tramo</button>
-          <button id="btnRecortarToma" title="Eliminar la toma actual entera">Eliminar toma</button>
-          <span id="lblMarcas" class="sub"></span>
-          <div id="listaRecortes" class="chips"></div>
-        </div>
       </div>
 
       <div class="col-vert">
         <div class="titulo-col">Vista vertical</div>
-        <div class="caja-vert"><canvas id="vertical"></canvas><span id="marcaRecorte" hidden>✂ tramo eliminado</span></div>
+        <div class="caja-vert"><canvas id="vertical"></canvas><span id="marcaRecorte" hidden>Este cuadro no está en el montaje</span></div>
         <div class="seg" id="segAspecto" role="radiogroup" aria-label="Formato">
           <button data-v="9:16" class="on">9:16</button><button data-v="4:5">4:5</button><button data-v="1:1">1:1</button><button data-v="16:9">16:9</button>
         </div>
@@ -299,5 +315,6 @@
   <script src="correccion.js"></script>
   <script src="color.js"></script>
   <script src="velocidad.js"></script>
+  <script src="montaje.js"></script>
 </body>
 </html>

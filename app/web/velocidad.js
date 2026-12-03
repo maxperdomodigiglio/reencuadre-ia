@@ -22,7 +22,7 @@ function velEn(t) {
   return Math.exp(Math.log(a.v) + (Math.log(b.v) - Math.log(a.v)) * u);
 }
 function velActiva() { return velPuntos().some((p) => Math.abs(p.v - 1) > 1e-3); }
-const durFuente = () => (S.ana ? S.ana.cuadros / S.fps : 1);
+const durFuente = () => (S.ana ? Math.max(1, largoProg()) / S.fps : 1);  // duración del montaje (antes de la velocidad)
 function velY(v, h) { const p = 8; return p + (1 - (Math.log(v) - Math.log(VEL.VMIN)) / (Math.log(VEL.VMAX) - Math.log(VEL.VMIN))) * (h - 2 * p); }
 function velV(y, h) {
   const p = 8;
@@ -34,7 +34,7 @@ function velV(y, h) {
 function duracionFinal() {
   const d = durFuente(), h = 1 / (S.fps * 4);
   let tot = 0;
-  for (let u = 0; u < d; u += h) { if (!enRecorte(u)) tot += h / velEn(u); }
+  for (let u = 0; u < d; u += h) tot += h / velEn(u);
   return tot;
 }
 
@@ -42,10 +42,11 @@ function dibujarVelocidad() {
   if (!S.ana || !S.ed) return;
   ajustarCanvas(curvaCv);
   const c = curvaCv.getContext('2d'), w = curvaCv.width, h = curvaCv.height, dpr = window.devicePixelRatio || 1;
-  const d = durFuente(), X = (t) => (t / d) * w;
+  const X = (t) => xDeP(t * S.fps, w);
   c.clearRect(0, 0, w, h);
-  for (let i = 1; i < S.cortes.length - 1; i++) { c.fillStyle = 'rgba(255,255,255,0.08)'; c.fillRect(X(S.cortes[i] / S.fps), 0, dpr, h); }
-  for (const r of S.ed.recortes || []) { c.fillStyle = 'rgba(255,80,90,0.25)'; c.fillRect(X(r[0]), 0, Math.max(2, X(r[1]) - X(r[0])), h); }
+  for (const p of limitesProg().slice(1, -1)) { c.fillStyle = 'rgba(255,255,255,0.08)'; c.fillRect(xDeP(p, w), 0, dpr, h); }
+  const P = inicios();
+  for (let i = 1; i < P.length - 1; i++) { c.fillStyle = 'rgba(255,107,107,0.35)'; c.fillRect(xDeP(P[i], w) - dpr, 0, 2 * dpr, h); }
   c.font = 10 * dpr + 'px system-ui';
   for (const v of [0.25, 0.5, 1, 2, 4]) {
     const y = velY(v, h);
@@ -56,14 +57,15 @@ function dibujarVelocidad() {
   }
   // relleno: lento en cian, rápido en ámbar
   const y1 = velY(1, h);
+  const tDeX = (x) => (MJ.v0 + (x / w) * (MJ.v1 - MJ.v0)) / S.fps;
   for (let x = 0; x < w; x += Math.max(1, Math.round(dpr))) {
-    const v = velEn((x / w) * d), y = velY(v, h);
+    const v = velEn(tDeX(x)), y = velY(v, h);
     if (Math.abs(v - 1) < 1e-3) continue;
     c.fillStyle = v < 1 ? 'rgba(69,200,255,0.22)' : 'rgba(255,209,102,0.22)';
     c.fillRect(x, Math.min(y, y1), Math.max(1, dpr), Math.abs(y - y1));
   }
   c.strokeStyle = '#3ddc97'; c.lineWidth = 2 * dpr; c.beginPath();
-  for (let x = 0; x <= w; x += 2) { const y = velY(velEn((x / w) * d), h); if (x) c.lineTo(x, y); else c.moveTo(x, y); }
+  for (let x = 0; x <= w; x += 2) { const y = velY(velEn(tDeX(x)), h); if (x) c.lineTo(x, y); else c.moveTo(x, y); }
   c.stroke();
   velPuntos().forEach((p, i) => {
     const on = VEL.drag && VEL.drag.i === i, hv = VEL.hover === i;
@@ -73,7 +75,7 @@ function dibujarVelocidad() {
     if (on || hv) { c.fillStyle = '#fff'; c.fillText(Math.round(p.v * 100) + '% · ' + fmt(p.t), Math.min(X(p.t) + 8 * dpr, w - 90 * dpr), velY(p.v, h) - 8 * dpr); }
   });
   c.fillStyle = '#fff';
-  c.fillRect(X(video.currentTime) - dpr, 0, 2 * dpr, h);
+  c.fillRect(xDeP(progActual(), w) - dpr, 0, 2 * dpr, h);
 }
 
 function etiquetaVelocidad() {
@@ -84,10 +86,10 @@ function etiquetaVelocidad() {
 }
 
 function puntoCerca(e) {
-  const rc = curvaCv.getBoundingClientRect(), d = durFuente();
+  const rc = curvaCv.getBoundingClientRect();
   let best = -1, bd = 12;
   velPuntos().forEach((p, i) => {
-    const px = (p.t / d) * rc.width, py = velY(p.v, rc.height);
+    const px = xDeP(p.t * S.fps, rc.width), py = velY(p.v, rc.height);
     const dd = Math.hypot(px - (e.clientX - rc.left), py - (e.clientY - rc.top));
     if (dd < bd) { bd = dd; best = i; }
   });
@@ -95,10 +97,11 @@ function puntoCerca(e) {
 }
 function posicion(e) {
   const rc = curvaCv.getBoundingClientRect();
-  return { t: clamp((e.clientX - rc.left) / rc.width, 0, 1) * durFuente(), v: velV(e.clientY - rc.top, rc.height) };
+  return { t: pDeEvento(e, curvaCv) / S.fps, v: velV(e.clientY - rc.top, rc.height) };
 }
 curvaCv.addEventListener('pointerdown', (e) => {
   if (!S.ana) return;
+  historial();
   curvaCv.setPointerCapture(e.pointerId);
   const cfg = velCfg();
   let i = puntoCerca(e);
@@ -136,9 +139,10 @@ curvaCv.addEventListener('pointerup', () => {
 curvaCv.addEventListener('dblclick', (e) => {
   const i = puntoCerca(e);
   if (i < 0) return;
+  historial();
   velCfg().puntos.splice(i, 1);
   guardar(); etiquetaVelocidad(); dibujarVelocidad();
 });
 $('#selCurva').onchange = (e) => { velCfg().curva = e.target.value; guardar(); etiquetaVelocidad(); dibujarVelocidad(); };
-$('#btnVelReset').onclick = () => { velCfg().puntos = []; video.playbackRate = 1; guardar(); etiquetaVelocidad(); dibujarVelocidad(); toast('Velocidad normal en todo el video'); };
+$('#btnVelReset').onclick = () => { historial(); velCfg().puntos = []; video.playbackRate = 1; guardar(); etiquetaVelocidad(); dibujarVelocidad(); toast('Velocidad normal en todo el video'); };
 video.addEventListener('pause', () => { video.playbackRate = 1; });

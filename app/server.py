@@ -299,6 +299,8 @@ async def editar(pid: str, req: Request):
     ed.setdefault("aspecto", "9:16")
     for k in ("cambios", "anclas", "recortes"):
         ed.setdefault(k, [])
+    if ed.get("montaje"):
+        ed["recortes"] = []
     ed.setdefault("tomas", {})
     ed.setdefault("color", dict(color.DEF_COLOR))
     ed.setdefault("velocidad", {"puntos": [], "curva": "suave"})

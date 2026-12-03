@@ -3,27 +3,21 @@
 Cada cuadro de salida es (a, b, t, s):
   a, b  cuadros reales de la fuente; si t > 0 se genera el intermedio con optical flow (RIFE)
   t     posición entre a y b (0..1)
-  s     posición en la línea de tiempo original (para el encuadre y los recortes)
+  s     posición en la línea de tiempo original (para el encuadre)
 
 - arreglar: las rampas de cámara lenta hechas repitiendo cuadros se rehacen con una curva de velocidad
   suave y cuadros intermedios reales.
 - fps_salida: convierte a más cuadros por segundo (por ejemplo 30 → 60) generando los intermedios.
 - lenta: cámara lenta x2 / x4 con cuadros intermedios (todo el video).
-- velocidad: curva de velocidad dibujada en la línea de tiempo (puntos t, v): rampas de cámara lenta o rápida solo
-  donde las marcás; los cuadros intermedios se generan con optical flow en esos tramos.
+- montaje: lista de tramos de la fuente [a, b) (en cuadros) en el orden del video final: borrar, repetir y reordenar.
+- velocidad: curva de velocidad dibujada sobre el montaje (puntos t en segundos del montaje, v): rampas de cámara
+  lenta o rápida solo donde las marcás; los cuadros intermedios se generan con optical flow en esos tramos.
 """
 import math
 from fractions import Fraction
 
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
-
-
-def _en_recorte(seg, recortes):
-    for a, b in recortes:
-        if a <= seg < b:
-            return True
-    return False
 
 
 VEL_MIN, VEL_MAX = 0.05, 8.0
@@ -51,22 +45,60 @@ def velocidad_en(vel, t):
     return np.exp(vs[i] + (vs[i + 1] - vs[i]) * u)
 
 
-def posiciones(n, fps, out_fps, lenta=1, vel=None):
-    """Posición en la fuente (en cuadros, fraccional) de cada cuadro de salida."""
+def montaje_de(edicion, n, fps):
+    """Tramos [(a, b)] en cuadros de la fuente, en el orden del video final (de 'montaje' o de los 'recortes' viejos)."""
+    m = (edicion or {}).get("montaje")
+    segs = []
+    if m:
+        for x in m:
+            a, b = int(round(float(x["a"]))), int(round(float(x["b"])))
+            a, b = max(0, min(a, n)), max(0, min(b, n))
+            if b > a:
+                segs.append((a, b))
+        return segs
+    rec = sorted((float(a), float(b)) for a, b in (edicion or {}).get("recortes", []) if float(b) > float(a))
+    t = 0
+    fps = float(fps)
+    for a, b in rec:
+        fa, fb = int(round(a * fps)), int(round(b * fps))
+        if fa > t:
+            segs.append((t, min(fa, n)))
+        t = max(t, fb)
+    if t < n:
+        segs.append((t, n))
+    return [x for x in segs if x[1] > x[0]]
+
+
+def posiciones(n, fps, out_fps, lenta=1, vel=None, segs=None):
+    """Posición en la fuente (en cuadros, fraccional) de cada cuadro de salida, recorriendo el montaje."""
     fps, out_fps = float(fps), float(out_fps)
+    segs = segs if segs is not None else [(0, n)]
+    if not segs:
+        return np.zeros(0)
+    largos = np.array([b - a for a, b in segs], float)
+    P = np.r_[0.0, np.cumsum(largos)]
+    L = P[-1]
     if not curva_activa(vel):
         paso = fps / out_fps / max(1, int(lenta))
-        total = int(math.floor((n - 1) / paso)) + 1
-        return np.arange(total) * paso
-    h = 1.0 / (fps * 8.0)
-    u = np.arange(0.0, (n - 1) / fps + h, h)
-    v = velocidad_en(vel, u) / max(1, int(lenta))
-    tau = np.r_[0.0, np.cumsum(0.5 * (1 / v[1:] + 1 / v[:-1]) * h)]
-    k = np.arange(0.0, tau[-1] + 1e-9, 1.0 / out_fps)
-    return np.minimum(np.interp(k, tau, u) * fps, n - 1)
+        p = np.arange(0.0, L - 1 + 1e-9, paso) if L > 1 else np.zeros(1)
+    else:
+        h = 1.0 / (fps * 8.0)
+        u = np.arange(0.0, (L - 1) / fps + h, h)
+        v = velocidad_en(vel, u) / max(1, int(lenta))
+        tau = np.r_[0.0, np.cumsum(0.5 * (1 / v[1:] + 1 / v[:-1]) * h)]
+        k = np.arange(0.0, tau[-1] + 1e-9, 1.0 / out_fps)
+        p = np.minimum(np.interp(k, tau, u) * fps, L - 1)
+    i = np.clip(np.searchsorted(P, p, side="right") - 1, 0, len(segs) - 1)
+    A = np.array([a for a, _ in segs], float)
+    B = np.array([b for _, b in segs], float)
+    return np.minimum(A[i] + (p - P[i]), B[i] - 1)
 
 
-def plan(n, fps, cortes, repetidos, arreglar=True, fps_salida=None, lenta=1, recortes=(), max_rep=4, velocidad=None):
+def duracion_montaje(segs):
+    return sum(b - a for a, b in segs)
+
+
+def plan(n, fps, cortes, repetidos, arreglar=True, fps_salida=None, lenta=1, montaje=None, max_rep=4, velocidad=None):
     fps = Fraction(fps)
     rep = np.zeros(n, bool)
     if arreglar and len(repetidos):
@@ -103,14 +135,10 @@ def plan(n, fps, cortes, repetidos, arreglar=True, fps_salida=None, lenta=1, rec
         U.append(u)
         TAU.append(tau)
     out_fps = Fraction(fps_salida) if fps_salida else fps
-    pos = posiciones(n, fps, out_fps, lenta, velocidad)
+    pos = posiciones(n, fps, out_fps, lenta, velocidad, montaje)
     cortes_a = np.array(cortes)
-    rec = [(float(a), float(b)) for a, b in recortes]
-    f_fps = float(fps)
     plan_ = []
     for s in pos.tolist():
-        if rec and _en_recorte(s / f_fps, rec):
-            continue
         si = int(np.clip(np.searchsorted(cortes_a, math.floor(s + 1e-6), side="right") - 1, 0, len(U) - 1))
         A, B = cortes[si], cortes[si + 1]
         u, tau = U[si], TAU[si]
@@ -129,16 +157,3 @@ def plan(n, fps, cortes, repetidos, arreglar=True, fps_salida=None, lenta=1, rec
         else:
             plan_.append((a, b, round(t, 4), s))
     return plan_, out_fps, n_rep
-
-
-def tramos_conservados(duracion, recortes):
-    """Intervalos [a, b) que quedan después de sacar los recortes (para cortar el audio igual)."""
-    rec = sorted((max(0.0, float(a)), min(duracion, float(b))) for a, b in recortes if b > a)
-    out, t = [], 0.0
-    for a, b in rec:
-        if a > t:
-            out.append((t, a))
-        t = max(t, b)
-    if t < duracion:
-        out.append((t, duracion))
-    return out

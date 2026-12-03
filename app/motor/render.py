@@ -251,8 +251,9 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
         if cand > fps * Fraction(101, 100):
             fps_out = cand
     vel = edicion.get("velocidad") if op.get("velocidad", True) else None
+    segs = tiempo.montaje_de(edicion, n, fps)
     plan, fps_out, n_rep = tiempo.plan(n, fps, ana["cortes"], ana.get("repetidos", []), bool(op.get("arreglar", True)),
-                                       fps_out, int(op.get("lenta", 1)), edicion.get("recortes", []), velocidad=vel)
+                                       fps_out, int(op.get("lenta", 1)), segs, velocidad=vel)
     if not plan:
         raise ValueError("No queda nada para renderizar (¿recortaste todo?)")
     ow, oh = tam_salida(tray["asp"], op.get("res", "1080"))
@@ -286,8 +287,8 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
         not tiempo.curva_activa(vel)
     if con_audio:
         args += ["-i", src]
-        tramos = tiempo.tramos_conservados(inf["duracion"] or n / float(fps), edicion.get("recortes", []))
-        if edicion.get("recortes"):
+        tramos = [(a / float(fps), b / float(fps)) for a, b in segs]
+        if segs != [(0, n)]:
             parts = ["[1:a:0]atrim=%.4f:%.4f,asetpts=PTS-STARTPTS[a%d]" % (a, b, i) for i, (a, b) in enumerate(tramos)]
             fc = ";".join(parts) + ";" + "".join("[a%d]" % i for i in range(len(tramos))) + "concat=n=%d:v=0:a=1[aout]" % len(tramos)
             args += ["-filter_complex", fc, "-map", "0:v:0", "-map", "[aout]"]

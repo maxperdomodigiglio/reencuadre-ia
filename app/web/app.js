@@ -10,7 +10,7 @@ const DEF = { modo: 'auto', sujeto: null, zoom_max: 1.3, tam: 0.38, altura: 0.55
 const S = {
   sistema: null, p: null, ana: null, muestras: null, tray: null, ed: null,
   fps: 30, W: 1920, H: 1080, paso: 1, cortes: [0, 1], pistas: {}, porToma: [],
-  inP: null, outP: null, hover: null, mouse: null, drag: null, tomaVista: -1, trabajos: [], guardando: null,
+  hover: null, mouse: null, drag: null, tomaVista: -1, trabajos: [], guardando: null,
 };
 
 const video = $('#video');
@@ -96,7 +96,6 @@ function setCfgToma(si, cambios) {
   S.ed.tomas[si] = Object.assign({}, (S.ed.tomas[si] || {}), cambios);
   guardar();
 }
-function enRecorte(t) { return (S.ed.recortes || []).find((r) => t >= r[0] && t < r[1]); }
 
 // ------------------------------------------------------------------ guardar edición (con espera corta)
 function guardar() {
@@ -108,7 +107,6 @@ function guardar() {
     } catch (e) { toast('No se pudo guardar: ' + e.message, true); }
   }, 180);
   actualizarPanelToma(true);
-  dibujarRecortes();
   dibujarTimeline();
 }
 
@@ -213,12 +211,11 @@ async function abrir(id, forzarCorreccion) {
   $('#cajaOrig').style.aspectRatio = S.W + ' / ' + S.H;
   video.src = '/api/proyectos/' + id + '/proxy.mp4';
   S.tomaVista = -1;
-  S.inP = S.outP = null;
+  if (window.initMontaje) initMontaje();
   marcarSeg('#segAspecto', S.ed.aspecto);
   $('#lblRep').textContent = S.ana.repetidos ? '(' + S.ana.repetidos + ' cuadros repetidos)' : '(no se detectaron)';
   mostrar('vistaEditor');
   ajustarVertical();
-  dibujarRecortes();
   actualizarPanelToma(true);
   dibujarTimeline();
   if (window.etiquetaVelocidad) etiquetaVelocidad();
@@ -307,73 +304,23 @@ function dibujarVertical(r) {
     ajustarCanvas(go);
     glO.dibujar(video, 0, 0, video.videoWidth, video.videoHeight, conColor);
   }
-  $('#marcaRecorte').hidden = !enRecorte(video.currentTime);
+  $('#marcaRecorte').hidden = !(window.fueraDelMontaje && fueraDelMontaje());
   const ahora = performance.now();
   if ($('#chkScope').checked && ahora - ultimoScope > 160) { ultimoScope = ahora; dibujarScope(vert, $('#scope')); }
 }
 $('#chkScope').onchange = (e) => { $('#scope').hidden = !e.target.checked; };
 
-function dibujarTimeline() {
-  if (!S.ana) return;
-  ajustarCanvas(tl);
-  const c = tl.getContext('2d');
-  const w = tl.width, h = tl.height, dpr = window.devicePixelRatio || 1;
-  const n = nCuadros();
-  const X = (f) => (f / n) * w;
-  c.clearRect(0, 0, w, h);
-  const cur = cuadroActual();
-  const si = tomaDe(cur);
-  for (let i = 0; i < S.cortes.length - 1; i++) {
-    const a = X(S.cortes[i]), b = X(S.cortes[i + 1]);
-    const conf = (S.ed.tomas || {})[i] || {};
-    c.fillStyle = i === si ? '#2d4a63' : (i % 2 ? '#222b36' : '#1b232d');
-    c.fillRect(a + 1, 14 * dpr, b - a - 2, h - 28 * dpr);
-    if (conf.modo && conf.modo !== 'auto') { c.fillStyle = '#3ddc97'; c.fillRect(a + 1, h - 18 * dpr, b - a - 2, 3 * dpr); }
-    if (S.ed.color && S.ed.color.tomas && S.ed.color.tomas[i]) { c.fillStyle = '#c792ea'; c.fillRect(a + 1, 14 * dpr, b - a - 2, 3 * dpr); }
-    c.fillStyle = '#9aa3b2';
-    c.font = 11 * dpr + 'px system-ui';
-    if (b - a > 22 * dpr) c.fillText('T' + (i + 1), a + 5 * dpr, 28 * dpr);
-  }
-  for (const r of S.ed.recortes || []) {
-    const a = X(r[0] * S.fps), b = X(r[1] * S.fps);
-    c.fillStyle = 'rgba(255,80,90,0.45)';
-    c.fillRect(a, 10 * dpr, Math.max(2, b - a), h - 20 * dpr);
-  }
-  for (const k of S.ed.cambios || []) {
-    const x = X(k.t * S.fps);
-    c.fillStyle = '#3ddc97';
-    c.beginPath(); c.moveTo(x, 12 * dpr); c.lineTo(x - 5 * dpr, 4 * dpr); c.lineTo(x + 5 * dpr, 4 * dpr); c.fill();
-  }
-  for (const k of S.ed.anclas || []) {
-    const x = X(k.t * S.fps);
-    c.fillStyle = '#45c8ff';
-    c.beginPath(); c.moveTo(x, h - 12 * dpr); c.lineTo(x - 5 * dpr, h - 4 * dpr); c.lineTo(x + 5 * dpr, h - 4 * dpr); c.fill();
-  }
-  for (const [m, col] of [[S.inP, '#ffd166'], [S.outP, '#ffd166']]) {
-    if (m == null) continue;
-    c.fillStyle = col;
-    c.fillRect(X(m * S.fps) - dpr, 6 * dpr, 2 * dpr, h - 12 * dpr);
-  }
-  c.fillStyle = '#fff';
-  c.fillRect(X(video.currentTime * S.fps) - dpr, 0, 2 * dpr, h);
-  if (window.dibujarVelocidad) dibujarVelocidad();
-}
-
 let ultimoT = -1;
 function loop() {
   if (S.p && S.tray && S.muestras && !$('#vistaEditor').hidden) {
     const t = video.currentTime;
-    if (!video.paused) {
-      const rc = enRecorte(t);
-      if (rc) video.currentTime = Math.min(rc[1] + 0.001, video.duration || rc[1]);
-      if (window.velEn) { const pr = clamp(velEn(t), 0.0625, 4); if (Math.abs(video.playbackRate - pr) > 0.01) video.playbackRate = pr; }
-    }
+    if (!video.paused && window.avanceMontaje) avanceMontaje();
     const r = recuadroVisible();
     dibujarOverlay(r);
     dibujarVertical(r);
     if (t !== ultimoT) {
       ultimoT = t;
-      $('#lblTiempo').textContent = fmt(t) + '  ·  #' + cuadroActual();
+      $('#lblTiempo').textContent = (window.progActual ? fmt(progActual() / S.fps) : fmt(t)) + '  ·  #' + cuadroActual();
       dibujarTimeline();
       if (r.si !== S.tomaVista) { actualizarPanelToma(false); if (window.colorCambioToma) colorCambioToma(r.si); }
     }
@@ -564,10 +511,10 @@ function playPausa() { if (video.paused) video.play(); else video.pause(); }
 video.addEventListener('play', () => { $('#btnPlay').textContent = '⏸'; });
 video.addEventListener('pause', () => { $('#btnPlay').textContent = '▶︎'; });
 $('#btnPlay').onclick = playPausa;
-$('#btnAtras').onclick = () => { video.pause(); irA(cuadroActual() - 1); };
-$('#btnAdelante').onclick = () => { video.pause(); irA(cuadroActual() + 1); };
-$('#btnInicio').onclick = () => { const si = tomaDe(cuadroActual()); irA(S.cortes[si]); };
-$('#btnFin').onclick = () => { const si = tomaDe(cuadroActual()); irA(S.cortes[Math.min(si + 1, S.cortes.length - 2)]); };
+$('#btnAtras').onclick = () => { video.pause(); pasoProg(-1); };
+$('#btnAdelante').onclick = () => { video.pause(); pasoProg(1); };
+$('#btnInicio').onclick = () => { video.pause(); saltoCorte(-1); };
+$('#btnFin').onclick = () => { video.pause(); saltoCorte(1); };
 $('#chkTodos').onchange = () => actualizarPanelToma(true);
 $('#chkSonido').onchange = (e) => { video.muted = !e.target.checked; };
 
@@ -577,64 +524,13 @@ document.addEventListener('keydown', (e) => {
   if (tag === 'input' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
   if (tag === 'select' || tag === 'textarea') return;
   const k = e.key;
+  if (window.teclaMontaje && teclaMontaje(e)) return;
   if (k === ' ') { e.preventDefault(); playPausa(); }
-  else if (k === 'ArrowLeft') { e.preventDefault(); video.pause(); irA(cuadroActual() - (e.shiftKey ? 10 : 1)); }
-  else if (k === 'ArrowRight') { e.preventDefault(); video.pause(); irA(cuadroActual() + (e.shiftKey ? 10 : 1)); }
+  else if (k === 'ArrowLeft') { e.preventDefault(); video.pause(); pasoProg(-(e.shiftKey ? 10 : 1)); }
+  else if (k === 'ArrowRight') { e.preventDefault(); video.pause(); pasoProg(e.shiftKey ? 10 : 1); }
   else if (k === 'Home') { e.preventDefault(); $('#btnInicio').click(); }
   else if (k === 'End') { e.preventDefault(); $('#btnFin').click(); }
-  else if (k === 'i' || k === 'I') marcar('in');
-  else if (k === 'o' || k === 'O') marcar('out');
 });
-
-// timeline: click y arrastre para moverse
-let tlDrag = false;
-function tlSeek(e) { const rc = tl.getBoundingClientRect(); irA(Math.floor(clamp((e.clientX - rc.left) / rc.width, 0, 1) * nCuadros())); }
-tl.addEventListener('pointerdown', (e) => { tlDrag = true; tl.setPointerCapture(e.pointerId); video.pause(); tlSeek(e); });
-tl.addEventListener('pointermove', (e) => { if (tlDrag) tlSeek(e); });
-tl.addEventListener('pointerup', () => { tlDrag = false; });
-
-// ------------------------------------------------------------------ recortes
-function marcar(cual) {
-  const t = cuadroActual() / S.fps;
-  if (cual === 'in') S.inP = t; else S.outP = t;
-  $('#lblMarcas').textContent = `Entrada ${fmt(S.inP)} · Salida ${fmt(S.outP)}`;
-  dibujarTimeline();
-}
-$('#btnIn').onclick = () => marcar('in');
-$('#btnOut').onclick = () => marcar('out');
-function agregarRecorte(a, b) {
-  const rs = (S.ed.recortes || []).concat([[a, b]]).sort((x, y) => x[0] - y[0]);
-  const out = [];
-  for (const r of rs) {
-    if (out.length && r[0] <= out[out.length - 1][1] + 1e-4) out[out.length - 1][1] = Math.max(out[out.length - 1][1], r[1]);
-    else out.push([r[0], r[1]]);
-  }
-  S.ed.recortes = out.map((r) => [+r[0].toFixed(4), +r[1].toFixed(4)]);
-  guardar();
-}
-$('#btnRecortar').onclick = () => {
-  if (S.inP == null || S.outP == null || S.outP <= S.inP) { toast('Marcá entrada (I) y salida (O) primero', true); return; }
-  agregarRecorte(S.inP, S.outP);
-  toast('Tramo eliminado: ' + fmt(S.inP) + '–' + fmt(S.outP));
-  S.inP = S.outP = null;
-  $('#lblMarcas').textContent = '';
-};
-$('#btnRecortarToma').onclick = () => {
-  const si = tomaDe(cuadroActual());
-  agregarRecorte(S.cortes[si] / S.fps, S.cortes[si + 1] / S.fps);
-  toast('Toma ' + (si + 1) + ' eliminada');
-};
-function dibujarRecortes() {
-  const box = $('#listaRecortes');
-  box.innerHTML = '';
-  (S.ed.recortes || []).forEach((r, i) => {
-    const s = document.createElement('span');
-    s.innerHTML = `<a href="#" class="ir">✂ ${fmt(r[0])}–${fmt(r[1])}</a><button title="Restaurar este tramo">✕</button>`;
-    s.querySelector('.ir').onclick = (e) => { e.preventDefault(); irATiempo(r[0]); };
-    s.querySelector('button').onclick = () => { S.ed.recortes.splice(i, 1); guardar(); };
-    box.appendChild(s);
-  });
-}
 
 // ------------------------------------------------------------------ formato y render
 for (const b of document.querySelectorAll('#segAspecto button')) {
