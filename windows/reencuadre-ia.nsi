@@ -1,14 +1,15 @@
 ﻿; Instalador de Windows de Reencuadre IA (NSIS 3). Liviano: trae la app, uv y el lanzador.
 ; Python 3.11, PyTorch (CUDA si hay placa NVIDIA) y los modelos se bajan al instalar con instalar.cmd.
-; Compilar (Linux o Windows):  makensis -DVERSION=1.2.0 -DUV=ruta\a\uv.exe windows/reencuadre-ia.nsi
+; Compilar (Linux o Windows):  makensis -DVERSION=1.2.1 -DUV=ruta\a\uv.exe windows/reencuadre-ia.nsi
 
-Unicode true
+; 64 bits: un instalador de 32 bits ve SysWOW64 en lugar de System32 y no encuentra nvidia-smi
+Target amd64-unicode
 !include "MUI2.nsh"
 !include "x64.nsh"
 !include "LogicLib.nsh"
 
 !ifndef VERSION
-  !define VERSION "1.2.0"
+  !define VERSION "1.2.1"
 !endif
 !ifndef UV
   !define UV "uv.exe"

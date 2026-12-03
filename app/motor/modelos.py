@@ -48,13 +48,44 @@ def dispositivo():
     return "cpu"
 
 
+def _placa_nvidia():
+    """Nombre y driver de la placa NVIDIA según nvidia-smi (None si no hay o no responde)."""
+    import shutil
+    import subprocess
+    cands = [shutil.which("nvidia-smi")]
+    if os.name == "nt":
+        sr = os.environ.get("SystemRoot", r"C:\Windows")
+        cands += [os.path.join(sr, "System32", "nvidia-smi.exe"), os.path.join(sr, "Sysnative", "nvidia-smi.exe"),
+                  os.path.join(os.environ.get("ProgramW6432", r"C:\Program Files"), "NVIDIA Corporation", "NVSMI", "nvidia-smi.exe")]
+    for c in cands:
+        if not c or not os.path.exists(c):
+            continue
+        try:
+            r = subprocess.run([c, "--query-gpu=name,driver_version", "--format=csv,noheader"], capture_output=True, text=True,
+                               timeout=8, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            linea = (r.stdout or "").strip().splitlines()
+            if r.returncode == 0 and linea:
+                partes = [x.strip() for x in linea[0].split(",")]
+                return {"nombre": partes[0], "driver": partes[1] if len(partes) > 1 else ""}
+        except Exception:
+            pass
+    return None
+
+
 def info_gpu():
     try:
         import torch
         if torch.cuda.is_available():
             p = torch.cuda.get_device_properties(0)
             return {"cuda": True, "nombre": p.name, "vram_gb": round(p.total_memory / 2 ** 30, 1), "torch": torch.__version__}
-        return {"cuda": False, "nombre": None, "torch": torch.__version__}
+        info = {"cuda": False, "nombre": None, "torch": torch.__version__, "torch_cuda": torch.version.cuda}
+        placa = _placa_nvidia()
+        if placa:
+            info["placa"] = placa["nombre"]
+            info["driver"] = placa["driver"]
+            # hay placa pero PyTorch no la usa: o se instaló la versión sin CUDA o el driver no alcanza
+            info["motivo"] = "torch_sin_cuda" if not torch.version.cuda else "driver"
+        return info
     except Exception as e:
         return {"cuda": False, "nombre": None, "error": str(e)}
 

@@ -46,7 +46,7 @@ su propia ventana y al cerrarla se apaga. Tus videos van en **Documentos\Reencua
 Como el instalador no está firmado, Windows puede mostrar "Windows protegió tu PC": *Más información* → *Ejecutar de
 todas formas*. El instalador es NSIS (`windows/reencuadre-ia.nsi`): lo compila GitHub Actions al publicar una versión
 (`git tag vX.Y.Z`, o a mano en Actions → *Instalador de Windows* → *Run workflow*), o en Linux/Windows con
-`makensis -DVERSION=1.2.0 -DUV=ruta/a/uv.exe windows/reencuadre-ia.nsi`.
+`makensis -DVERSION=1.2.1 -DUV=ruta/a/uv.exe windows/reencuadre-ia.nsi`.
 
 Sin Pinokio ni instalador: `python -m venv env`, activar, `pip install -r requirements.txt`, instalar torch con CUDA
 (`pip install torch==2.7.0 torchvision==0.22.0 --index-url https://download.pytorch.org/whl/cu128`) y `python app/server.py`.

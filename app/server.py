@@ -37,7 +37,7 @@ for d in (PROY, SALIDAS, ENTRADA, LUTS):
 
 EXT_VIDEO = (".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mts", ".m2ts", ".webm", ".lrv", ".insv")
 EXT_SALIDA = (".mp4", ".mov")
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 DETECCION = 2  # versión de la detección de giroscopio/lente (al subirla se re-detecta en proyectos viejos)
 N_LUT = 41
 
@@ -153,7 +153,7 @@ def _inf_c(p, ana):
 
 @app.get("/api/sistema")
 def sistema():
-    return {"version": VERSION, "gpu": modelos.info_gpu(), "encoders": ffm.encoders(), "ffmpeg": ffm.version(),
+    return {"version": VERSION, "gpu": modelos.info_gpu(), "instalada": bool(os.environ.get("REENCUADRE_DATOS")), "encoders": ffm.encoders(), "ffmpeg": ffm.version(),
             "carpetas": {"entrada": ENTRADA, "salidas": SALIDAS, "luts": LUTS},
             "espacios": [[k, v[0]] for k, v in color.ESPACIOS.items()],
             "formatos": [[k, v["nombre"]] for k, v in render.FORMATOS.items()]}
@@ -759,6 +759,10 @@ def _puerto_libre(desde=7870):
 if __name__ == "__main__":
     import uvicorn
     port = int(os.environ.get("PORT") or _puerto_libre())
-    print("Reencuadre IA %s — GPU: %s" % (VERSION, modelos.info_gpu().get("nombre") or "no (CPU, va a ser lento)"), flush=True)
+    g = modelos.info_gpu()
+    print("Reencuadre IA %s — GPU: %s — torch %s" % (VERSION, g.get("nombre") or "no (CPU, va a ser lento)", g.get("torch", "?")), flush=True)
+    if g.get("motivo"):
+        print("  Hay una %s pero PyTorch no la usa (%s)." % (g.get("placa"), "versión sin CUDA: reinstalar" if g["motivo"] == "torch_sin_cuda"
+                                                         else "driver %s: actualizarlo" % g.get("driver")), flush=True)
     print("Running on local URL:  http://127.0.0.1:%d" % port, flush=True)
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")

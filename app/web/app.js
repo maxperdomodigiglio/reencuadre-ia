@@ -118,6 +118,18 @@ async function init() {
     const chip = $('#chipGpu');
     chip.textContent = (g.cuda ? ('GPU: ' + g.nombre) : 'Sin GPU (CPU, lento)') + ' · v' + S.sistema.version;
     chip.className = 'chip ' + (g.cuda ? 'ok' : 'mal');
+    if (!g.cuda && g.motivo) {
+      const instalada = S.sistema.instalada;
+      const arreglo = g.motivo === 'torch_sin_cuda'
+        ? (instalada ? 'PyTorch quedó instalado sin CUDA. Cerrá la app y corré el instalador nuevo (o «Reparar instalación» del menú Inicio).'
+                     : 'PyTorch quedó instalado sin CUDA. En Pinokio: Reset y después Install.')
+        : 'PyTorch tiene CUDA pero no ve la placa: actualizá el driver de NVIDIA (hoy ' + (g.driver || '?') + ') y reiniciá la PC.';
+      chip.textContent = 'Sin GPU: ' + g.placa + ' sin usar · v' + S.sistema.version;
+      chip.title = arreglo + '  [torch ' + (g.torch || '?') + ']';
+      toast(g.placa + ' no se está usando. ' + arreglo, true);
+    } else if (!g.cuda) {
+      chip.title = 'No encontré una placa NVIDIA: todo corre en el procesador.' + (g.torch ? '  [torch ' + g.torch + ']' : '');
+    }
     const enc = S.sistema.encoders;
     const forms = S.sistema.formatos.filter(([k]) => k === 'h264' || (k === 'h265_10' && (enc.includes('hevc_nvenc_10') || enc.includes('libx265_10'))) ||
       (k.startsWith('prores') && enc.includes('prores_ks')));
