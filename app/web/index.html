@@ -186,28 +186,40 @@
         </div>
         <div class="montaje">
           <div class="barra-montaje">
-            <button class="chico" id="btnCortar" title="Cortar en el cursor (S)">✂ Cortar</button>
-            <button class="chico peligro" id="btnBorrarSel" title="Borrar la selección (Supr)">🗑 Borrar</button>
-            <button class="chico" id="btnCopiar" title="Copiar la selección (Ctrl+C)">Copiar</button>
-            <button class="chico" id="btnPegar" title="Pegar en el cursor (Ctrl+V)">Pegar</button>
-            <button class="chico" id="btnDuplicar" title="Duplicar la selección a continuación (Ctrl+D)">Duplicar</button>
-            <button class="chico" id="btnBorrarToma" title="Borrar la toma donde está el cursor">Borrar toma</button>
-            <button class="chico" id="btnDeshacer" title="Deshacer (Ctrl+Z)">↶</button>
+            <button class="chico" id="btnCortar" title="Cortar en el cursor (S)">✂ Cortar en el cursor</button>
+            <button class="chico" id="btnPegar" title="Pegar lo copiado en el cursor (Ctrl+V)">Pegar</button>
+            <button class="chico" id="btnDeshacer" title="Deshacer (Ctrl+Z)">↶ Deshacer</button>
             <button class="chico" id="btnRehacer" title="Rehacer (Ctrl+Shift+Z)">↷</button>
             <span class="sep"></span>
-            <button class="chico" id="btnZoomMenos" title="Alejar (−)">−</button>
-            <button class="chico" id="btnZoomMas" title="Acercar (+)">+</button>
-            <button class="chico" id="btnZoomAjustar" title="Ver todo">Ajustar</button>
-            <span id="lblSel" class="sub mini"></span>
-          </div>
-          <div class="fila-fuente">
-            <span class="sub mini">Original</span>
-            <canvas id="tiraFuente" aria-label="Video original completo: arrastrá para marcar un tramo y agregarlo"></canvas>
-            <button class="chico" id="btnAgregar" title="Agregar el tramo marcado del original donde está el cursor" disabled>+ Agregar al cursor</button>
+            <label class="zoom-tl" title="Zoom de la línea de tiempo (también Ctrl + rueda)">🔍
+              <input type="range" id="rngZoomTl" min="0" max="100" step="1" value="0" aria-label="Zoom de la línea de tiempo"></label>
+            <button class="chico" id="btnZoomAjustar" title="Ver todo el montaje">Ver todo</button>
+            <span class="espacio"></span>
+            <button class="chico" id="btnMostrarOriginal" title="Elegir un tramo del video original y agregarlo">+ Agregar del original</button>
             <button class="chico" id="btnRestaurar" title="Volver al video original completo">Restaurar todo</button>
           </div>
-          <canvas id="timeline" aria-label="Montaje: clic = ir, arrastrar = seleccionar, doble clic = seleccionar la toma, rueda = zoom"></canvas>
-          <p class="sub mini ayuda-montaje">Clic = ir · arrastrar = seleccionar (Shift amplía) · doble clic = toda la toma · rueda = zoom · Shift + rueda = desplazar · I / O = inicio y fin de la selección en el cursor</p>
+          <div id="panelOriginal" class="panel-original" hidden>
+            <div class="sub mini">Original completo (en verde lo que ya está en el montaje). Arrastrá para elegir un tramo y tocá
+              <b>Insertar</b>: se agrega donde está el cursor.</div>
+            <div class="fila-fuente">
+              <canvas id="tiraFuente" aria-label="Video original completo"></canvas>
+              <button class="chico primario" id="btnAgregar" disabled>Insertar en el cursor</button>
+              <button class="chico" id="btnCerrarOriginal" title="Cerrar">✕</button>
+            </div>
+          </div>
+          <div class="caja-tl" id="cajaTl">
+            <span id="pistaSel" class="pista-sel">Tocá una toma o arrastrá sobre el montaje para seleccionar un tramo y borrarlo, duplicarlo o copiarlo.</span>
+            <canvas id="timeline" aria-label="Montaje: regla de arriba = mover el cursor; abajo: clic = seleccionar la toma, arrastrar = seleccionar un tramo"></canvas>
+            <div id="accionesSel" class="acciones-sel" hidden>
+              <span id="lblSelMini"></span>
+              <button class="chico peligro" id="btnBorrarSel" title="Borrar la selección (Supr)">🗑 Borrar</button>
+              <button class="chico" id="btnDuplicar" title="Duplicar a continuación (Ctrl+D)">Duplicar</button>
+              <button class="chico" id="btnCopiar" title="Copiar (Ctrl+C)">Copiar</button>
+              <button class="chico" id="btnQuitarSel" title="Quitar la selección (Esc)">✕</button>
+            </div>
+          </div>
+          <canvas id="vistaGeneral" aria-label="Vista general del montaje: arrastrá el recuadro para moverte, sus bordes para el zoom"></canvas>
+          <p class="sub mini ayuda-montaje" id="lblSel"></p>
         </div>
         <div class="velocidad">
           <div class="vel-tit"><b>Velocidad</b>

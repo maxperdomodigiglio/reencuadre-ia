@@ -59,12 +59,17 @@ Sin Pinokio: `python -m venv env`, activar, `pip install -r requirements.txt`, i
 4. **Editar** (la vista vertical se actualiza en vivo y ya muestra el color):
    - **Modo por toma**: *Automático*, *Seguir sujeto*, *Centrado* o *Fijo*; ajustes de zoom, tamaño, altura y suavidad.
    - **Miniaturas / video**: tocá un sujeto para seguirlo (o *desde acá*); arrastrá el recuadro para corregirlo.
-   - **Montaje** (la línea de tiempo es el video final): rueda del mouse = zoom, Shift + rueda = desplazarse,
-     clic = ir, **arrastrar = seleccionar** (Shift amplía), doble clic = seleccionar la toma entera.
-     **Borrar** (Supr), **Cortar** en el cursor (S), **Copiar / Pegar / Duplicar** (Ctrl+C / Ctrl+V / Ctrl+D),
-     **Borrar toma**, **Deshacer / Rehacer** (Ctrl+Z / Ctrl+Shift+Z). Arriba está la tira del **original completo**
-     (en verde lo que está usado): arrastrá sobre ella para marcar un tramo y **+ Agregar al cursor** (para
-     recuperar algo borrado o repetir un truco). **Restaurar todo** vuelve al video entero.
+   - **Montaje** (la línea de tiempo es el video final):
+     - **Regla de arriba** (con la manija blanca): clic o arrastrar = mover el cursor.
+     - **Clic en una toma** = seleccionarla entera · **arrastrar** = seleccionar un tramo (los bordes se pegan a los
+       cortes y al cursor; con Alt no se pegan) · **asas amarillas** = ajustar la selección.
+     - Sobre la selección aparece una barra con **Borrar**, **Duplicar**, **Copiar** y ✕.
+     - **Zoom**: el deslizador 🔍, **Ver todo**, o Ctrl + rueda. **Desplazarse**: la rueda, o arrastrar el recuadro
+       celeste de la barra de abajo (sus bordes también cambian el zoom).
+     - **Cortar en el cursor** (S), **Pegar** en el cursor (Ctrl+V), **Deshacer / Rehacer** (Ctrl+Z / Ctrl+Shift+Z).
+     - **+ Agregar del original**: abre la tira con el video original completo (en verde lo usado); arrastrás para
+       elegir un tramo y **Insertar en el cursor** (para recuperar algo borrado o repetir un truco).
+     - **Restaurar todo** vuelve al video entero.
    - **Velocidad**: debajo de la línea de tiempo está la curva de velocidad (sigue al montaje: una toma duplicada
      puede ir en cámara lenta y la original a velocidad normal). Tocá la línea para poner un punto y
      arrastralo: abajo es cámara lenta (hasta 10 %), arriba más rápido (hasta 400 %). La app agrega anclas al 100 %
@@ -78,7 +83,7 @@ Sin Pinokio: `python -m venv env`, activar, `pip install -r requirements.txt`, i
 
 **Atajos**: espacio = reproducir/pausar · ← → = cuadro a cuadro (Shift = de a 10) · Inicio/Fin = corte anterior/siguiente ·
 I / O = inicio/fin de la selección en el cursor · Supr = borrar · S = cortar · Ctrl+C / V / D = copiar / pegar / duplicar ·
-Ctrl+Z = deshacer · + / − = zoom · Esc = quitar la selección. Doble clic en un deslizador de color o una rueda = volver a neutro.
+Ctrl+Z = deshacer · + / − o Ctrl + rueda = zoom · Esc = quitar la selección. Doble clic en un deslizador de color o una rueda = volver a neutro.
 
 ## 3. Opciones de exportación
 

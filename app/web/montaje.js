@@ -1,6 +1,7 @@
 'use strict';
 /* Montaje: el video final es una lista de tramos del original [a, b) en cuadros, en orden (se pueden borrar,
    repetir y agregar). La línea de tiempo muestra el montaje con zoom; arriba, la tira del original completo. */
+const REGLA = 18;  // alto (px) de la regla de tiempo arriba del montaje
 const MJ = { v0: 0, v1: 1, sel: null, selF: null, porta: null, hist: [], fut: [], seg: 0, drag: null, dragF: null, ultimoP: 0 };
 const tiraF = $('#tiraFuente');
 
@@ -76,11 +77,17 @@ function avanceMontaje() {
 }
 
 // ---------------------------------------------------------------- zoom y vista
+function anchoMin() { return Math.min(Math.max(1, largoProg()), Math.max(12, Math.round(S.fps * 0.5))); }
 function vistaValida() {
   const L = Math.max(1, largoProg());
-  let w = clamp(MJ.v1 - MJ.v0, Math.min(L, 12), L);
+  let w = clamp(MJ.v1 - MJ.v0, anchoMin(), L);
   MJ.v0 = clamp(MJ.v0, 0, L - w);
   MJ.v1 = MJ.v0 + w;
+  const r = $('#rngZoomTl');
+  if (r && document.activeElement !== r) {
+    const k = Math.log(L / w) / Math.max(1e-9, Math.log(L / anchoMin()));
+    r.value = Math.round(clamp(k, 0, 1) * 100);
+  }
 }
 function zoom(factor, centro) {
   const c = centro ?? progActual();
@@ -109,7 +116,9 @@ function dibujarTimeline() {
   const c = tl.getContext('2d'), w = tl.width, h = tl.height, dpr = window.devicePixelRatio || 1;
   const P = inicios(), X = (p) => xDeP(p, w), fps = S.fps;
   c.clearRect(0, 0, w, h);
-  // regla de tiempo
+  // regla de tiempo (arrastrar acá mueve el cursor)
+  c.fillStyle = '#12161c';
+  c.fillRect(0, 0, w, REGLA * dpr);
   const seg = (MJ.v1 - MJ.v0) / fps;
   const pasos = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
   const paso = pasos.find((s) => (s / seg) * w >= 80 * dpr) || 600;
@@ -118,9 +127,9 @@ function dibujarTimeline() {
   for (let t = Math.ceil(MJ.v0 / fps / paso) * paso; t <= MJ.v1 / fps; t += paso) {
     const x = X(t * fps);
     c.fillRect(x, 0, dpr, 6 * dpr);
-    c.fillText(fmt(t).replace(/\.00$/, ''), x + 3 * dpr, 10 * dpr);
+    c.fillText(fmt(t).replace(/\.00$/, ''), x + 3 * dpr, 13 * dpr);
   }
-  const y0 = 14 * dpr, y1 = h - 12 * dpr;
+  const y0 = (REGLA + 3) * dpr, y1 = h - 4 * dpr;
   const cur = cuadroActual(), siCur = tomaDe(cur);
   // tramos con sus tomas
   segs().forEach((s, i) => {
@@ -154,29 +163,70 @@ function dibujarTimeline() {
       }
     }
   });
-  // selección
+  // selección: relleno, bordes y asas para estirarla
   if (MJ.sel) {
     const xa = X(MJ.sel.p0), xb = X(MJ.sel.p1);
-    c.fillStyle = 'rgba(255,209,102,0.25)';
-    c.fillRect(xa, y0 - 3 * dpr, Math.max(2, xb - xa), y1 - y0 + 6 * dpr);
+    c.fillStyle = 'rgba(255,209,102,0.28)';
+    c.fillRect(xa, y0, Math.max(2, xb - xa), y1 - y0);
+    c.strokeStyle = '#ffd166'; c.lineWidth = 2 * dpr;
+    c.strokeRect(xa, y0 + dpr, Math.max(2, xb - xa), y1 - y0 - 2 * dpr);
     c.fillStyle = '#ffd166';
-    c.fillRect(xa - dpr, y0 - 3 * dpr, 2 * dpr, y1 - y0 + 6 * dpr);
-    c.fillRect(xb - dpr, y0 - 3 * dpr, 2 * dpr, y1 - y0 + 6 * dpr);
+    for (const x of [xa, xb]) { c.fillRect(x - 3 * dpr, (y0 + y1) / 2 - 9 * dpr, 6 * dpr, 18 * dpr); }
   }
-  // barra de desplazamiento cuando hay zoom
-  const L = largoProg();
-  if (MJ.v1 - MJ.v0 < L - 0.5) {
-    c.fillStyle = 'rgba(255,255,255,0.08)'; c.fillRect(0, h - 4 * dpr, w, 3 * dpr);
-    c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect((MJ.v0 / L) * w, h - 4 * dpr, Math.max(6 * dpr, ((MJ.v1 - MJ.v0) / L) * w), 3 * dpr);
-  }
+  // cursor de reproducción con su manija en la regla
+  const xc = X(progActual());
   c.fillStyle = '#fff';
-  c.fillRect(X(progActual()) - dpr, 0, 2 * dpr, h - 5 * dpr);
+  c.fillRect(xc - dpr, REGLA * dpr - 2 * dpr, 2 * dpr, h);
+  c.beginPath(); c.moveTo(xc - 6 * dpr, 0); c.lineTo(xc + 6 * dpr, 0); c.lineTo(xc + 6 * dpr, 8 * dpr); c.lineTo(xc, 15 * dpr); c.lineTo(xc - 6 * dpr, 8 * dpr); c.fill();
   dibujarTira();
+  dibujarGeneral();
   if (window.dibujarVelocidad) dibujarVelocidad();
   etiquetaSel();
+  ubicarAcciones();
+}
+
+function ubicarAcciones() {
+  const box = $('#accionesSel');
+  $('#pistaSel').hidden = !!MJ.sel;
+  if (!MJ.sel || MJ.drag) { box.hidden = true; return; }
+  box.hidden = false;
+  const fps = S.fps;
+  $('#lblSelMini').textContent = ((MJ.sel.p1 - MJ.sel.p0) / fps).toFixed(2) + ' s';
+  const rc = tl.getBoundingClientRect(), w = rc.width;
+  const xm = (xDeP(MJ.sel.p0, w) + xDeP(MJ.sel.p1, w)) / 2;
+  const bw = box.offsetWidth || 260;
+  box.style.left = clamp(xm - bw / 2, 0, Math.max(0, w - bw)) + 'px';
+}
+
+/* Vista general: todo el montaje chiquito con un recuadro de lo que se ve (barra de desplazamiento y zoom). */
+const vg = $('#vistaGeneral');
+function dibujarGeneral() {
+  ajustarCanvas(vg);
+  const c = vg.getContext('2d'), w = vg.width, h = vg.height, dpr = window.devicePixelRatio || 1;
+  const L = Math.max(1, largoProg()), P = inicios(), X = (p) => (p / L) * w;
+  c.clearRect(0, 0, w, h);
+  segs().forEach((s, i) => {
+    for (let k = tomaDe(s.a); k < S.cortes.length - 1 && S.cortes[k] < s.b; k++) {
+      const a = Math.max(s.a, S.cortes[k]), b = Math.min(s.b, S.cortes[k + 1]);
+      c.fillStyle = k % 2 ? '#26303c' : '#1f2731';
+      c.fillRect(X(P[i] + a - s.a), 3 * dpr, Math.max(1, X(P[i] + b - s.a) - X(P[i] + a - s.a)), h - 6 * dpr);
+    }
+    if (i > 0) { c.fillStyle = '#ff6b6b'; c.fillRect(X(P[i]) - dpr / 2, 3 * dpr, dpr, h - 6 * dpr); }
+  });
+  if (MJ.sel) { c.fillStyle = 'rgba(255,209,102,0.5)'; c.fillRect(X(MJ.sel.p0), 3 * dpr, Math.max(2, X(MJ.sel.p1) - X(MJ.sel.p0)), h - 6 * dpr); }
+  const xa = X(MJ.v0), xb = X(MJ.v1);
+  c.fillStyle = 'rgba(0,0,0,0.45)';
+  c.fillRect(0, 0, xa, h); c.fillRect(xb, 0, w - xb, h);
+  c.strokeStyle = '#45c8ff'; c.lineWidth = 2 * dpr;
+  c.strokeRect(xa + dpr, dpr, Math.max(4 * dpr, xb - xa - 2 * dpr), h - 2 * dpr);
+  c.fillStyle = '#45c8ff';
+  c.fillRect(xa, 0, 4 * dpr, h); c.fillRect(xb - 4 * dpr, 0, 4 * dpr, h);
+  c.fillStyle = '#fff';
+  c.fillRect(X(progActual()) - dpr / 2, 0, dpr, h);
 }
 
 function dibujarTira() {
+  if ($('#panelOriginal').hidden) return;
   ajustarCanvas(tiraF);
   const c = tiraF.getContext('2d'), w = tiraF.width, h = tiraF.height, dpr = window.devicePixelRatio || 1;
   const n = nCuadros(), X = (f) => (f / n) * w;
@@ -196,12 +246,10 @@ function etiquetaSel() {
   const L = largoProg(), fps = S.fps;
   let t = `Montaje ${fmt(L / fps)}`;
   if (segs().length > 1) t += ` · ${segs().length} tramos`;
-  if (MJ.sel) t += ` · selección ${fmt(MJ.sel.p0 / fps)} → ${fmt(MJ.sel.p1 / fps)} (${((MJ.sel.p1 - MJ.sel.p0) / fps).toFixed(2)} s)`;
-  if (MJ.porta) t += ' · copiado ' + (MJ.porta.largo / fps).toFixed(2) + ' s';
+  if (MJ.sel) t += ` · selección ${fmt(MJ.sel.p0 / fps)} → ${fmt(MJ.sel.p1 / fps)}`;
+  if (MJ.porta) t += ' · copiado ' + (MJ.porta.largo / fps).toFixed(2) + ' s (Pegar lo pone en el cursor)';
+  t += ' — Regla de arriba: mover el cursor · Clic en el video: seleccionar la toma · Arrastrar: seleccionar un tramo · Ctrl + rueda: zoom · Rueda: desplazar';
   $('#lblSel').textContent = t;
-  $('#btnBorrarSel').disabled = !MJ.sel;
-  $('#btnCopiar').disabled = !MJ.sel;
-  $('#btnDuplicar').disabled = !MJ.sel;
   $('#btnPegar').disabled = !MJ.porta;
   $('#btnDeshacer').disabled = !MJ.hist.length;
   $('#btnRehacer').disabled = !MJ.fut.length;
@@ -308,51 +356,130 @@ function deshacer() { if (!MJ.hist.length) return; MJ.fut.push(foto()); aplicarF
 function rehacer() { if (!MJ.fut.length) return; MJ.hist.push(foto()); aplicarFoto(MJ.fut.pop()); toast('Rehecho'); }
 
 // ---------------------------------------------------------------- mouse sobre el montaje
+/* Regla de arriba (o cerca del cursor): mover el cursor. Abajo: clic = seleccionar la toma/tramo, arrastrar = seleccionar
+   un rango, arrastrar las asas amarillas = ajustar la selección. Los bordes se pegan a cortes y al cursor. */
+function zonaDe(e) {
+  const rc = tl.getBoundingClientRect(), x = e.clientX - rc.left, y = e.clientY - rc.top, w = rc.width;
+  const xc = xDeP(progActual(), w);
+  if (y <= REGLA + 2 || Math.abs(x - xc) <= 5) return { tipo: 'cursor' };
+  if (MJ.sel) {
+    const xa = xDeP(MJ.sel.p0, w), xb = xDeP(MJ.sel.p1, w);
+    if (Math.abs(x - xa) <= 7) return { tipo: 'borde', lado: 0 };
+    if (Math.abs(x - xb) <= 7) return { tipo: 'borde', lado: 1 };
+  }
+  return { tipo: 'clip' };
+}
+function imanar(p, e) {
+  const w = tl.getBoundingClientRect().width, tol = (8 / w) * (MJ.v1 - MJ.v0);
+  let best = p, bd = tol;
+  for (const c of limitesProg().concat([Math.round(progActual())])) { const d = Math.abs(c - p); if (d < bd) { bd = d; best = c; } }
+  return e && e.altKey ? Math.round(p) : Math.round(best);
+}
+function autoDesplazar(e) {
+  const rc = tl.getBoundingClientRect(), x = e.clientX - rc.left, w = rc.width, ancho = MJ.v1 - MJ.v0;
+  let d = 0;
+  if (x < 24) d = -(24 - x) / w * ancho * 0.5;
+  else if (x > w - 24) d = (x - (w - 24)) / w * ancho * 0.5;
+  if (d) { MJ.v0 += d; MJ.v1 += d; vistaValida(); }
+}
+tl.addEventListener('pointermove', (e) => {
+  if (!S.ana || MJ.drag) return;
+  const z = zonaDe(e);
+  tl.style.cursor = z.tipo === 'cursor' ? 'ew-resize' : z.tipo === 'borde' ? 'col-resize' : 'pointer';
+});
 tl.addEventListener('pointerdown', (e) => {
   if (!S.ana) return;
   tl.setPointerCapture(e.pointerId);
   video.pause();
-  const p = pDeEvento(e, tl);
-  MJ.drag = { p0: p, x0: e.clientX, mov: false, ext: e.shiftKey && MJ.sel ? (Math.abs(p - MJ.sel.p0) < Math.abs(p - MJ.sel.p1) ? MJ.sel.p1 : MJ.sel.p0) : null };
+  const z = zonaDe(e), p = pDeEvento(e, tl);
+  MJ.drag = { tipo: z.tipo, lado: z.lado, p0: p, x0: e.clientX, mov: false };
+  if (z.tipo === 'cursor') irAProg(Math.floor(p));
+  dibujarTimeline();
 });
 tl.addEventListener('pointermove', (e) => {
-  if (!MJ.drag) return;
-  if (!MJ.drag.mov && Math.abs(e.clientX - MJ.drag.x0) < 4) return;
-  MJ.drag.mov = true;
-  const p = Math.round(pDeEvento(e, tl)), base = MJ.drag.ext ?? Math.round(MJ.drag.p0);
-  MJ.sel = { p0: Math.min(base, p), p1: Math.max(base, p) };
+  const d = MJ.drag;
+  if (!d) return;
+  if (!d.mov && Math.abs(e.clientX - d.x0) < 4 && d.tipo !== 'cursor') return;
+  d.mov = true;
+  autoDesplazar(e);
+  const p = pDeEvento(e, tl);
+  if (d.tipo === 'cursor') { irAProg(Math.floor(clamp(p, 0, largoProg() - 1))); }
+  else if (d.tipo === 'borde') {
+    const q = imanar(p, e);
+    if (d.lado === 0) MJ.sel.p0 = Math.min(q, MJ.sel.p1 - 1); else MJ.sel.p1 = Math.max(q, MJ.sel.p0 + 1);
+  } else {
+    const a = imanar(d.p0, e), q = imanar(p, e);
+    MJ.sel = q === a ? null : { p0: Math.min(a, q), p1: Math.max(a, q) };
+  }
   dibujarTimeline();
 });
 tl.addEventListener('pointerup', (e) => {
   const d = MJ.drag;
   MJ.drag = null;
   if (!d) return;
-  if (!d.mov) {
+  if (d.tipo === 'clip' && !d.mov) {
+    // clic: selecciona la toma (o el pedazo entre cortes) y deja el cursor ahí
     const p = pDeEvento(e, tl);
-    if (d.ext != null) MJ.sel = { p0: Math.min(d.ext, Math.round(p)), p1: Math.max(d.ext, Math.round(p)) };
-    else MJ.sel = null;
-    irAProg(Math.floor(p));
-  } else if (MJ.sel && MJ.sel.p1 - MJ.sel.p0 < 1) MJ.sel = null;
-  dibujarTimeline();
-});
-tl.addEventListener('dblclick', (e) => {
-  MJ.sel = tramoEn(pDeEvento(e, tl));
+    const t = tramoEn(p);
+    MJ.sel = (MJ.sel && MJ.sel.p0 === t.p0 && MJ.sel.p1 === t.p1) ? null : t;
+    irAProg(Math.floor(clamp(p, 0, largoProg() - 1)));
+  }
   dibujarTimeline();
 });
 function ruedaZoom(e, cv) {
   if (!S.ana) return;
   e.preventDefault();
   const w = MJ.v1 - MJ.v0;
-  if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
-    const d = (e.shiftKey ? e.deltaY : e.deltaX) || e.deltaY;
-    MJ.v0 += (d / cv.getBoundingClientRect().width) * w;
-    MJ.v1 = MJ.v0 + w;
-    vistaValida();
-    dibujarTimeline();
-  } else zoom(Math.exp(e.deltaY * 0.0015), pDeEvento(e, cv));
+  if (e.ctrlKey || e.metaKey) { zoom(Math.exp(e.deltaY * 0.002), pDeEvento(e, cv)); return; }
+  const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+  MJ.v0 += (d / cv.getBoundingClientRect().width) * w;
+  MJ.v1 = MJ.v0 + w;
+  vistaValida();
+  dibujarTimeline();
 }
 tl.addEventListener('wheel', (e) => ruedaZoom(e, tl), { passive: false });
 $('#curvaVel').addEventListener('wheel', (e) => ruedaZoom(e, $('#curvaVel')), { passive: false });
+
+// vista general: arrastrar el recuadro = desplazar; sus bordes = zoom; clic afuera = ir ahí
+vg.addEventListener('pointerdown', (e) => {
+  if (!S.ana) return;
+  vg.setPointerCapture(e.pointerId);
+  const rc = vg.getBoundingClientRect(), L = Math.max(1, largoProg()), x = e.clientX - rc.left;
+  const xa = (MJ.v0 / L) * rc.width, xb = (MJ.v1 / L) * rc.width;
+  let modo = 'mover';
+  if (Math.abs(x - xa) <= 7) modo = 'izq';
+  else if (Math.abs(x - xb) <= 7) modo = 'der';
+  else if (x < xa || x > xb) { const ancho = MJ.v1 - MJ.v0, c = (x / rc.width) * L; MJ.v0 = c - ancho / 2; MJ.v1 = c + ancho / 2; vistaValida(); }
+  MJ.dragV = { modo, x0: e.clientX, v0: MJ.v0, v1: MJ.v1 };
+  vg.style.cursor = modo === 'mover' ? 'grabbing' : 'ew-resize';
+  dibujarTimeline();
+});
+vg.addEventListener('pointermove', (e) => {
+  const rc = vg.getBoundingClientRect(), L = Math.max(1, largoProg());
+  const d = MJ.dragV;
+  if (!d) {
+    const x = e.clientX - rc.left, xa = (MJ.v0 / L) * rc.width, xb = (MJ.v1 / L) * rc.width;
+    vg.style.cursor = (Math.abs(x - xa) <= 7 || Math.abs(x - xb) <= 7) ? 'ew-resize' : 'grab';
+    return;
+  }
+  const dp = ((e.clientX - d.x0) / rc.width) * L;
+  if (d.modo === 'mover') { MJ.v0 = d.v0 + dp; MJ.v1 = d.v1 + dp; }
+  else if (d.modo === 'izq') { MJ.v0 = Math.min(d.v0 + dp, d.v1 - anchoMin()); MJ.v1 = d.v1; }
+  else { MJ.v1 = Math.max(d.v1 + dp, d.v0 + anchoMin()); MJ.v0 = d.v0; }
+  vistaValida();
+  dibujarTimeline();
+});
+vg.addEventListener('pointerup', () => { MJ.dragV = null; vg.style.cursor = 'grab'; });
+vg.addEventListener('wheel', (e) => { e.preventDefault(); const rc = vg.getBoundingClientRect(); zoom(Math.exp(e.deltaY * 0.002), ((e.clientX - rc.left) / rc.width) * largoProg()); }, { passive: false });
+$('#rngZoomTl').addEventListener('input', (e) => {
+  const L = Math.max(1, largoProg()), k = Number(e.target.value) / 100;
+  const nw = L * Math.pow(anchoMin() / L, k);
+  const c = (MJ.v0 <= progActual() && progActual() <= MJ.v1) ? progActual() : (MJ.v0 + MJ.v1) / 2;
+  const u = (c - MJ.v0) / Math.max(1e-9, MJ.v1 - MJ.v0);
+  MJ.v0 = c - u * nw; MJ.v1 = MJ.v0 + nw;
+  vistaValida();
+  dibujarTimeline();
+});
 
 // tira del original: marcar un tramo para agregarlo, o ver un cuadro que no está en el montaje
 tiraF.addEventListener('pointerdown', (e) => {
@@ -387,17 +514,18 @@ $('#btnBorrarSel').onclick = borrarSeleccion;
 $('#btnCopiar').onclick = copiar;
 $('#btnPegar').onclick = pegar;
 $('#btnDuplicar').onclick = duplicar;
-$('#btnBorrarToma').onclick = () => { const r = tramoEn(progActual()); if (borrarRango(r.p0, r.p1)) toast('Toma borrada del montaje'); };
+$('#btnQuitarSel').onclick = () => { MJ.sel = null; dibujarTimeline(); };
 $('#btnDeshacer').onclick = deshacer;
 $('#btnRehacer').onclick = rehacer;
-$('#btnZoomMas').onclick = () => zoom(0.5);
-$('#btnZoomMenos').onclick = () => zoom(2);
 $('#btnZoomAjustar').onclick = ajustarVista;
+$('#btnMostrarOriginal').onclick = () => { $('#panelOriginal').hidden = !$('#panelOriginal').hidden; dibujarTimeline(); };
+$('#btnCerrarOriginal').onclick = () => { $('#panelOriginal').hidden = true; MJ.selF = null; dibujarTimeline(); };
 $('#btnAgregar').onclick = () => {
   if (!MJ.selF) return;
   insertar(puntoInsercion(), [{ a: MJ.selF.a, b: MJ.selF.b }], []);
-  toast('Tramo del original agregado en el cursor');
+  toast('Tramo del original agregado en el cursor (queda seleccionado)');
   MJ.selF = null;
+  $('#panelOriginal').hidden = true;
   dibujarTimeline();
 };
 $('#btnRestaurar').onclick = () => {
