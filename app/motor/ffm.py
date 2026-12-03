@@ -32,8 +32,39 @@ def exe():
     raise RuntimeError("No encontré FFmpeg. Reinstalá la app (requirements incluye imageio-ffmpeg).")
 
 
+def sin_ahorro(handle=None):
+    """Windows: saca al proceso del "modo eficiencia" (EcoQoS). Windows 11 pone ahí a los procesos sin ventana
+    (el servidor de la app instalada y sus FFmpeg) y los corre en los núcleos de eficiencia a baja frecuencia:
+    el análisis va dos o tres veces más lento que en Pinokio. handle=None: el proceso actual."""
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class _Estado(ctypes.Structure):
+            _fields_ = [("Version", wintypes.ULONG), ("ControlMask", wintypes.ULONG), ("StateMask", wintypes.ULONG)]
+
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.GetCurrentProcess.restype = wintypes.HANDLE
+        k32.SetProcessInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+        k32.SetProcessInformation.restype = wintypes.BOOL
+        h = k32.GetCurrentProcess() if handle is None else wintypes.HANDLE(int(handle))
+        # versión 1; EXECUTION_SPEED (0x1) e IGNORE_TIMER_RESOLUTION (0x4, solo Windows 11) con estado 0 = no limitar nunca
+        for mascara in (0x1 | 0x4, 0x1):
+            est = _Estado(1, mascara, 0)
+            if k32.SetProcessInformation(h, 4, ctypes.byref(est), ctypes.sizeof(est)):  # 4 = ProcessPowerThrottling
+                return True
+        return False
+    except Exception:
+        return False
+
+
 def popen(args, **kw):
-    return subprocess.Popen([exe()] + args, creationflags=_NO_WINDOW, **kw)
+    p = subprocess.Popen([exe()] + args, creationflags=_NO_WINDOW, **kw)
+    if getattr(p, "_handle", None):
+        sin_ahorro(p._handle)
+    return p
 
 
 def run(args, **kw):

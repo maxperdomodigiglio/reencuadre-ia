@@ -26,6 +26,9 @@ import numpy as np  # noqa: E402
 
 from motor import analisis, color, correccion, encuadre, ffm, geometria, giro, lente, modelos, render  # noqa: E402
 
+# Windows: sin ventana propia (app instalada) Windows nos pasaría a "modo eficiencia" y todo iría más lento
+ffm.sin_ahorro()
+
 # carpetas del usuario: junto a la app (Pinokio) o donde diga REENCUADRE_DATOS (instalador de Windows: Documentos)
 DATOS = os.environ.get("REENCUADRE_DATOS") or RAIZ
 PROY = os.path.join(RAIZ, "proyectos")
@@ -37,7 +40,7 @@ for d in (PROY, SALIDAS, ENTRADA, LUTS):
 
 EXT_VIDEO = (".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mts", ".m2ts", ".webm", ".lrv", ".insv")
 EXT_SALIDA = (".mp4", ".mov")
-VERSION = "1.2.2"
+VERSION = "1.2.3"
 DETECCION = 2  # versión de la detección de giroscopio/lente (al subirla se re-detecta en proyectos viejos)
 N_LUT = 41
 
