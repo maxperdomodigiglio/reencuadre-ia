@@ -190,6 +190,36 @@ def kabsch(A, B, w=None, reflexion=False):
     return Vt.T @ D @ U.T
 
 
+def kabsch_robusto(A, B, w, reflexion=False, iters=5):
+    """Kabsch con pesos que bajan para los cuadros que no encajan (paralaje al volar cerca del piso, desenfoque)."""
+    R = kabsch(A, B, w, reflexion)
+    for _ in range(iters):
+        r = np.linalg.norm(A @ R.T - B, axis=1)
+        c = 2.0 * max(float(np.median(r[w > 0])) if (w > 0).any() else 1.0, 1e-6)
+        R = kabsch(A, B, w / (1.0 + (r / c) ** 2), reflexion)
+    return R
+
+
+def permutacion_cercana(M):
+    """Matriz de ejes (permutación con signos) más cercana a M y el ángulo entre ambas (grados)."""
+    import itertools
+    best = None
+    for perm in itertools.permutations(range(3)):
+        for sg in itertools.product((1.0, -1.0), repeat=3):
+            P = np.zeros((3, 3))
+            for i, j in enumerate(perm):
+                P[i, j] = sg[i]
+            if np.sign(np.linalg.det(P)) != np.sign(np.linalg.det(M)):
+                continue
+            X = P.T @ M
+            if np.linalg.det(X) < 0:
+                continue
+            ang = math.degrees(np.linalg.norm(Rot.from_matrix(X).as_rotvec()))
+            if best is None or ang < best[1]:
+                best = (P, ang)
+    return best
+
+
 def rotacion_ransac(b0, b1, umbral, iters=64, rng=None):
     """Rotación pura M con b1 ≈ M·b0 robusta a puntos que no siguen la rotación (paralaje, objetos que se mueven)."""
     n = len(b0)
@@ -287,7 +317,7 @@ def _pesos(mov):
     return mov["peso"] * np.clip(m / 0.35, 0, 1) * (m < 9.0)
 
 
-def _ajuste(ig, mov, off, der=0.0, M=None, bias=None):
+def _ajuste(ig, mov, off, der=0.0, M=None, bias=None, robusto=False):
     a = mov["t0"] + off + der * mov["t0"]
     b = mov["t1"] + off + der * mov["t1"]
     gm, ok = ig.media(a, b)
@@ -298,7 +328,8 @@ def _ajuste(ig, mov, off, der=0.0, M=None, bias=None):
         return None
     wv = mov["w"]
     if M is None:
-        cands = [kabsch(gm, wv, w), kabsch(gm, wv, w, reflexion=True)]
+        k = kabsch_robusto if robusto else kabsch
+        cands = [k(gm, wv, w), k(gm, wv, w, reflexion=True)]
     else:
         cands = [M]
     best = None
@@ -395,7 +426,14 @@ def sincronizar(imu, mov, interno=True, progreso=None):
     if mejor is None:
         raise ValueError("No pude sincronizar el giroscopio con el video")
     off, x = mejor
-    M = x["M"]
+    xr = _ajuste(ig, mov, off, robusto=True)
+    M = xr["M"] if xr else x["M"]
+    # el sensor de la propia cámara está alineado con ella: se fijan los ejes exactos si el ajuste anda cerca
+    fijo = False
+    if interno:
+        P, ang = permutacion_cercana(M)
+        if ang < 25:
+            M, fijo = P, True
     bias = np.zeros(3)
     for _ in range(3):
         best = None
@@ -407,9 +445,10 @@ def sincronizar(imu, mov, interno=True, progreso=None):
         w = y["w"]
         resid = y["gm"] - mov["w"] @ M  # (ω_giro − sesgo) − Mᵀω_video
         bias = bias + (w[:, None] * resid).sum(0) / max(w.sum(), 1e-9) * 0.9
-        z = _ajuste(ig, mov, off, bias=bias)
-        if z:
-            M = z["M"]
+        if not fijo:
+            z = _ajuste(ig, mov, off, bias=bias, robusto=True)
+            if z:
+                M = z["M"]
     # deriva del reloj (archivos aparte, videos largos)
     der = 0.0
     if dur_v > 30:
@@ -441,7 +480,7 @@ def sincronizar(imu, mov, interno=True, progreso=None):
     r2 = 1 - fin["res"] if fin else 0.0
     calidad = "buena" if r2 > 0.8 else ("regular" if r2 > 0.5 else "mala")
     return {"offset": round(float(off), 5), "deriva": der, "M": M.tolist(), "sesgo": bias.tolist(),
-            "r2": round(float(r2), 3), "calidad": calidad, "n": int(len(mov["w"]))}
+            "r2": round(float(r2), 3), "calidad": calidad, "n": int(len(mov["w"])), "ejes_fijos": fijo}
 
 
 # ---------------------------------------------------------------- orientación
