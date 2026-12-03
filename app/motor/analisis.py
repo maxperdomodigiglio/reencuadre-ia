@@ -15,6 +15,7 @@ import cv2
 import numpy as np
 
 from . import ffm
+from .regulador import Regulador
 
 CLASES = {0: "persona", 1: "bici", 2: "auto", 3: "moto", 5: "colectivo", 7: "camión", 8: "bote", 16: "perro",
           17: "caballo", 30: "esquís", 31: "snowboard", 32: "pelota", 36: "skate", 37: "tabla de surf"}
@@ -123,6 +124,7 @@ def seguimiento(src, inf, n, cortes, modelos, dispositivo, carpeta, progreso, ca
     pistas = {}
     toma_actual = -1
     cuda = dispositivo.startswith("cuda")
+    reg = Regulador()  # frena si la GPU se recalienta o se satura
     t0 = time.time()
     fuente = cuadros if cuadros is not None else enumerate(ffm.leer(src, aw, ah, "bgr24"))
     for i, b in fuente:
@@ -174,13 +176,16 @@ def seguimiento(src, inf, n, cortes, modelos, dispositivo, carpeta, progreso, ca
             if d[1] == 0 and any(_cerca_de_pies(d[3:7], t[3:7]) for t in tablas):
                 pistas[d[0]]["tabla"] += 1
         muestras.append(dets)
+        reg.paso()
         if len(muestras) % 25 == 0:
             if cancel.is_set():
                 raise Cancelado()
             k = len(muestras)
             tot = max(1, n // paso)
             vel = k / max(1e-6, time.time() - t0)
-            progreso(0.2 + 0.78 * min(1.0, k / tot), "Reconociendo sujetos… %d/%d (%.0f cuadros/s)" % (k, tot, vel))
+            rt = reg.texto()
+            progreso(0.2 + 0.78 * min(1.0, k / tot), "Reconociendo sujetos… %d/%d (%.0f cuadros/s)%s" % (k, tot, vel,
+                                                                                                    " · " + rt if rt else ""))
     os.makedirs(os.path.join(carpeta, "miniaturas"), exist_ok=True)
     for gid, (_, img) in mejores.items():
         cv2.imwrite(os.path.join(carpeta, "miniaturas", "%d.jpg" % gid), img, [cv2.IMWRITE_JPEG_QUALITY, 85])

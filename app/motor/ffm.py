@@ -60,6 +60,21 @@ def sin_ahorro(handle=None):
         return False
 
 
+def despierta(si=True):
+    """Windows: que la PC no se suspenda por inactividad mientras corre un trabajo (vale para el hilo que lo llama).
+    La pantalla se puede apagar igual."""
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+        ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
+        f = ctypes.windll.kernel32.SetThreadExecutionState
+        f.restype = ctypes.c_uint
+        return bool(f(ctypes.c_uint(ES_CONTINUOUS | (ES_SYSTEM_REQUIRED if si else 0))))
+    except Exception:
+        return False
+
+
 def popen(args, **kw):
     p = subprocess.Popen([exe()] + args, creationflags=_NO_WINDOW, **kw)
     if getattr(p, "_handle", None):

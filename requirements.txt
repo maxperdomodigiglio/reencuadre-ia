@@ -24,5 +24,8 @@ telemetry-parser>=0.4.0
 # Color: decodificación oficial de los log de cámara (D-Log, S-Log3, V-Log, Apple Log, LogC…)
 colour-science>=0.4.4
 
+# Temperatura, uso y potencia de la placa NVIDIA (regulador del render)
+nvidia-ml-py>=12.0
+
 # FFmpeg incluido (binario estático con libx264, x265 y NVENC): no hace falta instalarlo aparte
 imageio-ffmpeg>=0.5

@@ -38,9 +38,23 @@ LUTS = os.path.join(DATOS, "luts")
 for d in (PROY, SALIDAS, ENTRADA, LUTS):
     os.makedirs(d, exist_ok=True)
 
+
+def _limpiar_salidas():
+    """Restos de renders cortados por un apagón (al arrancar no hay ninguno en curso): .tmp sin índice, que no se
+    pueden abrir, y sus .log. Lo hecho de esos renders queda en las partes de cada proyecto."""
+    for f in os.listdir(SALIDAS):
+        if re.search(r"\.tmp\.(mp4|mov)$|\.(mp4|mov)\.log$", f, re.I):
+            try:
+                os.remove(os.path.join(SALIDAS, f))
+            except Exception:
+                pass
+
+
+_limpiar_salidas()
+
 EXT_VIDEO = (".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mts", ".m2ts", ".webm", ".lrv", ".insv")
 EXT_SALIDA = (".mp4", ".mov")
-VERSION = "1.2.3"
+VERSION = "1.3.0"
 DETECCION = 2  # versión de la detección de giroscopio/lente (al subirla se re-detecta en proyectos viejos)
 N_LUT = 41
 
@@ -233,7 +247,40 @@ def ver(pid: str):
         fa = p["analisis"]["firma"]
         p["correccion_cambiada"] = (fa != p["firma_correccion"]) if fa else correccion.activa(p, p["correccion"])
     p["edicion"].setdefault("color", dict(color.DEF_COLOR))
+    if p.get("render_pendiente"):
+        av = render.avance(_partes_render(pid))
+        if av and not _render_activo(pid):
+            p["render_pendiente"]["avance"] = av
+            p["render_pendiente"]["edicion_cambiada"] = _huella(p["edicion"]) != p["render_pendiente"].get("ed")
+        else:
+            p.pop("render_pendiente")
     return p
+
+
+def _huella(x):
+    import hashlib
+    return hashlib.sha1(json.dumps(x, sort_keys=True, default=str).encode()).hexdigest()[:12]
+
+
+def _partes_render(pid):
+    return os.path.join(_pdir(pid), "render_partes")
+
+
+def _render_activo(pid):
+    return any(j["proyecto"] == pid and j["tipo"] == "render" and j["estado"] in ("en cola", "corriendo")
+               for j in TRABAJOS.values())
+
+
+@app.delete("/api/proyectos/{pid}/render_pendiente")
+def descartar_render(pid: str):
+    """Borra lo hecho de un render cortado (las partes) y el aviso de "Retomar"."""
+    if _render_activo(pid):
+        raise HTTPException(409, "Hay un render de este proyecto en curso")
+    shutil.rmtree(_partes_render(pid), ignore_errors=True)
+    p = _leer(pid)
+    p.pop("render_pendiente", None)
+    _guardar(p)
+    return {"ok": True}
 
 
 @app.delete("/api/proyectos/{pid}")
@@ -622,9 +669,16 @@ def _ejecutar(j):
                                  time.strftime("%Y%m%d-%H%M%S"), ext)
         salida = os.path.join(SALIDAS, nom)
         prog(0.0, "Preparando modelos y corrección…")
+        # queda anotado en el proyecto: si se corta (apagón, cancelar), el editor ofrece "Retomar"
+        p2 = _leer(pid)
+        p2["render_pendiente"] = {"op": op, "desde": time.time(), "ed": _huella(p["edicion"])}
+        _guardar(p2)
         geo = _geo_analisis(pid, p, ana)
         r = render.renderizar(p["fuente"], p["info"], ana, mu, p["edicion"], op, salida, prog, j["_cancel"], cache, geo,
-                              LUTS)
+                              LUTS, partes=_partes_render(pid), firma_extra=VERSION)
+        p2 = _leer(pid)
+        p2.pop("render_pendiente", None)
+        _guardar(p2)
         j["resultado"] = r
 
 
@@ -639,6 +693,7 @@ def _trabajador():
             continue
         j["estado"] = "corriendo"
         j["inicio"] = time.time()
+        ffm.despierta(True)  # que Windows no suspenda la PC a mitad de un render largo
         try:
             _ejecutar(j)
             j["estado"] = "listo"
@@ -654,6 +709,7 @@ def _trabajador():
             j["texto"] = "Error: %s" % e
         finally:
             j["fin"] = time.time()
+            ffm.despierta(False)
             try:
                 import torch
                 if torch.cuda.is_available():

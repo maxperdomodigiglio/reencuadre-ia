@@ -8,9 +8,11 @@ Por cada cuadro de salida, todo en coma flotante (la fuente se lee en 16 bits si
   4. color por toma (espacio de entrada, corrección, LUT creativo), upscale (Real-ESRGAN o bicúbico)
   5. YUV BT.709 a 8 bits (H.264) o 10 bits (H.265 10 bits, ProRes 422 HQ / 4444) y al encoder, con el audio recortado igual
 """
+import hashlib
 import json
 import math
 import os
+import shutil
 from fractions import Fraction
 import subprocess
 import time
@@ -22,6 +24,7 @@ import torch.nn.functional as F
 
 from . import color as C
 from . import encuadre, ffm, modelos, tiempo
+from .regulador import Regulador
 
 
 class Cancelado(Exception):
@@ -303,10 +306,72 @@ class LectorFuente:
         self.gen = None
 
 
+# ---------------------------------------------------------------- partes (para retomar un render cortado)
+SEG_PARTE = 10  # segundos de video de salida por parte: si se corta la luz, se pierde como mucho una parte
+
+
+def _firma(*cosas):
+    return hashlib.sha1(json.dumps(cosas, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
+def _parte(partes, j, ext):
+    return os.path.join(partes, "parte_%05d%s" % (j, ext))
+
+
+def _hechas(partes, est):
+    j = 0
+    while j < est["partes"] and os.path.exists(_parte(partes, j, est["ext"])):
+        j += 1
+    return j
+
+
+def _leer_estado(partes):
+    try:
+        with open(os.path.join(partes, "estado.json"), encoding="utf-8") as fh:
+            return json.load(fh)
+    except Exception:
+        return None
+
+
+def avance(partes):
+    """Cuánto de un render cortado ya está hecho: {'partes', 'total', 'fraccion'} o None si no hay nada."""
+    est = _leer_estado(partes)
+    if not est:
+        return None
+    h = _hechas(partes, est)
+    return {"partes": h, "total": est["partes"], "fraccion": round(h / max(1, est["partes"]), 4)}
+
+
+def _preparar_partes(partes, firma, total, P, ext):
+    """Usa las partes ya terminadas si son de este mismo render (misma edición, análisis y opciones);
+    si no, empieza de cero. Devuelve (estado, partes hechas)."""
+    os.makedirs(partes, exist_ok=True)
+    est = _leer_estado(partes)
+    nuevo = not est or est.get("firma") != firma
+    for x in os.listdir(partes):
+        if nuevo or ".tmp" in x:
+            try:
+                os.remove(os.path.join(partes, x))
+            except Exception:
+                pass
+    if nuevo:
+        est = {"firma": firma, "total": total, "P": P, "partes": int(math.ceil(total / P)), "ext": ext}
+        f = os.path.join(partes, "estado.json")
+        with open(f + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump(est, fh)
+        os.replace(f + ".tmp", f)
+    return est, _hechas(partes, est)
+
+
 # ---------------------------------------------------------------- render
-def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, cache=None, geo=None, carpeta_luts=""):
+def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, cache=None, geo=None, carpeta_luts="",
+               partes=None, firma_extra=""):
     """op: aspecto, res ('1080'|'4k'), upscale ('ia'|'rapido'), arreglar, fps_salida, lenta (1|2|4), formato
-    ('h264'|'h265_10'|'prores_hq'|'prores_4444'), encoder, calidad, audio, color (bool)."""
+    ('h264'|'h265_10'|'prores_hq'|'prores_4444'), encoder, calidad, audio, color (bool), regular (bool).
+
+    Se codifica en partes de SEG_PARTE segundos que quedan cerradas en la carpeta `partes`; al final se unen sin
+    recodificar y se les pone el audio. Si el render se corta (apagón, cancelar, error), al volver a lanzarlo con
+    lo mismo sigue desde la última parte terminada. El regulador frena si la GPU se calienta o se satura."""
     W, H = inf["ancho"], inf["alto"]
     fps = ffm.fps_frac(inf)
     n = ana["cuadros"]
@@ -351,33 +416,62 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
     rmax2 = max(centro[0], W - centro[0]) ** 2 + max(centro[1], H - centro[1]) ** 2
     kr, kb = MATRIZ.get(inf.get("matriz", "bt709"), MATRIZ["bt709"])
 
-    # ---- encoder (con el audio original recortado igual que el video)
+    # ---- partes: cada una es un video sin audio, cerrado, de SEG_PARTE segundos
     ext = FORMATOS[fmt]["ext"]
     if not salida.endswith(ext):
         salida = os.path.splitext(salida)[0] + ext
     tmp = salida + ".tmp" + ext
-    log_path = salida + ".log"
-    args = ["-hide_banner", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", FORMATOS[fmt]["pix"], "-s", "%dx%d" % (ow, oh),
-            "-framerate", "%d/%d" % (fps_out.numerator, fps_out.denominator), "-i", "-"]
+    total = len(plan)
+    P = max(30, int(round(float(fps_out) * SEG_PARTE)))
+    if partes is None:
+        partes = os.path.splitext(salida)[0] + "_partes"
+    firma = _firma(firma_extra, src, inf, ana, len(muestras), edicion, op, enc, fmt, ow, oh, str(fps_out), total, P)
+    est, hechas = _preparar_partes(partes, firma, total, P, ext)
+    k0 = min(total, hechas * P)
+    log_path = os.path.join(partes, "encoder.log")
+    args_parte = ["-hide_banner", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", FORMATOS[fmt]["pix"],
+                  "-s", "%dx%d" % (ow, oh), "-framerate", "%d/%d" % (fps_out.numerator, fps_out.denominator), "-i", "-"]
+    args_parte += _args_encoder(fmt, enc, op.get("calidad", "alta"), ow, oh)
+    args_parte += ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
+
+    # ---- al final: unir las partes sin recodificar y ponerles el audio original recortado igual que el video
     con_audio = bool(op.get("audio", True)) and inf.get("audio") and int(op.get("lenta", 1)) == 1 and \
         not tiempo.curva_activa(vel)
-    if con_audio:
-        args += ["-i", src]
-        tramos = [(a / float(fps), b / float(fps)) for a, b in segs]
-        if segs != [(0, n)]:
-            parts = ["[1:a:0]atrim=%.4f:%.4f,asetpts=PTS-STARTPTS[a%d]" % (a, b, i) for i, (a, b) in enumerate(tramos)]
-            fc = ";".join(parts) + ";" + "".join("[a%d]" % i for i in range(len(tramos))) + "concat=n=%d:v=0:a=1[aout]" % len(tramos)
-            args += ["-filter_complex", fc, "-map", "0:v:0", "-map", "[aout]"]
+
+    def unir():
+        tam = sum(os.path.getsize(_parte(partes, j, ext)) for j in range(est["partes"]))
+        libre = shutil.disk_usage(os.path.dirname(os.path.abspath(salida))).free
+        if libre < tam * 1.03 + 200e6:
+            raise RuntimeError("Faltan %.1f GB libres en el disco para armar el video final. Liberá espacio y tocá "
+                               "Retomar: lo ya renderizado no se vuelve a hacer." % ((tam * 1.03 + 200e6 - libre) / 1e9))
+        lista = os.path.join(partes, "lista.txt")
+        with open(lista, "w", encoding="utf-8") as fh:
+            for j in range(est["partes"]):
+                fh.write("file '%s'\n" % os.path.basename(_parte(partes, j, ext)))
+        args = ["-hide_banner", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lista]
+        if con_audio:
+            args += ["-i", src]
+            tramos = [(a / float(fps), b / float(fps)) for a, b in segs]
+            if segs != [(0, n)]:
+                parts = ["[1:a:0]atrim=%.4f:%.4f,asetpts=PTS-STARTPTS[a%d]" % (a, b, i) for i, (a, b) in enumerate(tramos)]
+                fc = ";".join(parts) + ";" + "".join("[a%d]" % i for i in range(len(tramos))) + \
+                    "concat=n=%d:v=0:a=1[aout]" % len(tramos)
+                args += ["-filter_complex", fc, "-map", "0:v:0", "-map", "[aout]"]
+            else:
+                args += ["-map", "0:v:0", "-map", "1:a:0"]
+            args += ["-c:a", "pcm_s24le"] if ext == ".mov" else ["-c:a", "aac", "-b:a", "320k"]
         else:
-            args += ["-map", "0:v:0", "-map", "1:a:0"]
-        args += ["-c:a", "pcm_s24le"] if ext == ".mov" else ["-c:a", "aac", "-b:a", "320k"]
-    args += _args_encoder(fmt, enc, op.get("calidad", "alta"), ow, oh)
-    args += ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
-    if ext == ".mp4":
-        args += ["-movflags", "+faststart"]
-    args += [tmp]
-    logf = open(log_path, "w")
-    encp = ffm.popen(args, stdin=subprocess.PIPE, stderr=logf)
+            args += ["-map", "0:v:0"]
+        args += ["-c:v", "copy"]
+        if "hvc1" in args_parte:
+            args += ["-tag:v", "hvc1"]  # H.265 que abra QuickTime / DaVinci en Mac
+        if ext == ".mp4":
+            args += ["-movflags", "+faststart"]
+        args += [tmp]
+        u = ffm.popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        err = u.communicate()[1]
+        if u.returncode != 0:
+            raise RuntimeError("No pude unir las partes: %s" % (err or b"").decode("utf-8", "ignore")[-500:])
 
     # ---- fuente: lectura secuencial con un búfer chico
     pix = ffm.pix_fuente(inf)
@@ -401,9 +495,20 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
         return _grilla_afin(cx, cy, cw, ch, gw, gh, dev)
 
     t0 = time.time()
-    total = len(plan)
+    reg = Regulador(bool(op.get("regular", True)))
+    encp = None
+    tmp_parte = None
+    logf = open(log_path, "a", encoding="utf-8", errors="replace")
+    if k0:
+        progreso(k0 / total, "Retomando: ya estaba hecho el %d %% (%d de %d partes)…" % (round(100 * k0 / total), hechas,
+                                                                                         est["partes"]))
     try:
-        for k, (a, b, t, s) in enumerate(plan):
+        for k in range(k0, total):
+            a, b, t, s = plan[k]
+            if encp is None:
+                j_parte = k // P
+                tmp_parte = _parte(partes, j_parte, ".tmp" + ext)
+                encp = ffm.popen(args_parte + [tmp_parte], stdin=subprocess.PIPE, stderr=logf)
             cx, cy, cw, ch = ev(s)
             si = int(np.clip(np.searchsorted(cortes_np, math.floor(s + 1e-6), side="right") - 1, 0, len(cortes_np) - 2))
             tau = s / float(fps)
@@ -451,36 +556,50 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
             elif colorista is not None:
                 img = colorista(img, si)
             encp.stdin.write(a_yuv(img, fmt))
+            if (k + 1) % P == 0 or k + 1 == total:
+                # parte terminada: se cierra y queda guardada para siempre (si se corta después, se sigue desde acá)
+                encp.stdin.close()
+                encp.wait()
+                rc = encp.returncode
+                encp = None
+                if rc != 0:
+                    logf.flush()
+                    raise RuntimeError("El encoder falló: " + open(log_path, encoding="utf-8", errors="ignore").read()[-600:])
+                os.replace(tmp_parte, _parte(partes, j_parte, ext))
+                tmp_parte = None
+            reg.paso()
             if k % 10 == 0:
                 if cancel.is_set():
                     raise Cancelado()
                 el = time.time() - t0
-                vel = (k + 1) / max(el, 1e-6)
-                progreso(k / total, "Cuadro %d/%d · %.1f cuadros/s · faltan ~%d min" % (k, total, vel, (total - k) / max(vel, 1e-6) / 60))
-        encp.stdin.close()
-        encp.wait()
+                rap = (k - k0 + 1) / max(el, 1e-6)
+                txt = "Cuadro %d/%d · %.1f cuadros/s · faltan ~%d min" % (k, total, rap, (total - k) / max(rap, 1e-6) / 60)
+                if k0:
+                    txt += " · retomado desde el %d %%" % round(100 * k0 / total)
+                if reg.texto():
+                    txt += " · " + reg.texto()
+                progreso(0.985 * k / total, txt)
         logf.close()
-        if encp.returncode != 0:
-            raise RuntimeError("El encoder falló: " + open(log_path, encoding="utf-8", errors="ignore").read()[-600:])
+        progreso(0.99, "Uniendo las partes y el audio…")
+        unir()
         os.replace(tmp, salida)
-        try:
-            os.remove(log_path)
-        except Exception:
-            pass
+        shutil.rmtree(partes, ignore_errors=True)
     except BaseException:
-        try:
-            encp.kill()
-            encp.wait(timeout=10)
-        except Exception:
-            pass
+        # las partes terminadas quedan: el próximo render igual sigue desde ahí
+        if encp is not None:
+            try:
+                encp.kill()
+                encp.wait(timeout=10)
+            except Exception:
+                pass
         try:
             logf.close()
         except Exception:
             pass
-        for f in (tmp, log_path):
+        for f in (tmp_parte, tmp):
             for _ in range(5):
                 try:
-                    if os.path.exists(f):
+                    if f and os.path.exists(f):
                         os.remove(f)
                     break
                 except Exception:
@@ -490,7 +609,8 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
         lector.cerrar()
     return {"archivo": salida, "nombre": os.path.basename(salida), "cuadros": total, "intermedios": n_flow,
             "repetidos": n_rep, "encoder": enc, "formato": FORMATOS[fmt]["nombre"], "tam": [ow, oh], "fps": float(fps_out),
-            "segundos": round(time.time() - t0, 1), "corregido": bool(corrige)}
+            "segundos": round(time.time() - t0, 1), "corregido": bool(corrige), "retomado_desde": round(k0 / total, 3),
+            "regulador": reg.resumen()}
 
 
 def esr_escalar(esr, img):

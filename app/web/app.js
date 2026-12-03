@@ -567,7 +567,7 @@ $('#btnRender').onclick = async () => {
     aspecto: S.ed.aspecto, res: $('#selRes').value, upscale: $('#selUpscale').value, arreglar: $('#chkArreglar').checked,
     fps_salida: $('#selFps').value ? Number($('#selFps').value) : null, lenta: Number($('#selLenta').value),
     encoder: $('#selEnc').value, calidad: $('#selCal').value, audio: $('#chkAudio').checked,
-    formato: $('#selFormato').value || 'h264', color: $('#chkColor').checked,
+    formato: $('#selFormato').value || 'h264', color: $('#chkColor').checked, regular: $('#chkRegular').checked,
   };
   try {
     clearTimeout(S.guardando);
@@ -596,16 +596,45 @@ async function pollTrabajos() {
         }
         if (j.tipo === 'render') { toast('Render listo: ' + j.resultado.nombre); cargarSalidas(); }
       }
+      if (j.tipo === 'render' && S.p && j.proyecto === S.p.id && antes[j.id] && antes[j.id] !== j.estado &&
+          ['listo', 'cancelado', 'error'].includes(j.estado)) await actualizarPendiente();
       if (antes[j.id] && antes[j.id] !== j.estado && j.estado === 'error') toast(j.texto, true);
     }
     renderTrabajos();
   } catch (e) { /* servidor apagado */ }
   pollT = setTimeout(pollTrabajos, activos ? 800 : 4000);
 }
+async function actualizarPendiente() {
+  if (!S.p) return;
+  try {
+    const p = await api('/api/proyectos/' + S.p.id);
+    S.p.render_pendiente = p.render_pendiente || null;
+  } catch (e) { /* nada */ }
+  renderTrabajos();
+}
+function tarjetaPendiente() {
+  // render cortado (apagón, cancelar o error): lo hecho quedó guardado en partes y se puede seguir
+  const rp = S.p && S.p.render_pendiente;
+  if (!rp || !rp.avance) return null;
+  const activo = S.trabajos.some((j) => j.tipo === 'render' && j.proyecto === S.p.id && (j.estado === 'corriendo' || j.estado === 'en cola'));
+  if (activo) return null;
+  const op = rp.op || {};
+  const pct = Math.round(100 * rp.avance.fraccion);
+  const d = document.createElement('div');
+  d.className = 'trab pendiente';
+  const aviso = rp.edicion_cambiada ? 'Cambiaste la edición después: si retomás, empieza de cero con la edición nueva.' :
+    'Se cortó antes de terminar. Retomar sigue desde donde quedó.';
+  d.innerHTML = `<div class="fila"><b>Render a medias ${esc(op.aspecto || '')} ${op.res === '4k' ? '4K' : '1080'}</b><span class="sub">${pct} % hecho</span></div>` +
+    `<div class="prog-barra"><i style="width:${pct}%"></i></div><div class="sub">${aviso}</div>` +
+    `<div class="fila"><button class="chico" data-retomar="1">Retomar</button><button class="chico" data-descartar="1">Descartar</button></div>`;
+  return d;
+}
 function renderTrabajos() {
   const box = $('#listaTrabajos');
   const js = S.trabajos.filter((j) => j.tipo === 'render' || j.estado !== 'listo').slice(0, 8);
-  box.innerHTML = js.length ? '' : '<p class="vacio">Nada en curso.</p>';
+  const pend = tarjetaPendiente();
+  box.innerHTML = js.length || pend ? '' : '<p class="vacio">Nada en curso.</p>';
+  if (pend) box.appendChild(pend);
   for (const j of js) {
     const d = document.createElement('div');
     d.className = 'trab' + (j.estado === 'error' ? ' error' : '');
@@ -639,6 +668,17 @@ function renderTrabajos() {
 $('#listaTrabajos').addEventListener('click', (e) => {
   const c = e.target.dataset.cancel, m = e.target.dataset.mostrar;
   if (c) api('/api/trabajos/' + c + '/cancelar', { method: 'POST' }).then(pollTrabajos);
+  if (e.target.dataset.retomar && S.p && S.p.render_pendiente) {
+    // mismas opciones y misma edición guardada: sigue desde la última parte terminada
+    api('/api/proyectos/' + S.p.id + '/render', { method: 'POST', body: S.p.render_pendiente.op })
+      .then(() => { toast('Retomando el render'); S.p.render_pendiente = null; pollTrabajos(); })
+      .catch((er) => toast(er.message, true));
+  }
+  if (e.target.dataset.descartar && S.p && confirm('¿Descartar lo que ya estaba renderizado? Se borra y el próximo render empieza de cero.')) {
+    api('/api/proyectos/' + S.p.id + '/render_pendiente', { method: 'DELETE' })
+      .then(() => { S.p.render_pendiente = null; renderTrabajos(); })
+      .catch((er) => toast(er.message, true));
+  }
   if (m) api('/api/salidas/' + encodeURIComponent(m) + '/mostrar', { method: 'POST' }).catch((er) => toast(er.message, true));
 });
 async function cargarSalidas() {

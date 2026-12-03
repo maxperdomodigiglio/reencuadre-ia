@@ -105,6 +105,7 @@ main { padding: 14px; }
 .trab { background: var(--bg3); border-radius: 8px; padding: 8px; font-size: 12px; display: grid; gap: 5px; }
 .trab .fila { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
 .trab.error { border: 1px solid #5a2a2a; }
+.trab.pendiente { border: 1px solid var(--cian); }
 .trab a { color: var(--cian); }
 
 #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #232a35; border: 1px solid var(--borde);
