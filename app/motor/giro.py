@@ -379,6 +379,28 @@ def _correlar_magnitudes(ig, mov, rango):
     return out
 
 
+def _filtrar_tramos(ig, mov, off, largo=5.0, umbral=0.6):
+    """Deja solo los tramos donde el movimiento del video y el del sensor se parecen (afuera: despegues con el
+    dron en el piso, paralaje fuerte, desenfoque). Si quedan muy pocos, no filtra."""
+    mv = np.linalg.norm(mov["w"], axis=1)
+    gm, ok = ig.media(mov["t0"] + off, mov["t1"] + off)
+    mg = np.linalg.norm(gm, axis=1)
+    keep = np.zeros(len(mv), bool)
+    t0 = mov["t0"]
+    for a in np.arange(t0[0], t0[-1] + 1e-9, largo):
+        sel = (t0 >= a) & (t0 < a + largo) & ok
+        if sel.sum() < 20 or np.std(mg[sel]) < math.radians(3):
+            continue
+        c = np.corrcoef(mv[sel], mg[sel])[0, 1]
+        if np.isfinite(c) and c > umbral:
+            keep[sel] = True
+    if keep.sum() < 0.2 * len(mv) or keep.sum() < 60:
+        return mov, 1.0
+    out = dict(mov)
+    out["peso"] = mov["peso"] * keep
+    return out, float(keep.mean())
+
+
 def sincronizar(imu, mov, interno=True, progreso=None):
     """Desfase (s), deriva, matriz de montaje M (ω_cámara = M·(ω_giro − sesgo)), sesgo y calidad."""
     ig = _Integral(imu["t"], imu["giro"])
@@ -426,6 +448,16 @@ def sincronizar(imu, mov, interno=True, progreso=None):
     if mejor is None:
         raise ValueError("No pude sincronizar el giroscopio con el video")
     off, x = mejor
+    mov_todo = mov
+    mov, usado = _filtrar_tramos(ig, mov_todo, off)
+    if usado < 1.0:
+        mejor2 = None
+        for o in np.arange(off - 0.06, off + 0.0601, 0.0025):
+            z = _ajuste(ig, mov, o)
+            if z and (mejor2 is None or z["res"] < mejor2[1]["res"]):
+                mejor2 = (o, z)
+        if mejor2:
+            off, x = mejor2
     xr = _ajuste(ig, mov, off, robusto=True)
     M = xr["M"] if xr else x["M"]
     # el sensor de la propia cámara está alineado con ella: se fijan los ejes exactos si el ajuste anda cerca
@@ -480,7 +512,8 @@ def sincronizar(imu, mov, interno=True, progreso=None):
     r2 = 1 - fin["res"] if fin else 0.0
     calidad = "buena" if r2 > 0.8 else ("regular" if r2 > 0.5 else "mala")
     return {"offset": round(float(off), 5), "deriva": der, "M": M.tolist(), "sesgo": bias.tolist(),
-            "r2": round(float(r2), 3), "calidad": calidad, "n": int(len(mov["w"])), "ejes_fijos": fijo}
+            "r2": round(float(r2), 3), "calidad": calidad, "n": int(len(mov["w"])), "ejes_fijos": fijo,
+            "tramos_usados": round(usado, 2)}
 
 
 # ---------------------------------------------------------------- orientación
