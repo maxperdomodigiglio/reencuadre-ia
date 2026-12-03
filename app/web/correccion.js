@@ -48,8 +48,10 @@ function pintarCorreccion() {
   // giroscopio
   if (g) {
     const donde = g.interno ? 'dentro del video' : 'archivo ' + g.archivo;
-    $('#giroEstado').innerHTML = `<span class="estado-ok">Giroscopio encontrado</span> (${esc(donde)}) · ${esc([g.camara, g.modelo].filter(Boolean).join(' '))} · ` +
-      `${Math.round(g.tasa)} Hz · ${g.duracion.toFixed(1)} s · ${g.accl ? 'con acelerómetro (horizonte real)' : 'sin acelerómetro: el horizonte se nivela respecto del promedio'}`;
+    const cuat = g.fuente === 'cuaterniones';
+    $('#giroEstado').innerHTML = `<span class="estado-ok">${cuat ? 'Orientación de la cámara encontrada (cuaterniones)' : 'Giroscopio encontrado'}</span> (${esc(donde)}) · ` +
+      `${esc([g.camara, g.modelo].filter(Boolean).join(' '))} · ${Math.round(g.tasa)} Hz · ${g.duracion.toFixed(1)} s · ` +
+      (cuat ? 'con la vertical de la cámara (horizonte real)' : g.accl ? 'con acelerómetro (horizonte real)' : 'sin acelerómetro: el horizonte se nivela respecto del promedio');
   } else {
     $('#giroEstado').innerHTML = '<span class="estado-mal">Este video no trae giroscopio.</span> Si tenés el blackbox o el archivo del giroscopio, subilo.';
   }

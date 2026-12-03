@@ -35,7 +35,8 @@ for d in (PROY, SALIDAS, ENTRADA, LUTS):
 
 EXT_VIDEO = (".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mts", ".m2ts", ".webm", ".lrv", ".insv")
 EXT_SALIDA = (".mp4", ".mov")
-VERSION = "1.1.0"
+VERSION = "1.1.1"
+DETECCION = 2  # versión de la detección de giroscopio/lente (al subirla se re-detecta en proyectos viejos)
 N_LUT = 41
 
 app = FastAPI(title="Reencuadre IA")
@@ -96,7 +97,8 @@ def _nuevo_proyecto(ruta, nombre, copiado):
     p = {"id": pid, "nombre": nombre, "fuente": ruta, "copiado": copiado, "creado": time.time(), "info": inf,
          "estado": "nuevo", "edicion": {"aspecto": "9:16", "tomas": {}, "cambios": [], "anclas": [], "recortes": [],
                                         "color": dict(color.DEF_COLOR)},
-         "correccion": geometria.completar({}), "giro": None, "giro_sinc": None, "lente_video": None}
+         "correccion": geometria.completar({}), "giro": None, "giro_sinc": None, "lente_video": None,
+         "deteccion": DETECCION}
     correccion.detectar(p, ruta, d)
     _guardar(p)
     return p
@@ -351,15 +353,17 @@ def _estado_correccion(pid, p):
 @app.get("/api/proyectos/{pid}/correccion")
 def ver_correccion(pid: str):
     p = _leer(pid)
-    if "giro" not in p:  # proyecto de la versión anterior: buscar giroscopio y perfil de lente una vez
+    if p.get("deteccion", 0) < DETECCION and not (p.get("giro") or {}).get("interno") is False:
+        # proyecto de una versión anterior: volver a buscar giroscopio/cuaterniones y perfil de lente una vez
         p["correccion"] = _corr(p)
-        p["giro"] = None
-        p["giro_sinc"] = None
-        p["lente_video"] = None
+        if not p.get("giro"):
+            p["giro"] = None
+            p["giro_sinc"] = None
         try:
             correccion.detectar(p, p["fuente"], _pdir(pid))
         except Exception:
-            pass
+            traceback.print_exc()
+        p["deteccion"] = DETECCION
         _guardar(p)
     return _estado_correccion(pid, p)
 

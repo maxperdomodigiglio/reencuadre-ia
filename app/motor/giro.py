@@ -53,15 +53,63 @@ def _perfil_en(obj, prof=0):
     return None
 
 
-def cargar(ruta):
-    """Lee giroscopio/acelerómetro. Devuelve dict con t (s), giro (rad/s), accl (m/s² o None) y datos de la cámara."""
+def _cuaterniones(tel):
+    """Cuaterniones de orientación (DJI O4 Pro, Avata, Osmo… los guardan así en vez del giroscopio crudo)."""
+    T, Q = [], []
+    for smp in tel or []:
+        if not isinstance(smp, dict):
+            continue
+        for g, m in smp.items():
+            if "Quaternion" not in str(g) or not isinstance(m, dict):
+                continue
+            d = m.get("Data")
+            if not isinstance(d, list):
+                continue
+            for e in d:
+                try:
+                    v = e["v"]
+                    T.append(float(e["t"]))
+                    Q.append((float(v["w"]), float(v["x"]), float(v["y"]), float(v["z"])))
+                except Exception:
+                    pass
+    return T, Q
+
+
+def _imu_de_cuaterniones(T, Q):
+    """Orientaciones -> velocidad angular (marco del sensor) + "acelerómetro" sintético con la vertical del cuaternión."""
+    t = np.asarray(T, float) / 1000.0
+    q = np.asarray(Q, float)
+    o = np.argsort(t, kind="stable")
+    t, q = t[o], q[o]
+    q = q / np.maximum(np.linalg.norm(q, axis=1, keepdims=True), 1e-12)
+    sg = np.sign((q[1:] * q[:-1]).sum(1))
+    sg[sg == 0] = 1
+    q = q * np.cumprod(np.r_[1.0, sg])[:, None]
+    cambia = np.r_[True, np.abs(np.diff(q, axis=0)).max(1) > 1e-9]  # DJI repite valores: solo los cambios
+    t, q = t[cambia], q[cambia]
+    ok = np.r_[True, np.diff(t) > 1e-6]
+    t, q = t[ok], q[ok]
+    if len(t) < 50:
+        raise ValueError("Muy pocos datos de orientación")
+    R = _q2m(q)
+    dt = np.diff(t)
+    w = Rot.from_matrix(np.einsum("nji,njk->nik", R[:-1], R[1:])).as_rotvec() / dt[:, None]
+    tm = 0.5 * (t[1:] + t[:-1])
+    a = np.einsum("nji,j->ni", R[1:], np.array([0.0, 0.0, 9.80665]))  # vertical del marco del cuaternión
+    return tm, w, a
+
+
+def cargar(ruta, exigir=True):
+    """Lee giroscopio/acelerómetro (o cuaterniones de orientación) y el perfil de lente que trae el archivo.
+    Devuelve dict con t (s), giro (rad/s), accl (m/s² o None), perfil y datos de la cámara.
+    Con exigir=False, si no hay movimiento devuelve igual el perfil de lente (t = None)."""
     import telemetry_parser as tp
     p = tp.Parser(ruta)
+    t, g, a = [], [], []
     try:
         imu = p.normalized_imu()
-    except Exception as e:
-        raise ValueError("El archivo no tiene datos de giroscopio que pueda leer (%s)" % e)
-    t, g, a = [], [], []
+    except Exception:
+        imu = []
     for s in imu or []:
         gy = s.get("gyro")
         if gy is None or s.get("timestamp_ms") is None:
@@ -70,11 +118,27 @@ def cargar(ruta):
         g.append([float(x) for x in gy])
         ac = s.get("accl")
         a.append([float(x) for x in ac] if ac is not None else [np.nan] * 3)
-    if len(t) < 50:
-        raise ValueError("No encontré datos de giroscopio en el archivo")
-    t = np.asarray(t)
-    g = np.radians(np.asarray(g))
-    a = np.asarray(a)
+    tel = None
+    try:
+        tel = p.telemetry()
+    except Exception:
+        pass
+    perfil = _perfil_en(tel[:5] if tel else None)
+    fuente = "giroscopio"
+    if len(t) >= 50:
+        t = np.asarray(t)
+        g = np.radians(np.asarray(g))
+        a = np.asarray(a)
+    else:
+        T, Q = _cuaterniones(tel)
+        if len(T) >= 50:
+            t, g, a = _imu_de_cuaterniones(T, Q)
+            fuente = "cuaterniones"
+        else:
+            if exigir:
+                raise ValueError("No encontré datos de giroscopio en el archivo")
+            return {"t": None, "giro": None, "accl": None, "camara": p.camera or "", "modelo": p.model or "",
+                    "perfil": perfil, "tasa": 0, "duracion": 0, "fuente": None}
     o = np.argsort(t, kind="stable")
     t, g, a = t[o], g[o], a[o]
     keep = np.r_[True, np.diff(t) > 1e-7]
@@ -85,21 +149,17 @@ def cargar(ruta):
             a[:, i] = np.interp(t, t[ok_a], a[ok_a, i])
     else:
         a = None
-    perfil = None
-    try:
-        perfil = _perfil_en(p.telemetry())
-    except Exception:
-        pass
     dur = float(t[-1] - t[0])
     tasa = (len(t) - 1) / max(dur, 1e-6)
     return {"t": t, "giro": g, "accl": a, "camara": p.camera or "", "modelo": p.model or "", "perfil": perfil,
-            "tasa": round(tasa, 1), "duracion": round(dur, 2)}
+            "tasa": round(tasa, 1), "duracion": round(dur, 2), "fuente": fuente}
 
 
 def guardar(datos, carpeta):
     np.savez_compressed(os.path.join(carpeta, "giro.npz"), t=datos["t"], giro=datos["giro"],
                         accl=datos["accl"] if datos["accl"] is not None else np.zeros((0, 3)))
-    meta = {k: datos[k] for k in ("camara", "modelo", "perfil", "tasa", "duracion", "archivo", "interno") if k in datos}
+    meta = {k: datos[k] for k in ("camara", "modelo", "perfil", "tasa", "duracion", "archivo", "interno", "fuente")
+            if k in datos}
     with open(os.path.join(carpeta, "giro.json"), "w", encoding="utf-8") as fh:
         json.dump(meta, fh, ensure_ascii=False)
 

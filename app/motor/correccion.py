@@ -100,23 +100,30 @@ def n_estimado(p):
 
 
 def detectar(p, ruta, carpeta):
-    """Al abrir un video: giroscopio y perfil de lente dentro del archivo. Ajusta valores por defecto."""
+    """Al abrir un video: giroscopio (o cuaterniones) y perfil de lente dentro del archivo. Ajusta valores por defecto."""
     corr = G.completar(p.get("correccion"))
     try:
-        d = giro.cargar(ruta)
-        d["archivo"] = os.path.basename(ruta)
-        d["interno"] = True
-        giro.guardar(d, carpeta)
-        p["giro"] = {"interno": True, "archivo": d["archivo"], "camara": d["camara"], "modelo": d["modelo"],
-                     "tasa": d["tasa"], "duracion": d["duracion"], "accl": d["accl"] is not None, "id": _hash(d)}
+        d = giro.cargar(ruta, exigir=False)
+    except Exception:
+        d = None
+    if d:
         if d.get("perfil"):
             p["lente_video"] = d["perfil"]
-        corr["estab"]["activo"] = True
-    except Exception:
-        pass
+        if d.get("t") is not None:
+            d["archivo"] = os.path.basename(ruta)
+            d["interno"] = True
+            giro.guardar(d, carpeta)
+            p["giro"] = _meta(d, True)
+            corr["estab"]["activo"] = True
     sugerir_lente(p, corr)
     p["correccion"] = corr
     return p
+
+
+def _meta(d, interno):
+    return {"interno": interno, "archivo": d["archivo"], "camara": d["camara"], "modelo": d["modelo"],
+            "tasa": d["tasa"], "duracion": d["duracion"], "accl": d["accl"] is not None, "id": _hash(d),
+            "fuente": d.get("fuente", "giroscopio")}
 
 
 def sugerir_lente(p, corr):
@@ -146,8 +153,7 @@ def cargar_archivo_giro(p, ruta, carpeta):
     d["archivo"] = os.path.basename(ruta)
     d["interno"] = False
     giro.guardar(d, carpeta)
-    p["giro"] = {"interno": False, "archivo": d["archivo"], "camara": d["camara"], "modelo": d["modelo"],
-                 "tasa": d["tasa"], "duracion": d["duracion"], "accl": d["accl"] is not None, "id": _hash(d)}
+    p["giro"] = _meta(d, False)
     p["giro_sinc"] = None
     corr = G.completar(p.get("correccion"))
     corr["estab"]["activo"] = True
