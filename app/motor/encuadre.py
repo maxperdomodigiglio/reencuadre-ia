@@ -12,7 +12,7 @@ Además:
 import math
 
 import numpy as np
-from scipy.ndimage import gaussian_filter1d, median_filter
+from scipy.ndimage import gaussian_filter1d, maximum_filter1d, median_filter
 
 ASPECTOS = {"9:16": 9 / 16, "4:5": 4 / 5, "1:1": 1.0, "16:9": 16 / 9}
 TABLAS = (36, 37, 31, 30, 1, 3)        # skate, surf, snowboard, esquís, bici, moto
@@ -109,7 +109,8 @@ def _smooth(x, sig):
     return gaussian_filter1d(x, sig, mode="nearest") if len(x) > 2 and sig > 0 else x
 
 
-def calcular(inf, ana, muestras, edicion, cache=None):
+def calcular(inf, ana, muestras, edicion, cache=None, geo=None):
+    """inf: tamaño del espacio donde se analizó (el corregido si hubo corrección). geo: Geometria para evitar bordes."""
     W, H = float(inf["ancho"]), float(inf["alto"])
     fps = inf["fps"]
     paso = ana["paso"]
@@ -260,6 +261,20 @@ def calcular(inf, ana, muestras, edicion, cache=None):
         CY[ka:kb] = np.clip(cy, ch / 2, H - ch / 2)
         CW[ka:kb] = cw
         SEL[ka:kb] = [s["gid"] if s is not None else -1 for s in sel]
+    if geo is not None and getattr(geo, "puede_bordes", False) and ns:
+        # zoom extra donde el recuadro vería bordes negros (corrección/estabilización), suave dentro de cada toma
+        taus = np.arange(ns) * paso / fps
+        z = geo.zoom_recuadros(taus, CX, CY, CW, CW / asp)
+        for ka, kb in tramos_muestras(ana["cortes"], paso, ns):
+            if ka >= ns or kb <= ka:
+                continue
+            zz = z[ka:kb]
+            win = max(1, int(0.6 * sps)) | 1
+            zs = gaussian_filter1d(maximum_filter1d(zz, win, mode="nearest"), win / 3.0, mode="nearest")
+            z[ka:kb] = np.maximum(zs, zz)
+        CW = CW / z
+        CX = np.clip(CX, CW / 2, W - CW / 2)
+        CY = np.clip(CY, CW / asp / 2, H - CW / asp / 2)
     return {"cx": CX, "cy": CY, "cw": CW, "sel": SEL, "asp": asp, "paso": paso}
 
 

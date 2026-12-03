@@ -22,16 +22,21 @@ from fastapi import FastAPI, File, HTTPException, Request, UploadFile  # noqa: E
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 
-from motor import analisis, encuadre, ffm, modelos, render  # noqa: E402
+import numpy as np  # noqa: E402
+
+from motor import analisis, color, correccion, encuadre, ffm, geometria, giro, lente, modelos, render  # noqa: E402
 
 PROY = os.path.join(RAIZ, "proyectos")
 SALIDAS = os.path.join(RAIZ, "salidas")
 ENTRADA = os.path.join(RAIZ, "entrada")
-for d in (PROY, SALIDAS, ENTRADA):
+LUTS = os.path.join(RAIZ, "luts")
+for d in (PROY, SALIDAS, ENTRADA, LUTS):
     os.makedirs(d, exist_ok=True)
 
 EXT_VIDEO = (".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mts", ".m2ts", ".webm", ".lrv", ".insv")
-VERSION = "1.0.0"
+EXT_SALIDA = (".mp4", ".mov")
+VERSION = "1.1.0"
+N_LUT = 41
 
 app = FastAPI(title="Reencuadre IA")
 
@@ -86,17 +91,68 @@ def _analisis(pid):
 def _nuevo_proyecto(ruta, nombre, copiado):
     inf = ffm.info(ruta)
     pid = uuid.uuid4().hex[:12]
-    os.makedirs(os.path.join(PROY, pid))
+    d = os.path.join(PROY, pid)
+    os.makedirs(d)
     p = {"id": pid, "nombre": nombre, "fuente": ruta, "copiado": copiado, "creado": time.time(), "info": inf,
-         "estado": "nuevo", "edicion": {"aspecto": "9:16", "tomas": {}, "cambios": [], "anclas": [], "recortes": []}}
+         "estado": "nuevo", "edicion": {"aspecto": "9:16", "tomas": {}, "cambios": [], "anclas": [], "recortes": [],
+                                        "color": dict(color.DEF_COLOR)},
+         "correccion": geometria.completar({}), "giro": None, "giro_sinc": None, "lente_video": None}
+    correccion.detectar(p, ruta, d)
     _guardar(p)
     return p
+
+
+def _corr(p):
+    return geometria.completar(p.get("correccion"))
+
+
+_geos = {}
+_geos_lock = threading.Lock()
+
+
+def _geo_cache(clave, fabrica):
+    with _geos_lock:
+        if clave in _geos:
+            return _geos[clave]
+    g = fabrica()
+    with _geos_lock:
+        _geos[clave] = g
+        while len(_geos) > 6:
+            _geos.pop(next(iter(_geos)))
+    return g
+
+
+def _geo_analisis(pid, p, ana):
+    """Geometría con la que se analizó (la usa el editor y el render)."""
+    inst = ana.get("instantanea")
+    if not inst:
+        return None
+    return _geo_cache(("ana", pid, inst["firma"], inst["n"]),
+                      lambda: correccion.construir(inst, p["info"], _pdir(pid)))
+
+
+def _geo_actual(pid, p):
+    """Geometría con la corrección que está configurada ahora (vista previa de la corrección)."""
+    corr = _corr(p)
+    inst = correccion.instantanea(p, corr, p["info"], correccion.n_estimado(p))
+    return _geo_cache(("act", pid, inst["firma"], inst["n"], json.dumps(corr, sort_keys=True)),
+                      lambda: correccion.construir(inst, p["info"], _pdir(pid)) or geometria.Geometria(
+                          p["info"], corr, correccion.lente_para(p, corr, p["info"])))
+
+
+def _inf_c(p, ana):
+    g = ana.get("geo") or {}
+    if g.get("corregido"):
+        return dict(p["info"], ancho=g["ancho"], alto=g["alto"])
+    return p["info"]
 
 
 @app.get("/api/sistema")
 def sistema():
     return {"version": VERSION, "gpu": modelos.info_gpu(), "encoders": ffm.encoders(), "ffmpeg": ffm.version(),
-            "carpetas": {"entrada": ENTRADA, "salidas": SALIDAS}}
+            "carpetas": {"entrada": ENTRADA, "salidas": SALIDAS, "luts": LUTS},
+            "espacios": [[k, v[0]] for k, v in color.ESPACIOS.items()],
+            "formatos": [[k, v["nombre"]] for k, v in render.FORMATOS.items()]}
 
 
 @app.get("/api/entrada")
@@ -159,10 +215,17 @@ async def crear_desde_subida(archivo: UploadFile = File(...)):
 @app.get("/api/proyectos/{pid}")
 def ver(pid: str):
     p = _leer(pid)
+    p["correccion"] = _corr(p)
+    p["firma_correccion"] = correccion.firma(p, p["correccion"])
     if p["estado"] == "listo":
         ana, _, _ = _analisis(pid)
         p["analisis"] = {"cuadros": ana["cuadros"], "paso": ana["paso"], "cortes": ana["cortes"],
-                         "repetidos": len(ana["repetidos"]), "pistas": list(ana["pistas"].values())}
+                         "repetidos": len(ana["repetidos"]), "pistas": list(ana["pistas"].values()),
+                         "geo": ana.get("geo") or {"ancho": p["info"]["ancho"], "alto": p["info"]["alto"], "corregido": False},
+                         "firma": (ana.get("instantanea") or {}).get("firma")}
+        fa = p["analisis"]["firma"]
+        p["correccion_cambiada"] = (fa != p["firma_correccion"]) if fa else correccion.activa(p, p["correccion"])
+    p["edicion"].setdefault("color", dict(color.DEF_COLOR))
     return p
 
 
@@ -235,19 +298,241 @@ async def editar(pid: str, req: Request):
     for k in ("cambios", "anclas", "recortes"):
         ed.setdefault(k, [])
     ed.setdefault("tomas", {})
+    ed.setdefault("color", dict(color.DEF_COLOR))
+    ed.setdefault("velocidad", {"puntos": [], "curva": "suave"})
     p["edicion"] = ed
     _guardar(p)
     ana, mu, cache = _analisis(pid)
-    tray = encuadre.calcular(p["info"], ana, mu, ed, cache)
-    return encuadre.para_cliente(p["info"], tray)
+    inf_c = _inf_c(p, ana)
+    tray = encuadre.calcular(inf_c, ana, mu, ed, cache, _geo_analisis(pid, p, ana))
+    return encuadre.para_cliente(inf_c, tray)
 
 
 @app.get("/api/proyectos/{pid}/trayectoria")
 def trayectoria(pid: str):
     p = _leer(pid)
     ana, mu, cache = _analisis(pid)
-    tray = encuadre.calcular(p["info"], ana, mu, p["edicion"], cache)
-    return encuadre.para_cliente(p["info"], tray)
+    inf_c = _inf_c(p, ana)
+    tray = encuadre.calcular(inf_c, ana, mu, p["edicion"], cache, _geo_analisis(pid, p, ana))
+    return encuadre.para_cliente(inf_c, tray)
+
+
+# ------------------------------------------------------------------ corrección: lente, giroscopio, estirado
+def _estado_correccion(pid, p):
+    corr = _corr(p)
+    inf = p["info"]
+    le = correccion.lente_para(p, corr, inf)
+    out = {"correccion": corr, "giro": p.get("giro"), "giro_sinc": p.get("giro_sinc"),
+           "lente_video": bool(p.get("lente_video")), "lente": le.resumen() if le is not None else None,
+           "firma": correccion.firma(p, corr), "info": inf}
+    try:
+        g = geometria.Geometria(inf, corr, le)
+        out["geo"] = g.resumen()
+    except Exception as e:
+        out["geo"] = {"error": str(e)}
+    if corr["lente"].get("fuente") == "base" and corr["lente"].get("base_id") is not None:
+        try:
+            out["base"] = lente.buscar_id(int(corr["lente"]["base_id"]))
+        except Exception:
+            pass
+    listo = p.get("estado") == "listo"
+    fa = None
+    if listo:
+        try:
+            ana, _, _ = _analisis(pid)
+            fa = (ana.get("instantanea") or {}).get("firma")
+        except Exception:
+            pass
+    out["analizado"] = listo
+    out["cambiada"] = bool(listo and ((fa != out["firma"]) if fa else correccion.activa(p, corr)))
+    return out
+
+
+@app.get("/api/proyectos/{pid}/correccion")
+def ver_correccion(pid: str):
+    p = _leer(pid)
+    if "giro" not in p:  # proyecto de la versión anterior: buscar giroscopio y perfil de lente una vez
+        p["correccion"] = _corr(p)
+        p["giro"] = None
+        p["giro_sinc"] = None
+        p["lente_video"] = None
+        try:
+            correccion.detectar(p, p["fuente"], _pdir(pid))
+        except Exception:
+            pass
+        _guardar(p)
+    return _estado_correccion(pid, p)
+
+
+@app.put("/api/proyectos/{pid}/correccion")
+async def editar_correccion(pid: str, req: Request):
+    body = await req.json()
+    p = _leer(pid)
+    p["correccion"] = geometria.completar(body)
+    _guardar(p)
+    return _estado_correccion(pid, p)
+
+
+@app.post("/api/proyectos/{pid}/giro")
+async def subir_giro(pid: str, archivo: UploadFile = File(...)):
+    p = _leer(pid)
+    d = _pdir(pid)
+    nombre = os.path.basename(archivo.filename or "giro.bin")
+    dst = os.path.join(d, "giro_" + re.sub(r"[^\w.\-]+", "_", nombre))
+    with open(dst, "wb") as fh:
+        while True:
+            b = await archivo.read(8 << 20)
+            if not b:
+                break
+            fh.write(b)
+    try:
+        correccion.cargar_archivo_giro(p, dst, d)
+    except Exception as e:
+        raise HTTPException(400, "No pude leer el giroscopio de ese archivo: %s" % e)
+    _guardar(p)
+    return _estado_correccion(pid, p)
+
+
+@app.delete("/api/proyectos/{pid}/giro")
+def quitar_giro(pid: str):
+    p = _leer(pid)
+    d = _pdir(pid)
+    for f in ("giro.npz", "giro.json"):
+        try:
+            os.remove(os.path.join(d, f))
+        except Exception:
+            pass
+    p["giro"] = None
+    p["giro_sinc"] = None
+    correccion.detectar(p, p["fuente"], d)  # vuelve al giroscopio del video, si tiene
+    _guardar(p)
+    return _estado_correccion(pid, p)
+
+
+@app.post("/api/proyectos/{pid}/sincronizar")
+def sincronizar(pid: str):
+    p = _leer(pid)
+    if not p.get("giro"):
+        raise HTTPException(409, "Este video no tiene giroscopio: subí el archivo primero")
+    return _publico(_nuevo_trabajo("sincronizar", pid))
+
+
+@app.get("/api/proyectos/{pid}/estab")
+def ver_estab(pid: str):
+    p = _leer(pid)
+    corr = _corr(p)
+    if not correccion.estab_posible(p, corr) or not p.get("giro_sinc"):
+        return {"listo": False}
+    g = _geo_actual(pid, p)
+    r = getattr(g, "resumen_estab", None)
+    return {"listo": bool(r), "datos": r, "fps": p["info"]["fps"]}
+
+
+def _jpeg(img, calidad=88):
+    import cv2
+    ok, b = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, calidad])
+    return Response(b.tobytes(), media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/proyectos/{pid}/vista.jpg")
+def vista(pid: str, t: float = 0.0, antes: int = 0, ancho: int = 960):
+    p = _leer(pid)
+    inf = p["info"]
+    k = int(max(0, round(t * inf["fps"])))
+    ancho = int(max(160, min(ancho, 1920)))
+    if antes:
+        aw = ancho
+        ah = int(round(aw * inf["alto"] / inf["ancho"] / 2)) * 2
+        try:
+            b = next(ffm.leer(p["fuente"], aw, ah, "bgr24", inicio=k / inf["fps"] if k else None, cuadros=1))
+        except StopIteration:
+            raise HTTPException(404, "No hay cuadro en ese tiempo")
+        return _jpeg(np.frombuffer(b, np.uint8).reshape(ah, aw, 3))
+    try:
+        g = _geo_actual(pid, p)
+    except Exception as e:
+        raise HTTPException(400, "No pude armar la corrección: %s" % e)
+    if g is None or not g.activo:
+        return vista(pid, t, 1, ancho)
+    aw = ancho
+    ah = int(round(aw * g.Hc / g.Wc / 2)) * 2
+    try:
+        _, img = next(g.cuadros(p["fuente"], inf, aw, ah, inicio_cuadro=k, cantidad=1, dev=modelos.dispositivo()))
+    except StopIteration:
+        raise HTTPException(404, "No hay cuadro en ese tiempo")
+    return _jpeg(img)
+
+
+@app.post("/api/proyectos/{pid}/ca_auto")
+async def ca_auto(pid: str, req: Request):
+    body = await req.json()
+    p = _leer(pid)
+    le = correccion.lente_para(p, _corr(p), p["info"])
+    try:
+        return correccion.ca_auto(p["fuente"], p["info"], le, float(body.get("t", 0.0)))
+    except Exception as e:
+        raise HTTPException(400, "No pude medir la aberración: %s" % e)
+
+
+@app.get("/api/lentes")
+def buscar_lentes(q: str = "", ancho: int = 0, alto: int = 0):
+    return lente.buscar(q, ancho or None, alto or None, 60)
+
+
+# ------------------------------------------------------------------ color
+@app.get("/api/luts")
+def luts():
+    return color.listar_luts(LUTS)
+
+
+@app.post("/api/luts")
+async def subir_lut(archivo: UploadFile = File(...)):
+    nombre = re.sub(r"[^\w.\- ]+", "_", os.path.basename(archivo.filename or "lut.cube"))
+    if not nombre.lower().endswith(".cube"):
+        raise HTTPException(400, "Solo LUTs .cube")
+    dst = os.path.join(LUTS, nombre)
+    data = await archivo.read()
+    tmp = dst + ".tmp"
+    with open(tmp, "wb") as fh:
+        fh.write(data)
+    try:
+        color.leer_cube(tmp)
+    except Exception as e:
+        os.remove(tmp)
+        raise HTTPException(400, str(e))
+    os.replace(tmp, dst)
+    return {"nombre": nombre, "luts": color.listar_luts(LUTS)}
+
+
+@app.post("/api/proyectos/{pid}/lut")
+async def lut_vista(pid: str, req: Request):
+    body = await req.json()
+    col = body.get("color") or dict(color.DEF_COLOR)
+    si = body.get("toma")
+    par = color.params_toma(col, si if si is not None else -1)
+    if body.get("parametros"):
+        par = dict(color.NEUTRO, **body["parametros"])
+    try:
+        lut = color.hornear(col, par, LUTS, N_LUT)
+    except Exception as e:
+        raise HTTPException(400, str(e))
+    return Response(color.a_half(lut), media_type="application/octet-stream", headers={"X-Lut-N": str(N_LUT)})
+
+
+@app.post("/api/proyectos/{pid}/balance")
+async def balance(pid: str, req: Request):
+    body = await req.json()
+    p = _leer(pid)
+    inf = p["info"]
+    aw = 640
+    ah = int(round(aw * inf["alto"] / inf["ancho"] / 2)) * 2
+    t = float(body.get("t", 0.0))
+    try:
+        b = next(ffm.leer(p["fuente"], aw, ah, "rgb24", inicio=t if t > 0 else None, cuadros=1))
+    except StopIteration:
+        raise HTTPException(404, "No hay cuadro en ese tiempo")
+    rgb = np.frombuffer(b, np.uint8).reshape(-1, 3) / 255.0
+    return color.balance_auto(rgb, body.get("color") or p["edicion"].get("color"), LUTS)
 
 
 # ------------------------------------------------------------------ trabajos (uno a la vez: comparten la GPU)
@@ -279,33 +564,56 @@ def _ejecutar(j):
         j["texto"] = txt
 
     p = _leer(pid)
-    if j["tipo"] == "analizar":
+    if j["tipo"] == "sincronizar":
+        sc = correccion.sincronizar(p, _pdir(pid), prog, j["_cancel"])
+        p2 = _leer(pid)
+        p2["giro_sinc"] = sc
+        _guardar(p2)
+        j["resultado"] = sc
+    elif j["tipo"] == "analizar":
+        estado_previo = p["estado"]
         p["estado"] = "analizando"
         _guardar(p)
         try:
-            res = analisis.analizar(p["fuente"], p["info"], _pdir(pid), modelos.Modelos(), modelos.dispositivo(), prog,
-                                    j["_cancel"])
+            corr = _corr(p)
+            if correccion.estab_posible(p, corr) and not p.get("giro_sinc"):
+                sub = lambda f, txt: prog(0.3 * f, txt)
+                p["giro_sinc"] = correccion.sincronizar(p, _pdir(pid), sub, j["_cancel"])
+                _guardar(p)
+                base_prog = 0.3
+            else:
+                base_prog = 0.0
+            prog(base_prog, "Preparando la corrección…")
+            inst = correccion.instantanea(p, corr, p["info"], correccion.n_estimado(p))
+            geo = correccion.construir(inst, p["info"], _pdir(pid))
+            sub2 = (lambda f, txt: prog(base_prog + (1 - base_prog) * f, txt)) if base_prog else prog
+            res = analisis.analizar(p["fuente"], p["info"], _pdir(pid), modelos.Modelos(), modelos.dispositivo(), sub2,
+                                    j["_cancel"], geo, {"instantanea": inst if geo is not None else None})
             p = _leer(pid)
             p["info"]["cuadros"] = res["cuadros"]
             p["estado"] = "listo"
             _guardar(p)
             _datos.pop(pid, None)
-            j["resultado"] = {"cortes": len(res["cortes"]) - 1, "repetidos": len(res["repetidos"]), "sujetos": len(res["pistas"])}
+            j["resultado"] = {"cortes": len(res["cortes"]) - 1, "repetidos": len(res["repetidos"]), "sujetos": len(res["pistas"]),
+                              "corregido": geo is not None}
         except BaseException:
             p = _leer(pid)
-            p["estado"] = "nuevo"
+            p["estado"] = "listo" if (estado_previo == "listo" and os.path.exists(os.path.join(_pdir(pid), "analisis.json"))) else "nuevo"
             _guardar(p)
             raise
     elif j["tipo"] == "render":
         ana, mu, cache = _analisis(pid)
         op = j["datos"]
         base = re.sub(r"[^\w\-]+", "_", os.path.splitext(p["nombre"])[0])[:60]
-        nom = "%s_%s_%s_%s.mp4" % (base, op.get("aspecto", "9:16").replace(":", "x"), op.get("res", "1080"),
-                                   time.strftime("%Y%m%d-%H%M%S"))
+        fmt = op.get("formato", "h264")
+        ext = render.FORMATOS.get(fmt, render.FORMATOS["h264"])["ext"]
+        nom = "%s_%s_%s_%s%s" % (base, op.get("aspecto", "9:16").replace(":", "x"), op.get("res", "1080"),
+                                 time.strftime("%Y%m%d-%H%M%S"), ext)
         salida = os.path.join(SALIDAS, nom)
-        prog(0.0, "Preparando modelos…")
-        r = render.renderizar(p["fuente"], p["info"], ana, mu, p["edicion"], op, salida, prog, j["_cancel"], cache)
-        r["nombre"] = nom
+        prog(0.0, "Preparando modelos y corrección…")
+        geo = _geo_analisis(pid, p, ana)
+        r = render.renderizar(p["fuente"], p["info"], ana, mu, p["edicion"], op, salida, prog, j["_cancel"], cache, geo,
+                              LUTS)
         j["resultado"] = r
 
 
@@ -325,7 +633,7 @@ def _trabajador():
             j["estado"] = "listo"
             j["progreso"] = 1.0
             j["texto"] = "Listo"
-        except (analisis.Cancelado, render.Cancelado):
+        except (analisis.Cancelado, render.Cancelado, giro.Cancelado):
             j["estado"] = "cancelado"
             j["texto"] = "Cancelado"
         except Exception as e:
@@ -350,8 +658,9 @@ threading.Thread(target=_trabajador, daemon=True).start()
 def analizar(pid: str):
     _leer(pid)
     for j in TRABAJOS.values():
-        if j["proyecto"] == pid and j["tipo"] == "analizar" and j["estado"] in ("en cola", "corriendo"):
-            return _publico(j)
+        if j["proyecto"] == pid and j["tipo"] in ("analizar", "sincronizar") and j["estado"] in ("en cola", "corriendo"):
+            if j["tipo"] == "analizar":
+                return _publico(j)
     return _publico(_nuevo_trabajo("analizar", pid))
 
 
@@ -395,7 +704,7 @@ def salidas():
     out = []
     for f in os.listdir(SALIDAS):
         fp = os.path.join(SALIDAS, f)
-        if f.lower().endswith(".mp4") and not f.endswith(".tmp.mp4"):
+        if f.lower().endswith(EXT_SALIDA) and ".tmp." not in f:
             out.append({"nombre": f, "mb": round(os.path.getsize(fp) / 2 ** 20, 1), "fecha": os.path.getmtime(fp)})
     return sorted(out, key=lambda x: -x["fecha"])
 
@@ -405,7 +714,7 @@ def bajar(nombre: str, req: Request):
     fp = os.path.join(SALIDAS, os.path.basename(nombre))
     if not os.path.exists(fp):
         raise HTTPException(404)
-    return _rango(fp, req, "video/mp4")
+    return _rango(fp, req, "video/quicktime" if fp.lower().endswith(".mov") else "video/mp4")
 
 
 @app.post("/api/salidas/{nombre}/mostrar")

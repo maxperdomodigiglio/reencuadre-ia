@@ -17,6 +17,9 @@ const video = $('#video');
 const ov = $('#overlay');
 const vert = $('#vertical');
 const tl = $('#timeline');
+const glO = new VistaGL($('#glOrig'));
+const glV = new VistaGL(vert);
+if (glO.ok) $('#cajaOrig').classList.add('gl');
 
 // ------------------------------------------------------------------ utilidades
 async function api(url, opts = {}) {
@@ -51,7 +54,7 @@ function fmt(t) {
 }
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function mostrar(v) {
-  for (const id of ['vistaInicio', 'vistaAnalizar', 'vistaEditor']) $('#' + id).hidden = (id !== v);
+  for (const id of ['vistaInicio', 'vistaCorreccion', 'vistaEditor']) $('#' + id).hidden = (id !== v);
 }
 function idCorto(gid) { return gid % 10000; }
 function nombreSujeto(gid) {
@@ -117,9 +120,12 @@ async function init() {
     const chip = $('#chipGpu');
     chip.textContent = g.cuda ? ('GPU: ' + g.nombre) : 'Sin GPU (CPU, lento)';
     chip.className = 'chip ' + (g.cuda ? 'ok' : 'mal');
-    const sel = $('#selEnc');
-    const nombres = { hevc_nvenc: 'NVENC H.265 (GPU)', h264_nvenc: 'NVENC H.264 (GPU)', libx264: 'x264 (CPU, máxima compatibilidad)', libx265: 'x265 (CPU)' };
-    sel.innerHTML = '<option value="auto">Automático</option>' + S.sistema.encoders.map((e) => `<option value="${e}">${nombres[e] || e}</option>`).join('');
+    const enc = S.sistema.encoders;
+    const forms = S.sistema.formatos.filter(([k]) => k === 'h264' || (k === 'h265_10' && (enc.includes('hevc_nvenc_10') || enc.includes('libx265_10'))) ||
+      (k.startsWith('prores') && enc.includes('prores_ks')));
+    $('#selFormato').innerHTML = forms.map(([k, n]) => `<option value="${k}">${n}${k === 'h264' ? ' (.mp4, el más compatible)' : k === 'h265_10' ? ' (.mp4)' : ' (.mov, para editar)'}</option>`).join('');
+    opcionesEncoder();
+    if (window.initColorSistema) initColorSistema(S.sistema);
   } catch (e) { toast('No hay conexión con el servidor: ' + e.message, true); }
   await cargarProyectos();
   await cargarEntrada();
@@ -179,15 +185,19 @@ function subir(file) {
 }
 
 // ------------------------------------------------------------------ abrir proyecto
-async function abrir(id) {
+async function abrir(id, forzarCorreccion) {
   const p = await api('/api/proyectos/' + id);
   S.p = p;
   location.hash = id;
   $('#selProyecto').value = id;
   $('#btnBorrar').hidden = false;
+  $('#btnCorreccion').hidden = false;
   S.W = p.info.ancho; S.H = p.info.alto; S.fps = p.info.fps;
-  if (p.estado !== 'listo') { mostrarAnalisis(); return; }
+  if (p.estado !== 'listo' || forzarCorreccion) { video.pause(); mostrarCorreccion(); return; }
   S.ana = p.analisis;
+  const geo = S.ana.geo || {};
+  S.W = geo.ancho || S.W; S.H = geo.alto || S.H;
+  $('#avisoCorr').hidden = !p.correccion_cambiada;
   S.paso = S.ana.paso;
   S.cortes = S.ana.cortes;
   S.pistas = {};
@@ -196,6 +206,8 @@ async function abrir(id) {
   for (const t of S.ana.pistas) if (S.porToma[t.toma] && !TABLAS.has(t.clase)) S.porToma[t.toma].push(t);
   for (const l of S.porToma) l.sort((a, b) => peso(b) - peso(a));
   S.ed = Object.assign({ aspecto: '9:16', tomas: {}, cambios: [], anclas: [], recortes: [] }, p.edicion || {});
+  if (window.initColorProyecto) initColorProyecto();
+  if (!S.ed.velocidad) S.ed.velocidad = { puntos: [], curva: 'suave' };
   S.muestras = await api('/api/proyectos/' + id + '/muestras');
   S.tray = await api('/api/proyectos/' + id + '/trayectoria');
   $('#cajaOrig').style.aspectRatio = S.W + ' / ' + S.H;
@@ -209,21 +221,18 @@ async function abrir(id) {
   dibujarRecortes();
   actualizarPanelToma(true);
   dibujarTimeline();
+  if (window.etiquetaVelocidad) etiquetaVelocidad();
   renderTrabajos();
 }
 function peso(t) { return t.n * (0.2 + Math.sqrt(t.area)) * (1 + 2 * t.tabla) * (0.5 + t.centro); }
 
-function mostrarAnalisis() {
-  const p = S.p, i = p.info;
-  $('#anaNombre').textContent = p.nombre;
-  $('#anaInfo').textContent = `${i.ancho}x${i.alto} · ${i.fps.toFixed(2)} fps · ${fmt(i.duracion)} · ${i.codec}${i.audio ? ' · con audio' : ''}`;
-  mostrar('vistaAnalizar');
-  renderTrabajos();
+function descripcionVideo(i) {
+  const extra = [];
+  if (i.bits > 8) extra.push(i.bits + ' bits');
+  if (i.croma && i.croma !== '420') extra.push('4:' + i.croma.slice(1, 2) + ':' + i.croma.slice(2));
+  if (i.hdr) extra.push(i.hdr.toUpperCase());
+  return `${i.ancho}x${i.alto} · ${i.fps.toFixed(2)} fps · ${fmt(i.duracion)} · ${i.codec}${extra.length ? ' · ' + extra.join(' · ') : ''}${i.audio ? ' · con audio' : ''}`;
 }
-
-$('#btnAnalizar').onclick = async () => {
-  try { await api('/api/proyectos/' + S.p.id + '/analizar', { method: 'POST' }); pollTrabajos(); } catch (e) { toast(e.message, true); }
-};
 
 // ------------------------------------------------------------------ dibujo
 function ajustarCanvas(c) {
@@ -286,22 +295,23 @@ function dibujarOverlay(r) {
   c.setLineDash([]);
 }
 
+let ultimoScope = 0;
 function dibujarVertical(r) {
   ajustarCanvas(vert);
-  const c = vert.getContext('2d');
-  if (!video.videoWidth) { c.fillStyle = '#000'; c.fillRect(0, 0, vert.width, vert.height); return; }
+  if (!video.videoWidth) return;
+  const conColor = !$('#chkSinColor').checked;
   const kx = video.videoWidth / S.W, ky = video.videoHeight / S.H;
-  c.imageSmoothingQuality = 'high';
-  c.drawImage(video, (r.cx - r.cw / 2) * kx, (r.cy - r.ch / 2) * ky, r.cw * kx, r.ch * ky, 0, 0, vert.width, vert.height);
-  const t = video.currentTime;
-  if (enRecorte(t)) {
-    c.fillStyle = 'rgba(120,20,30,0.55)';
-    c.fillRect(0, 0, vert.width, vert.height);
-    c.fillStyle = '#fff';
-    c.font = Math.round(16 * (window.devicePixelRatio || 1)) + 'px system-ui';
-    c.fillText('✂ tramo eliminado', 12, 28 * (window.devicePixelRatio || 1));
+  glV.dibujar(video, (r.cx - r.cw / 2) * kx, (r.cy - r.ch / 2) * ky, r.cw * kx, r.ch * ky, conColor);
+  if (glO.ok) {
+    const go = $('#glOrig');
+    ajustarCanvas(go);
+    glO.dibujar(video, 0, 0, video.videoWidth, video.videoHeight, conColor);
   }
+  $('#marcaRecorte').hidden = !enRecorte(video.currentTime);
+  const ahora = performance.now();
+  if ($('#chkScope').checked && ahora - ultimoScope > 160) { ultimoScope = ahora; dibujarScope(vert, $('#scope')); }
 }
+$('#chkScope').onchange = (e) => { $('#scope').hidden = !e.target.checked; };
 
 function dibujarTimeline() {
   if (!S.ana) return;
@@ -319,6 +329,7 @@ function dibujarTimeline() {
     c.fillStyle = i === si ? '#2d4a63' : (i % 2 ? '#222b36' : '#1b232d');
     c.fillRect(a + 1, 14 * dpr, b - a - 2, h - 28 * dpr);
     if (conf.modo && conf.modo !== 'auto') { c.fillStyle = '#3ddc97'; c.fillRect(a + 1, h - 18 * dpr, b - a - 2, 3 * dpr); }
+    if (S.ed.color && S.ed.color.tomas && S.ed.color.tomas[i]) { c.fillStyle = '#c792ea'; c.fillRect(a + 1, 14 * dpr, b - a - 2, 3 * dpr); }
     c.fillStyle = '#9aa3b2';
     c.font = 11 * dpr + 'px system-ui';
     if (b - a > 22 * dpr) c.fillText('T' + (i + 1), a + 5 * dpr, 28 * dpr);
@@ -345,6 +356,7 @@ function dibujarTimeline() {
   }
   c.fillStyle = '#fff';
   c.fillRect(X(video.currentTime * S.fps) - dpr, 0, 2 * dpr, h);
+  if (window.dibujarVelocidad) dibujarVelocidad();
 }
 
 let ultimoT = -1;
@@ -354,6 +366,7 @@ function loop() {
     if (!video.paused) {
       const rc = enRecorte(t);
       if (rc) video.currentTime = Math.min(rc[1] + 0.001, video.duration || rc[1]);
+      if (window.velEn) { const pr = clamp(velEn(t), 0.0625, 4); if (Math.abs(video.playbackRate - pr) > 0.01) video.playbackRate = pr; }
     }
     const r = recuadroVisible();
     dibujarOverlay(r);
@@ -362,7 +375,7 @@ function loop() {
       ultimoT = t;
       $('#lblTiempo').textContent = fmt(t) + '  ·  #' + cuadroActual();
       dibujarTimeline();
-      if (r.si !== S.tomaVista) actualizarPanelToma(false);
+      if (r.si !== S.tomaVista) { actualizarPanelToma(false); if (window.colorCambioToma) colorCambioToma(r.si); }
     }
   }
   requestAnimationFrame(loop);
@@ -628,11 +641,25 @@ for (const b of document.querySelectorAll('#segAspecto button')) {
   b.onclick = () => { S.ed.aspecto = b.dataset.v; marcarSeg('#segAspecto', b.dataset.v); ajustarVertical(); guardar(); };
 }
 $('#selRes').onchange = () => { $('#lblUpscale').hidden = $('#selRes').value !== '4k'; };
+function opcionesEncoder() {
+  const f = $('#selFormato').value || 'h264';
+  const enc = (S.sistema && S.sistema.encoders) || [];
+  const nombres = { hevc_nvenc: 'NVENC H.265 (GPU)', h264_nvenc: 'NVENC H.264 (GPU)', libx264: 'x264 (CPU, máxima compatibilidad)', libx265: 'x265 (CPU)' };
+  let lista = [];
+  if (f === 'h264') lista = enc.filter((e) => nombres[e]);
+  if (f === 'h265_10') lista = [enc.includes('hevc_nvenc_10') ? 'hevc_nvenc' : null, enc.includes('libx265_10') ? 'libx265' : null].filter(Boolean);
+  $('#selEnc').innerHTML = '<option value="auto">Automático</option>' + lista.map((e) => `<option value="${e}">${nombres[e] || e}</option>`).join('');
+  const prores = f.startsWith('prores');
+  $('#lblEnc').hidden = prores;
+  $('#lblCal').hidden = prores;
+}
+$('#selFormato').onchange = opcionesEncoder;
 $('#btnRender').onclick = async () => {
   const op = {
     aspecto: S.ed.aspecto, res: $('#selRes').value, upscale: $('#selUpscale').value, arreglar: $('#chkArreglar').checked,
     fps_salida: $('#selFps').value ? Number($('#selFps').value) : null, lenta: Number($('#selLenta').value),
     encoder: $('#selEnc').value, calidad: $('#selCal').value, audio: $('#chkAudio').checked,
+    formato: $('#selFormato').value || 'h264', color: $('#chkColor').checked,
   };
   try {
     clearTimeout(S.guardando);
@@ -655,6 +682,10 @@ async function pollTrabajos() {
     for (const j of S.trabajos) {
       if (antes[j.id] && antes[j.id] !== j.estado && j.estado === 'listo') {
         if (j.tipo === 'analizar' && S.p && j.proyecto === S.p.id) { toast('Análisis listo'); await cargarProyectos(); await abrir(S.p.id); }
+        if (j.tipo === 'sincronizar' && S.p && j.proyecto === S.p.id) {
+          toast('Giroscopio sincronizado (' + j.resultado.calidad + ')');
+          if (!$('#vistaCorreccion').hidden && window.cargarCorreccion) cargarCorreccion(true);
+        }
         if (j.tipo === 'render') { toast('Render listo: ' + j.resultado.nombre); cargarSalidas(); }
       }
       if (antes[j.id] && antes[j.id] !== j.estado && j.estado === 'error') toast(j.texto, true);
@@ -671,11 +702,12 @@ function renderTrabajos() {
     const d = document.createElement('div');
     d.className = 'trab' + (j.estado === 'error' ? ' error' : '');
     const activo = j.estado === 'corriendo' || j.estado === 'en cola';
-    const tit = j.tipo === 'analizar' ? 'Análisis' : 'Render ' + ((j.datos.aspecto || '') + ' ' + (j.datos.res === '4k' ? '4K' : '1080'));
+    const tit = j.tipo === 'analizar' ? 'Análisis' : j.tipo === 'sincronizar' ? 'Sincronizar giroscopio' :
+      'Render ' + ((j.datos.aspecto || '') + ' ' + (j.datos.res === '4k' ? '4K' : '1080'));
     let extra = '';
     if (j.estado === 'listo' && j.resultado && j.resultado.nombre) {
       const r = j.resultado;
-      extra = `<div class="sub">${r.tam[0]}x${r.tam[1]} · ${r.fps.toFixed(2)} fps · ${r.intermedios} cuadros con optical flow · ${r.encoder} · ${Math.round(r.segundos)} s</div>` +
+      extra = `<div class="sub">${r.tam[0]}x${r.tam[1]} · ${r.fps.toFixed(2)} fps · ${esc(r.formato || '')} · ${r.intermedios} cuadros con optical flow · ${r.encoder} · ${Math.round(r.segundos)} s</div>` +
         `<div class="fila"><a href="/salidas/${encodeURIComponent(r.nombre)}" target="_blank">Ver / descargar</a><button class="chico" data-mostrar="${esc(r.nombre)}">Mostrar en carpeta</button></div>`;
     }
     d.innerHTML = `<div class="fila"><b>${tit}</b><span class="sub">${j.estado}</span>${activo ? '<button class="chico" data-cancel="' + j.id + '">Cancelar</button>' : ''}</div>` +
@@ -683,11 +715,12 @@ function renderTrabajos() {
       `<div class="sub">${esc(j.texto || '')}</div>` + extra;
     box.appendChild(d);
   }
-  // progreso del análisis en la vista de análisis
-  if (S.p && !$('#vistaAnalizar').hidden) {
-    const ja = S.trabajos.find((j) => j.tipo === 'analizar' && j.proyecto === S.p.id && (j.estado === 'corriendo' || j.estado === 'en cola'));
+  // progreso del análisis / sincronización en la vista de corrección
+  if (S.p && !$('#vistaCorreccion').hidden) {
+    const ja = S.trabajos.find((j) => (j.tipo === 'analizar' || j.tipo === 'sincronizar') && j.proyecto === S.p.id && (j.estado === 'corriendo' || j.estado === 'en cola'));
     $('#anaProg').hidden = !ja;
     $('#btnAnalizar').disabled = !!ja;
+    $('#btnSincronizar').disabled = !!ja;
     if (ja) {
       $('#anaProg i').style.width = (100 * ja.progreso).toFixed(1) + '%';
       $('#anaProg span').textContent = ja.texto;
@@ -719,10 +752,12 @@ $('#btnBorrar').onclick = async () => {
     video.pause(); video.removeAttribute('src'); video.load();
     await api('/api/proyectos/' + S.p.id, { method: 'DELETE' });
     S.p = null; S.ana = null; S.tray = null; S.muestras = null; location.hash = '';
-    await cargarProyectos(); mostrar('vistaInicio'); $('#btnBorrar').hidden = true;
+    await cargarProyectos(); mostrar('vistaInicio'); $('#btnBorrar').hidden = true; $('#btnCorreccion').hidden = true;
   } catch (e) { toast(e.message, true); }
 };
 $('#btnNuevo').onclick = () => { video.pause(); mostrar('vistaInicio'); cargarEntrada(); };
+$('#btnCorreccion').onclick = () => { if (S.p) { video.pause(); mostrarCorreccion(); } };
+$('#btnReanalizar').onclick = () => { if (S.p) { video.pause(); mostrarCorreccion(); } };
 $('#selProyecto').onchange = (e) => { if (e.target.value) { video.pause(); abrir(e.target.value).catch((er) => toast(er.message, true)); } };
 $('#formRuta').onsubmit = (e) => { e.preventDefault(); const r = $('#inpRuta').value.trim(); if (r) crearDesdeRuta(r); };
 const zona = $('#zonaSoltar');
@@ -736,4 +771,4 @@ window.addEventListener('hashchange', () => {
   if (id && (!S.p || S.p.id !== id)) abrir(id).catch((e) => toast(e.message, true));
 });
 
-init();
+window.addEventListener('DOMContentLoaded', init);

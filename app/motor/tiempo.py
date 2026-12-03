@@ -8,7 +8,9 @@ Cada cuadro de salida es (a, b, t, s):
 - arreglar: las rampas de cámara lenta hechas repitiendo cuadros se rehacen con una curva de velocidad
   suave y cuadros intermedios reales.
 - fps_salida: convierte a más cuadros por segundo (por ejemplo 30 → 60) generando los intermedios.
-- lenta: cámara lenta x2 / x4 con cuadros intermedios.
+- lenta: cámara lenta x2 / x4 con cuadros intermedios (todo el video).
+- velocidad: curva de velocidad dibujada en la línea de tiempo (puntos t, v): rampas de cámara lenta o rápida solo
+  donde las marcás; los cuadros intermedios se generan con optical flow en esos tramos.
 """
 import math
 from fractions import Fraction
@@ -24,7 +26,47 @@ def _en_recorte(seg, recortes):
     return False
 
 
-def plan(n, fps, cortes, repetidos, arreglar=True, fps_salida=None, lenta=1, recortes=(), max_rep=4):
+VEL_MIN, VEL_MAX = 0.05, 8.0
+
+
+def curva_activa(vel):
+    pts = (vel or {}).get("puntos") or []
+    return any(abs(float(p.get("v", 1.0)) - 1.0) > 1e-3 for p in pts)
+
+
+def velocidad_en(vel, t):
+    """Velocidad (1 = normal) en los tiempos t (segundos de la fuente). Entre puntos: rampa suave o lineal."""
+    t = np.asarray(t, float)
+    pts = sorted(((float(p["t"]), float(np.clip(p["v"], VEL_MIN, VEL_MAX))) for p in (vel or {}).get("puntos") or []))
+    if not pts:
+        return np.ones_like(t)
+    ts = np.array([p[0] for p in pts])
+    vs = np.log(np.array([p[1] for p in pts]))
+    if len(pts) == 1:
+        return np.full_like(t, math.exp(vs[0]))
+    i = np.clip(np.searchsorted(ts, t, side="right") - 1, 0, len(ts) - 2)
+    u = np.clip((t - ts[i]) / np.maximum(ts[i + 1] - ts[i], 1e-9), 0, 1)
+    if (vel or {}).get("curva", "suave") == "suave":
+        u = u * u * (3 - 2 * u)
+    return np.exp(vs[i] + (vs[i + 1] - vs[i]) * u)
+
+
+def posiciones(n, fps, out_fps, lenta=1, vel=None):
+    """Posición en la fuente (en cuadros, fraccional) de cada cuadro de salida."""
+    fps, out_fps = float(fps), float(out_fps)
+    if not curva_activa(vel):
+        paso = fps / out_fps / max(1, int(lenta))
+        total = int(math.floor((n - 1) / paso)) + 1
+        return np.arange(total) * paso
+    h = 1.0 / (fps * 8.0)
+    u = np.arange(0.0, (n - 1) / fps + h, h)
+    v = velocidad_en(vel, u) / max(1, int(lenta))
+    tau = np.r_[0.0, np.cumsum(0.5 * (1 / v[1:] + 1 / v[:-1]) * h)]
+    k = np.arange(0.0, tau[-1] + 1e-9, 1.0 / out_fps)
+    return np.minimum(np.interp(k, tau, u) * fps, n - 1)
+
+
+def plan(n, fps, cortes, repetidos, arreglar=True, fps_salida=None, lenta=1, recortes=(), max_rep=4, velocidad=None):
     fps = Fraction(fps)
     rep = np.zeros(n, bool)
     if arreglar and len(repetidos):
@@ -61,14 +103,12 @@ def plan(n, fps, cortes, repetidos, arreglar=True, fps_salida=None, lenta=1, rec
         U.append(u)
         TAU.append(tau)
     out_fps = Fraction(fps_salida) if fps_salida else fps
-    paso = float(fps / out_fps) / max(1, int(lenta))
-    total = int(math.floor((n - 1) / paso)) + 1
+    pos = posiciones(n, fps, out_fps, lenta, velocidad)
     cortes_a = np.array(cortes)
     rec = [(float(a), float(b)) for a, b in recortes]
     f_fps = float(fps)
     plan_ = []
-    for k in range(total):
-        s = k * paso
+    for s in pos.tolist():
         if rec and _en_recorte(s / f_fps, rec):
             continue
         si = int(np.clip(np.searchsorted(cortes_a, math.floor(s + 1e-6), side="right") - 1, 0, len(U) - 1))

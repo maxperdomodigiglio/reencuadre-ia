@@ -1,12 +1,14 @@
-"""Render final: plan de tiempo (optical flow) + recuadro (reencuadre) + upscale + encoder, todo en la GPU si hay.
+"""Render final: plan de tiempo (optical flow) + corrección (lente, giroscopio) + recuadro + color + upscale + encoder.
 
-Por cada cuadro de salida:
-  1. toma de la fuente la zona del recuadro (con margen)
-  2. si hace falta un cuadro intermedio, lo genera con RIFE en esa zona
-  3. recorta el recuadro con precisión sub-píxel
-  4. lo lleva al tamaño final (bicúbico o Real-ESRGAN para 4K)
-  5. lo pasa a YUV 4:2:0 BT.709 y lo manda al encoder (NVENC o x264) con el audio original recortado igual
+Por cada cuadro de salida, todo en coma flotante (la fuente se lee en 16 bits si tiene más de 8):
+  1. calcula, para cada píxel de salida, de qué punto de la fuente viene (recuadro ∘ corrección de lente ∘
+     estabilización con rolling shutter): un solo remuestreo, sin pérdidas intermedias
+  2. toma de la fuente la zona que hace falta (con margen) y, si el cuadro es intermedio, lo genera con RIFE
+  3. muestrea (bicúbico; con aberración cromática corregida por canal y viñeteo)
+  4. color por toma (espacio de entrada, corrección, LUT creativo), upscale (Real-ESRGAN o bicúbico)
+  5. YUV BT.709 a 8 bits (H.264) o 10 bits (H.265 10 bits, ProRes 422 HQ / 4444) y al encoder, con el audio recortado igual
 """
+import json
 import math
 import os
 from fractions import Fraction
@@ -18,6 +20,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
+from . import color as C
 from . import encuadre, ffm, modelos, tiempo
 
 
@@ -26,6 +29,13 @@ class Cancelado(Exception):
 
 
 CALIDAD = {"maxima": (14, 16), "alta": (17, 19), "liviana": (21, 24)}  # (crf x264, cq nvenc)
+MATRIZ = {"bt709": (0.2126, 0.0722), "bt2020": (0.2627, 0.0593), "bt601": (0.299, 0.114)}
+FORMATOS = {
+    "h264": {"ext": ".mp4", "pix": "yuv420p", "bits": 8, "nombre": "H.264 8 bits"},
+    "h265_10": {"ext": ".mp4", "pix": "yuv420p10le", "bits": 10, "nombre": "H.265 10 bits"},
+    "prores_hq": {"ext": ".mov", "pix": "yuv422p10le", "bits": 10, "nombre": "ProRes 422 HQ"},
+    "prores_4444": {"ext": ".mov", "pix": "yuv444p10le", "bits": 10, "nombre": "ProRes 4444"},
+}
 
 
 def tam_salida(asp, res):
@@ -39,99 +49,199 @@ def tam_salida(asp, res):
     return int(round(w / 2)) * 2, int(round(h / 2)) * 2
 
 
-def _yuv_gpu(buf, W, H, dev):
-    t = torch.frombuffer(bytearray(buf), dtype=torch.uint8).to(dev, non_blocking=True)
-    Y = t[:W * H].view(H, W)
-    U = t[W * H:W * H * 5 // 4].view(H // 2, W // 2)
-    V = t[W * H * 5 // 4:].view(H // 2, W // 2)
-    return Y, U, V
+# ---------------------------------------------------------------- fuente (YUV 8 o 16 bits) -> RGB
+class Cuadro:
+    """Un cuadro de la fuente en la GPU (planos Y, U, V en unidades de 8 bits)."""
+
+    def __init__(self, buf, W, H, pix, dev):
+        if pix == "yuv420p":
+            t = torch.frombuffer(bytearray(buf), dtype=torch.uint8).to(dev, non_blocking=True)
+            esc = 1.0
+        else:
+            t = torch.frombuffer(bytearray(buf), dtype=torch.int16).to(dev, non_blocking=True).int() & 0xFFFF
+            esc = 1.0 / 256.0
+        self.esc = esc
+        self.Y = t[:W * H].view(H, W)
+        if pix == "yuv444p16le":
+            self.U = t[W * H:2 * W * H].view(H, W)
+            self.V = t[2 * W * H:].view(H, W)
+            self.sub = 1
+        else:
+            self.U = t[W * H:W * H * 5 // 4].view(H // 2, W // 2)
+            self.V = t[W * H * 5 // 4:].view(H // 2, W // 2)
+            self.sub = 2
+
+    def rgb(self, x0, y0, x1, y1, kr, kb):
+        """RGB 0..1 float32 [1,3,h,w] de la zona (coordenadas pares)."""
+        e = self.esc
+        y = (self.Y[y0:y1, x0:x1].float() * e - 16.0) / 219.0
+        if self.sub == 2:
+            u = self.U[y0 // 2:y1 // 2, x0 // 2:x1 // 2].float()[None, None] * e
+            v = self.V[y0 // 2:y1 // 2, x0 // 2:x1 // 2].float()[None, None] * e
+            u = F.interpolate(u, scale_factor=2, mode="bilinear", align_corners=False)[0, 0]
+            v = F.interpolate(v, scale_factor=2, mode="bilinear", align_corners=False)[0, 0]
+        else:
+            u = self.U[y0:y1, x0:x1].float() * e
+            v = self.V[y0:y1, x0:x1].float() * e
+        u = (u - 128.0) / 224.0
+        v = (v - 128.0) / 224.0
+        kg = 1 - kr - kb
+        r = y + 2 * (1 - kr) * v
+        b = y + 2 * (1 - kb) * u
+        g = (y - kr * r - kb * b) / kg
+        return torch.stack([r, g, b])[None]
 
 
-def _rgb_zona(yuv, x0, y0, x1, y1, dtype):
-    """RGB 0..1 [1,3,h,w] de una zona (coordenadas pares) a partir de YUV 4:2:0 limitado BT.709."""
-    Y, U, V = yuv
-    y = (Y[y0:y1, x0:x1].to(dtype) - 16.0) / 219.0
-    u = U[y0 // 2:y1 // 2, x0 // 2:x1 // 2].to(dtype)[None, None]
-    v = V[y0 // 2:y1 // 2, x0 // 2:x1 // 2].to(dtype)[None, None]
-    u = (F.interpolate(u, scale_factor=2, mode="bilinear", align_corners=False)[0, 0] - 128.0) / 224.0
-    v = (F.interpolate(v, scale_factor=2, mode="bilinear", align_corners=False)[0, 0] - 128.0) / 224.0
-    r = y + 1.5748 * v
-    g = y - 0.187324 * u - 0.468124 * v
-    b = y + 1.8556 * u
-    return torch.stack([r, g, b])[None].clamp_(0, 1)
-
-
-def _a_yuv420(rgb):
-    """[1,3,h,w] 0..1 -> bytes YUV 4:2:0 limitado BT.709."""
-    rgb = rgb.float()
+def a_yuv(rgb, fmt):
+    """[1,3,h,w] 0..1 -> bytes YUV BT.709 de rango limitado (8 bits 4:2:0 o 10 bits 4:2:0 / 4:2:2 / 4:4:4)."""
+    rgb = rgb.float().clamp(0, 1)
     r, g, b = rgb[0, 0], rgb[0, 1], rgb[0, 2]
     y = 0.2126 * r + 0.7152 * g + 0.0722 * b
-    Y = 16.0 + 219.0 * y
-    U = 128.0 + 224.0 * (b - y) / 1.8556
-    V = 128.0 + 224.0 * (r - y) / 1.5748
-    U = F.avg_pool2d(U[None, None], 2)[0, 0]
-    V = F.avg_pool2d(V[None, None], 2)[0, 0]
-    out = torch.cat([Y.round().clamp(0, 255).to(torch.uint8).flatten(), U.round().clamp(0, 255).to(torch.uint8).flatten(),
-                     V.round().clamp(0, 255).to(torch.uint8).flatten()])
-    return out.cpu().numpy().tobytes()
+    cb = (b - y) / 1.8556
+    cr = (r - y) / 1.5748
+    pix = FORMATOS[fmt]["pix"]
+    if pix == "yuv420p":
+        Y, U, V = 16 + 219 * y, 128 + 224 * cb, 128 + 224 * cr
+        U = F.avg_pool2d(U[None, None], 2)[0, 0]
+        V = F.avg_pool2d(V[None, None], 2)[0, 0]
+        out = torch.cat([p.round().clamp(0, 255).to(torch.uint8).flatten() for p in (Y, U, V)])
+        return out.cpu().numpy().tobytes()
+    Y, U, V = 64 + 876 * y, 512 + 896 * cb, 512 + 896 * cr
+    if pix == "yuv420p10le":
+        U = F.avg_pool2d(U[None, None], 2)[0, 0]
+        V = F.avg_pool2d(V[None, None], 2)[0, 0]
+    elif pix == "yuv422p10le":
+        U = F.avg_pool2d(U[None, None], (1, 2))[0, 0]
+        V = F.avg_pool2d(V[None, None], (1, 2))[0, 0]
+    out = torch.cat([p.round().clamp(0, 1023).to(torch.int16).flatten() for p in (Y, U, V)])
+    return out.cpu().numpy().astype("<i2").tobytes()
 
 
-def _recortar(zona, zx0, zy0, cx, cy, cw, ch, ow, oh):
-    """Muestrea el recuadro (centro cx,cy tamaño cw x ch en px de la fuente) de la zona a ow x oh (bicúbico)."""
-    _, _, zh, zw = zona.shape
-    dev, dt = zona.device, zona.dtype
-    xs = (cx - cw / 2 - zx0) + (torch.arange(ow, device=dev, dtype=torch.float32) + 0.5) * (cw / ow) - 0.5
-    ys = (cy - ch / 2 - zy0) + (torch.arange(oh, device=dev, dtype=torch.float32) + 0.5) * (ch / oh) - 0.5
-    gx = (xs + 0.5) / zw * 2 - 1
-    gy = (ys + 0.5) / zh * 2 - 1
-    gy, gx = torch.meshgrid(gy, gx, indexing="ij")
-    grid = torch.stack([gx, gy], -1)[None].to(dt)
-    return F.grid_sample(zona, grid, mode="bicubic", padding_mode="border", align_corners=False).clamp_(0, 1)
-
-
-def _args_encoder(enc, calidad, ow, oh, fps_out):
+def _args_encoder(fmt, enc, calidad, ow, oh):
     crf, cq = CALIDAD.get(calidad, CALIDAD["alta"])
     grande = ow * oh > 2_500_000
+    rate = ["-maxrate", "160M" if grande else "70M", "-bufsize", "320M" if grande else "140M"]
+    if fmt == "prores_hq":
+        return ["-c:v", "prores_ks", "-profile:v", "3", "-vendor", "apl0", "-pix_fmt", "yuv422p10le"]
+    if fmt == "prores_4444":
+        return ["-c:v", "prores_ks", "-profile:v", "4", "-vendor", "apl0", "-pix_fmt", "yuv444p10le"]
+    if fmt == "h265_10":
+        if enc == "hevc_nvenc":
+            return ["-c:v", "hevc_nvenc", "-preset", "p7", "-tune", "hq", "-rc", "vbr", "-cq", str(cq), "-b:v", "0"] + rate + [
+                "-profile:v", "main10", "-pix_fmt", "p010le", "-tag:v", "hvc1"]
+        return ["-c:v", "libx265", "-preset", "slow", "-crf", str(crf + 2), "-pix_fmt", "yuv420p10le", "-profile:v", "main10",
+                "-x265-params", "log-level=error", "-tag:v", "hvc1"]
     if enc == "hevc_nvenc":
-        return ["-c:v", "hevc_nvenc", "-preset", "p7", "-tune", "hq", "-rc", "vbr", "-cq", str(cq), "-b:v", "0",
-                "-maxrate", "160M" if grande else "70M", "-bufsize", "320M" if grande else "140M", "-profile:v", "main",
-                "-tag:v", "hvc1", "-pix_fmt", "yuv420p"]
+        return ["-c:v", "hevc_nvenc", "-preset", "p7", "-tune", "hq", "-rc", "vbr", "-cq", str(cq), "-b:v", "0"] + rate + [
+            "-profile:v", "main", "-tag:v", "hvc1", "-pix_fmt", "yuv420p"]
     if enc == "h264_nvenc":
-        return ["-c:v", "h264_nvenc", "-preset", "p7", "-tune", "hq", "-rc", "vbr", "-cq", str(cq), "-b:v", "0",
-                "-maxrate", "160M" if grande else "70M", "-bufsize", "320M" if grande else "140M", "-profile:v", "high",
-                "-pix_fmt", "yuv420p"]
+        return ["-c:v", "h264_nvenc", "-preset", "p7", "-tune", "hq", "-rc", "vbr", "-cq", str(cq), "-b:v", "0"] + rate + [
+            "-profile:v", "high", "-pix_fmt", "yuv420p"]
     if enc == "libx265":
-        return ["-c:v", "libx265", "-preset", "slow", "-crf", str(crf + 2), "-tag:v", "hvc1", "-pix_fmt", "yuv420p"]
+        return ["-c:v", "libx265", "-preset", "slow", "-crf", str(crf + 2), "-tag:v", "hvc1", "-pix_fmt", "yuv420p",
+                "-x265-params", "log-level=error"]
     return ["-c:v", "libx264", "-preset", "slow", "-crf", str(crf), "-profile:v", "high", "-x264-params", "aq-mode=3",
             "-pix_fmt", "yuv420p"]
 
 
-def elegir_encoder(pedido, ow, oh):
+def elegir_encoder(fmt, pedido, ow, oh):
     disp = ffm.encoders()
+    if fmt.startswith("prores"):
+        if "prores_ks" not in disp:
+            raise RuntimeError("Este FFmpeg no tiene ProRes")
+        return "prores_ks"
+    if fmt == "h265_10":
+        if pedido in ("hevc_nvenc", "auto", None, "") and "hevc_nvenc_10" in disp:
+            return "hevc_nvenc"
+        if "libx265_10" in disp:
+            return "libx265"
+        if "hevc_nvenc_10" in disp:
+            return "hevc_nvenc"
+        raise RuntimeError("No hay encoder H.265 de 10 bits disponible (ni NVENC ni x265)")
     if pedido and pedido != "auto" and pedido in disp:
         return pedido
-    if ow * oh > 2_500_000:
-        orden = ["hevc_nvenc", "h264_nvenc", "libx265", "libx264"]
-    else:
-        orden = ["h264_nvenc", "hevc_nvenc", "libx264", "libx265"]
+    orden = ["hevc_nvenc", "h264_nvenc", "libx265", "libx264"] if ow * oh > 2_500_000 else \
+        ["h264_nvenc", "hevc_nvenc", "libx264", "libx265"]
     for e in orden:
         if e in disp:
             return e
     raise RuntimeError("FFmpeg no tiene encoders de video disponibles")
 
 
-def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, cache=None):
-    """op: aspecto, res ('1080'|'4k'), upscale ('ia'|'rapido'), arreglar (bool), fps_salida (int|None),
-    lenta (1|2|4), encoder ('auto'|...), calidad ('maxima'|'alta'|'liviana'), audio (bool)."""
+# ---------------------------------------------------------------- muestreo
+def _muestrear(zona, zx0, zy0, gx, gy, ca=None, centro=None):
+    """Muestrea la zona en las coordenadas de la fuente (gx, gy) [h,w] (bicúbico). ca = (kr, kb) escala radial."""
+    _, _, zh, zw = zona.shape
+
+    def grid(x, y):
+        return torch.stack([(x - zx0 + 0.5) / zw * 2 - 1, (y - zy0 + 0.5) / zh * 2 - 1], -1)[None].to(zona.dtype)
+
+    if ca is None or (abs(ca[0]) < 1e-7 and abs(ca[1]) < 1e-7):
+        return F.grid_sample(zona, grid(gx, gy), mode="bicubic", padding_mode="border", align_corners=False)
+    cx, cy = centro
+    out = []
+    for c, k in ((0, ca[0]), (1, 0.0), (2, ca[1])):
+        x = cx + (gx - cx) * (1 + k)
+        y = cy + (gy - cy) * (1 + k)
+        out.append(F.grid_sample(zona[:, c:c + 1], grid(x, y), mode="bicubic", padding_mode="border", align_corners=False))
+    return torch.cat(out, 1)
+
+
+def _grilla_afin(cx, cy, cw, ch, ow, oh, dev):
+    xs = (cx - cw / 2) + (torch.arange(ow, device=dev, dtype=torch.float32) + 0.5) * (cw / ow) - 0.5
+    ys = (cy - ch / 2) + (torch.arange(oh, device=dev, dtype=torch.float32) + 0.5) * (ch / oh) - 0.5
+    gy, gx = torch.meshgrid(ys, xs, indexing="ij")
+    return gx, gy, None
+
+
+class Colorista:
+    """Color por toma: en GPU se calcula píxel a píxel (exacto); en CPU con un LUT 65³ (rápido)."""
+
+    def __init__(self, color, carpeta_luts, dev):
+        self.color = color or {}
+        self.dir = carpeta_luts
+        self.dev = dev
+        self.cache = {}
+        self.cuda = str(dev).startswith("cuda")
+
+    def activo(self, si):
+        return not C.es_neutro(self.color, C.params_toma(self.color, si))
+
+    def __call__(self, img, si):
+        p = C.params_toma(self.color, si)
+        if C.es_neutro(self.color, p):
+            return img
+        k = json.dumps(p, sort_keys=True)
+        if k not in self.cache:
+            if self.cuda:
+                self.cache[k] = C.Proceso(self.color, p, self.dir)
+            else:
+                lut = C.hornear(self.color, p, self.dir, 65)
+                self.cache[k] = torch.tensor(np.ascontiguousarray(lut.transpose(3, 0, 1, 2)), device=self.dev)[None]
+        f = self.cache[k]
+        _, _, h, w = img.shape
+        if self.cuda:
+            x = img.float().permute(0, 2, 3, 1).reshape(-1, 3)
+            return f(x).reshape(1, h, w, 3).permute(0, 3, 1, 2).contiguous()
+        g = (img.float().clamp(0, 1) * 2 - 1).permute(0, 2, 3, 1).reshape(1, 1, h, w, 3)
+        return F.grid_sample(f, g, mode="bilinear", padding_mode="border", align_corners=True).reshape(1, 3, h, w)
+
+
+# ---------------------------------------------------------------- render
+def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, cache=None, geo=None, carpeta_luts=""):
+    """op: aspecto, res ('1080'|'4k'), upscale ('ia'|'rapido'), arreglar, fps_salida, lenta (1|2|4), formato
+    ('h264'|'h265_10'|'prores_hq'|'prores_4444'), encoder, calidad, audio, color (bool)."""
     W, H = inf["ancho"], inf["alto"]
     fps = ffm.fps_frac(inf)
     n = ana["cuadros"]
     dev = modelos.dispositivo()
     cuda = dev.startswith("cuda")
     dt = torch.float16 if cuda else torch.float32
+    corrige = geo is not None and geo.activo
+    inf_c = dict(inf, ancho=geo.Wc, alto=geo.Hc) if corrige else inf
     ed = dict(edicion)
     ed["aspecto"] = op.get("aspecto", ed.get("aspecto", "9:16"))
-    tray = encuadre.calcular(inf, ana, muestras, ed, cache)
+    tray = encuadre.calcular(inf_c, ana, muestras, ed, cache, geo if corrige else None)
     ev = encuadre.Evaluador(tray, ana["cortes"], len(muestras))
     fps_out = None
     if op.get("fps_salida"):
@@ -140,43 +250,61 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
         cand = Fraction(target * 1000, 1001) if ntsc else Fraction(target)
         if cand > fps * Fraction(101, 100):
             fps_out = cand
+    vel = edicion.get("velocidad") if op.get("velocidad", True) else None
     plan, fps_out, n_rep = tiempo.plan(n, fps, ana["cortes"], ana.get("repetidos", []), bool(op.get("arreglar", True)),
-                                       fps_out, int(op.get("lenta", 1)), edicion.get("recortes", []))
+                                       fps_out, int(op.get("lenta", 1)), edicion.get("recortes", []), velocidad=vel)
     if not plan:
         raise ValueError("No queda nada para renderizar (¿recortaste todo?)")
     ow, oh = tam_salida(tray["asp"], op.get("res", "1080"))
-    enc = elegir_encoder(op.get("encoder", "auto"), ow, oh)
+    fmt = op.get("formato", "h264")
+    if fmt not in FORMATOS:
+        fmt = "h264"
+    enc = elegir_encoder(fmt, op.get("encoder", "auto"), ow, oh)
     usar_ia = op.get("res") == "4k" and op.get("upscale", "ia") == "ia"
     n_flow = sum(1 for p in plan if p[2] > 0)
     rife = modelos.rife() if n_flow else None
     esr = modelos.esrgan() if usar_ia else None
+    colorista = Colorista(edicion.get("color"), carpeta_luts, dev) if op.get("color", True) else None
+    cortes_np = np.array(ana["cortes"])
+    corr = geo.corr if geo is not None else {}
+    ca = (float(corr.get("ca", {}).get("r", 0)) / 100.0, float(corr.get("ca", {}).get("b", 0)) / 100.0)
+    vin = float(corr.get("vineta", 0.0) or 0.0)
+    le = geo.lente if geo is not None else None
+    centro = (le.cx, le.cy) if le is not None else (W / 2.0, H / 2.0)
+    rmax2 = max(centro[0], W - centro[0]) ** 2 + max(centro[1], H - centro[1]) ** 2
+    kr, kb = MATRIZ.get(inf.get("matriz", "bt709"), MATRIZ["bt709"])
 
     # ---- encoder (con el audio original recortado igual que el video)
-    tmp = salida + ".tmp.mp4"
+    ext = FORMATOS[fmt]["ext"]
+    if not salida.endswith(ext):
+        salida = os.path.splitext(salida)[0] + ext
+    tmp = salida + ".tmp" + ext
     log_path = salida + ".log"
-    args = ["-hide_banner", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", "%dx%d" % (ow, oh),
+    args = ["-hide_banner", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", FORMATOS[fmt]["pix"], "-s", "%dx%d" % (ow, oh),
             "-framerate", "%d/%d" % (fps_out.numerator, fps_out.denominator), "-i", "-"]
-    con_audio = bool(op.get("audio", True)) and inf.get("audio") and int(op.get("lenta", 1)) == 1
+    con_audio = bool(op.get("audio", True)) and inf.get("audio") and int(op.get("lenta", 1)) == 1 and \
+        not tiempo.curva_activa(vel)
     if con_audio:
         args += ["-i", src]
         tramos = tiempo.tramos_conservados(inf["duracion"] or n / float(fps), edicion.get("recortes", []))
         if edicion.get("recortes"):
-            parts = []
-            for i, (a, b) in enumerate(tramos):
-                parts.append("[1:a:0]atrim=%.4f:%.4f,asetpts=PTS-STARTPTS[a%d]" % (a, b, i))
+            parts = ["[1:a:0]atrim=%.4f:%.4f,asetpts=PTS-STARTPTS[a%d]" % (a, b, i) for i, (a, b) in enumerate(tramos)]
             fc = ";".join(parts) + ";" + "".join("[a%d]" % i for i in range(len(tramos))) + "concat=n=%d:v=0:a=1[aout]" % len(tramos)
             args += ["-filter_complex", fc, "-map", "0:v:0", "-map", "[aout]"]
         else:
             args += ["-map", "0:v:0", "-map", "1:a:0"]
-        args += ["-c:a", "aac", "-b:a", "320k"]
-    args += _args_encoder(enc, op.get("calidad", "alta"), ow, oh, fps_out)
-    args += ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
-             "-movflags", "+faststart", tmp]
+        args += ["-c:a", "pcm_s24le"] if ext == ".mov" else ["-c:a", "aac", "-b:a", "320k"]
+    args += _args_encoder(fmt, enc, op.get("calidad", "alta"), ow, oh)
+    args += ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
+    if ext == ".mp4":
+        args += ["-movflags", "+faststart"]
+    args += [tmp]
     logf = open(log_path, "w")
     encp = ffm.popen(args, stdin=subprocess.PIPE, stderr=logf)
 
     # ---- fuente: lectura secuencial con un búfer chico
-    gen = ffm.leer(src, W, H, "yuv420p", escalar=False)
+    pix = ffm.pix_fuente(inf)
+    gen = ffm.leer(src, W, H, pix, escalar=False, rango_tv=inf.get("rango") == "pc")
     buf = {}
     nxt = 0
     gpu_cache = OrderedDict()
@@ -194,11 +322,16 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
         if i in gpu_cache:
             gpu_cache.move_to_end(i)
             return gpu_cache[i]
-        y = _yuv_gpu(buf[i], W, H, dev)
-        gpu_cache[i] = y
+        c = Cuadro(buf[i], W, H, pix, dev)
+        gpu_cache[i] = c
         while len(gpu_cache) > 4:
             gpu_cache.popitem(last=False)
-        return y
+        return c
+
+    def grilla(cx, cy, cw, ch, gw, gh, tau):
+        if corrige:
+            return geo.grilla(cx - cw / 2, cy - ch / 2, cw / gw, ch / gh, gw, gh, tau, dev)
+        return _grilla_afin(cx, cy, cw, ch, gw, gh, dev)
 
     t0 = time.time()
     total = len(plan)
@@ -207,29 +340,52 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
             for old in [x for x in buf if x < a - 1]:
                 del buf[old]
             cx, cy, cw, ch = ev(s)
-            # zona con margen para el optical flow (y para no leer el cuadro entero)
-            m = 0.25 * cw + 32
-            zx0 = max(0, int(math.floor((cx - cw / 2 - m) / 2)) * 2)
-            zy0 = max(0, int(math.floor((cy - ch / 2 - m) / 2)) * 2)
-            zx1 = min(W, int(math.ceil((cx + cw / 2 + m) / 2)) * 2)
-            zy1 = min(H, int(math.ceil((cy + ch / 2 + m) / 2)) * 2)
-            za = _rgb_zona(fuente(a), zx0, zy0, zx1, zy1, dt)
-            if t > 0 and rife is not None:
-                zb = _rgb_zona(fuente(b), zx0, zy0, zx1, zy1, dt)
-                zona = rife(za, zb, float(t), (8, 4, 2, 1))
-            else:
-                zona = za
+            si = int(np.clip(np.searchsorted(cortes_np, math.floor(s + 1e-6), side="right") - 1, 0, len(cortes_np) - 2))
+            tau = s / float(fps)
             nw, nh = max(2, int(round(cw))), max(2, int(round(ch)))
             if usar_ia and oh > nh * 1.05:
-                img = _recortar(zona, zx0, zy0, cx, cy, cw, ch, nw, nh)
-                img = esr_escalar(esr, img)
-                img = F.interpolate(img, size=(oh, ow), mode="bicubic", antialias=True, align_corners=False).clamp_(0, 1)
+                gw, gh, modo = nw, nh, "ia"
             elif oh >= nh * 0.98:
-                img = _recortar(zona, zx0, zy0, cx, cy, cw, ch, ow, oh)
+                gw, gh, modo = ow, oh, "directo"
             else:
-                img = _recortar(zona, zx0, zy0, cx, cy, cw, ch, nw, nh)
-                img = F.interpolate(img, size=(oh, ow), mode="bicubic", antialias=True, align_corners=False).clamp_(0, 1)
-            encp.stdin.write(_a_yuv420(img))
+                gw, gh, modo = nw, nh, "achicar"
+            gx, gy, ok = grilla(cx, cy, cw, ch, gw, gh, tau)
+            # zona de la fuente que hace falta (con margen para el optical flow)
+            m = 0.25 * cw + 32
+            vx = gx if ok is None else gx[ok]
+            vy = gy if ok is None else gy[ok]
+            if vx.numel() == 0:
+                vx, vy = gx, gy
+            zx0 = max(0, int(math.floor((float(vx.min()) - m) / 2)) * 2)
+            zy0 = max(0, int(math.floor((float(vy.min()) - m) / 2)) * 2)
+            zx1 = min(W, int(math.ceil((float(vx.max()) + m) / 2)) * 2)
+            zy1 = min(H, int(math.ceil((float(vy.max()) + m) / 2)) * 2)
+            if zx1 - zx0 < 8 or zy1 - zy0 < 8:
+                zx0, zy0, zx1, zy1 = 0, 0, W, H
+            za = fuente(a).rgb(zx0, zy0, zx1, zy1, kr, kb)
+            if t > 0 and rife is not None:
+                zb = fuente(b).rgb(zx0, zy0, zx1, zy1, kr, kb)
+                zona = rife(za.to(dt).clamp(0, 1), zb.to(dt).clamp(0, 1), float(t), (8, 4, 2, 1)).float()
+            else:
+                zona = za
+            img = _muestrear(zona, zx0, zy0, gx, gy, ca if (ca[0] or ca[1]) else None, centro)
+            if vin > 0:
+                r2 = ((gx - centro[0]) ** 2 + (gy - centro[1]) ** 2) / rmax2
+                img = img * (1 + vin * r2)[None, None]
+            if ok is not None:
+                img = img * ok[None, None]
+            if modo == "ia":
+                if colorista is not None:
+                    img = colorista(img, si)
+                img = esr_escalar(esr, img.clamp(0, 1).to(dt)).float()
+                img = F.interpolate(img, size=(oh, ow), mode="bicubic", antialias=True, align_corners=False)
+            elif modo == "achicar":
+                img = F.interpolate(img, size=(oh, ow), mode="bicubic", antialias=True, align_corners=False)
+                if colorista is not None:
+                    img = colorista(img, si)
+            elif colorista is not None:
+                img = colorista(img, si)
+            encp.stdin.write(a_yuv(img, fmt))
             if k % 10 == 0:
                 if cancel.is_set():
                     raise Cancelado()
@@ -255,19 +411,19 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
             logf.close()
         except Exception:
             pass
-        for p in (tmp,):
-            try:
-                os.remove(p)
-            except Exception:
-                pass
+        try:
+            os.remove(tmp)
+        except Exception:
+            pass
         raise
     finally:
         try:
             gen.close()
         except Exception:
             pass
-    return {"archivo": salida, "cuadros": total, "intermedios": n_flow, "repetidos": n_rep, "encoder": enc,
-            "tam": [ow, oh], "fps": float(fps_out), "segundos": round(time.time() - t0, 1)}
+    return {"archivo": salida, "nombre": os.path.basename(salida), "cuadros": total, "intermedios": n_flow,
+            "repetidos": n_rep, "encoder": enc, "formato": FORMATOS[fmt]["nombre"], "tam": [ow, oh], "fps": float(fps_out),
+            "segundos": round(time.time() - t0, 1), "corregido": bool(corrige)}
 
 
 def esr_escalar(esr, img):

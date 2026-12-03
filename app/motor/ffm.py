@@ -46,18 +46,30 @@ def version():
     return m.group(1) if m else "?"
 
 
+_PRUEBAS = {
+    "hevc_nvenc": ["-c:v", "hevc_nvenc", "-pix_fmt", "yuv420p"],
+    "h264_nvenc": ["-c:v", "h264_nvenc", "-pix_fmt", "yuv420p"],
+    "hevc_nvenc_10": ["-c:v", "hevc_nvenc", "-profile:v", "main10", "-pix_fmt", "p010le"],
+    "libx265_10": ["-c:v", "libx265", "-pix_fmt", "yuv420p10le", "-x265-params", "log-level=error"],
+    "prores_ks": ["-c:v", "prores_ks", "-profile:v", "3", "-pix_fmt", "yuv422p10le"],
+}
+
+
 def encoders():
-    """Encoders de video que funcionan de verdad (NVENC se prueba codificando un cuadro)."""
+    """Encoders que funcionan de verdad en esta PC (NVENC, 10 bits y ProRes se prueban codificando dos cuadros)."""
     global _ENCODERS
     if _ENCODERS is not None:
         return _ENCODERS
     out = run(["-hide_banner", "-encoders"], capture_output=True, text=True).stdout
-    found = [e for e in ("hevc_nvenc", "h264_nvenc", "libx264", "libx265") if re.search(r"\s%s\s" % e, out)]
+    hay = lambda e: re.search(r"\s%s\s" % e, out) is not None
     ok = []
-    for e in found:
-        if "nvenc" in e:
-            r = run(["-hide_banner", "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=256x256:r=30", "-frames:v", "2",
-                     "-c:v", e, "-f", "null", "-"], capture_output=True, text=True)
+    for e in ("hevc_nvenc", "h264_nvenc", "libx264", "libx265", "hevc_nvenc_10", "libx265_10", "prores_ks"):
+        base = e.replace("_10", "")
+        if not hay(base):
+            continue
+        if e in _PRUEBAS:
+            r = run(["-hide_banner", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:s=256x256:r=30", "-frames:v", "2"]
+                    + _PRUEBAS[e] + ["-f", "null", "-"], capture_output=True, text=True)
             if r.returncode != 0:
                 continue
         ok.append(e)
@@ -96,9 +108,28 @@ def info(path):
         w, h = int(m.group(1)), int(m.group(2))
     if not w:
         raise ValueError("No pude leer el tamaño del video")
+    entrada = part[0]
+    m = re.search(r"Video: .*?, ((?:yuvj?|yuva|gbrp|gbr|rgb|bgr|gray|nv|p0|p2|xv|v2|ayuv)\w*)(?:\(([^)]*)\))?", entrada)
+    pix2 = m.group(1) if m else pix
+    extra = (m.group(2) or "") if m else ""
+    pix = pix or pix2
+    bits = 8
+    mb = re.search(r"(\d{2})(?:le|be)$", pix) or re.search(r"p(\d{2})", pix)
+    if mb and int(mb.group(1)) in (9, 10, 12, 14, 16):
+        bits = int(mb.group(1))
+    croma = "444" if ("444" in pix or pix.startswith(("gbr", "rgb", "bgr"))) else ("422" if "422" in pix or "p210" in pix
+                                                                                    else "420")
+    rango = "pc" if ("pc" in extra.split(", ")[:1] or pix.startswith("yuvj")) else "tv"
+    matriz = "bt709"
+    if "bt2020" in extra:
+        matriz = "bt2020"
+    elif "bt470bg" in extra or "smpte170m" in extra or (not extra and h <= 576):
+        matriz = "bt601"
+    hdr = "hlg" if "arib-std-b67" in extra else ("pq" if "smpte2084" in extra else "")
     return {
         "ancho": w, "alto": h, "fps_num": fps.numerator, "fps_den": fps.denominator, "fps": float(fps),
         "duracion": dur, "cuadros": frames, "audio": audio, "codec": codec, "pix_fmt": pix,
+        "bits": bits, "croma": croma, "rango": rango, "matriz": matriz, "hdr": hdr,
     }
 
 
@@ -106,18 +137,34 @@ def fps_frac(inf):
     return Fraction(inf["fps_num"], inf["fps_den"])
 
 
-def leer(path, ancho, alto, pix="yuv420p", inicio=None, cuadros=None, escalar=True):
-    """Generador de cuadros crudos (bytes) escalados a ancho x alto, en orden, sin descartar ni duplicar."""
+BPP = {"yuv420p": 1.5, "gray": 1, "bgr24": 3, "rgb24": 3, "yuv420p16le": 3, "yuv444p16le": 6, "rgb48le": 6}
+
+
+def pix_fuente(inf):
+    """Formato crudo para leer la fuente a resolución completa: 8 bits 4:2:0 o 16 bits (4:2:0 / 4:4:4)."""
+    if inf.get("bits", 8) <= 8 and inf.get("croma", "420") == "420":
+        return "yuv420p"
+    return "yuv444p16le" if inf.get("croma", "420") != "420" else "yuv420p16le"
+
+
+def leer(path, ancho, alto, pix="yuv420p", inicio=None, cuadros=None, escalar=True, rango_tv=False):
+    """Generador de cuadros crudos (bytes) escalados a ancho x alto, en orden, sin descartar ni duplicar.
+    rango_tv: fuerza niveles de video (16-235) en la salida YUV, sea cual sea el rango de la fuente."""
     args = ["-v", "error"]
     if inicio:
         args += ["-ss", "%.6f" % inicio]
     args += ["-i", path, "-map", "0:v:0", "-fps_mode", "passthrough"]
     if cuadros:
         args += ["-frames:v", str(int(cuadros))]
+    vf = []
     if escalar:
-        args += ["-vf", "scale=%d:%d:flags=area" % (ancho, alto)]
+        vf.append("scale=%d:%d:flags=area" % (ancho, alto))
+    if rango_tv:
+        vf.append("scale=out_range=tv")
+    if vf:
+        args += ["-vf", ",".join(vf)]
     args += ["-f", "rawvideo", "-pix_fmt", pix, "-"]
-    bpp = {"yuv420p": 1.5, "gray": 1, "bgr24": 3, "rgb24": 3}[pix]
+    bpp = BPP[pix]
     size = int(ancho * alto * bpp)
     p = popen(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=size * 4)
     try:

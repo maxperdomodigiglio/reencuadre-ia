@@ -13,6 +13,7 @@
     <label class="sr" for="selProyecto">Proyecto</label>
     <select id="selProyecto" title="Proyectos"></select>
     <button id="btnBorrar" class="chico" title="Borrar este proyecto (no borra tu video original)" hidden>🗑</button>
+    <button id="btnCorreccion" class="chico" title="Lente, giroscopio y relación de aspecto" hidden>⚙ Corrección</button>
     <button id="btnNuevo" class="primario">+ Abrir video</button>
     <div class="espacio"></div>
     <span id="chipGpu" class="chip">…</span>
@@ -22,9 +23,10 @@
     <!-- Inicio / abrir video -->
     <section id="vistaInicio" class="vista">
       <div class="tarjeta inicio">
-        <h1>Optical flow, seguimiento y reencuadre vertical</h1>
-        <p class="sub">Abrí un video: la app separa las tomas, reconoce a los sujetos y te deja elegir a quién seguir en cada una.
-          Después renderizás en 9:16 (o 4:5, 1:1) con cámaras lentas suaves y, si querés, en 4K.</p>
+        <h1>Optical flow, seguimiento, estabilización y color</h1>
+        <p class="sub">Abrí un video: si trae giroscopio (GoPro, DJI O4…) la app lo detecta para estabilizar; también podés
+          sumar un blackbox. Corregís el lente, separa las tomas, reconoce a los sujetos, elegís a quién seguir,
+          hacés el color y renderizás en 9:16 (o 4:5, 1:1) con cámaras lentas suaves, en 4K y hasta ProRes.</p>
         <div class="abrir">
           <h2>1 · Videos en la carpeta <code>entrada</code></h2>
           <p class="sub">Copiá tus videos ahí (en Pinokio: menú <b>Carpeta de entrada</b>) y aparecen acá.</p>
@@ -44,25 +46,130 @@
       </div>
     </section>
 
-    <!-- Análisis -->
-    <section id="vistaAnalizar" class="vista" hidden>
-      <div class="tarjeta inicio">
-        <h1 id="anaNombre"></h1>
-        <p id="anaInfo" class="sub"></p>
-        <p class="sub">El análisis crea una vista previa liviana, separa las tomas, detecta cuadros repetidos (cámaras lentas)
-          y reconoce a cada sujeto. Con GPU tarda más o menos lo que dura el video.</p>
-        <button id="btnAnalizar" class="primario grande">Analizar video</button>
+    <!-- Corrección (antes de analizar) -->
+    <section id="vistaCorreccion" class="vista correccion" hidden>
+      <div class="col-prev">
+        <h1 id="corrNombre"></h1>
+        <p id="corrInfo" class="sub"></p>
+        <div class="caja-prev" id="cajaPrev">
+          <img id="imgPrev" alt="Vista previa de la corrección">
+          <span id="prevCargando" class="cargando" hidden>Calculando…</span>
+        </div>
+        <div class="controles">
+          <div class="seg" id="segPrev" role="radiogroup" aria-label="Vista">
+            <button data-v="0" class="on">Corregido</button><button data-v="1">Original</button>
+          </div>
+          <input type="range" id="rngT" min="0" max="1" step="0.01" value="0" aria-label="Momento del video">
+          <span id="lblT" class="tiempo">0:00.00</span>
+        </div>
+        <div id="cajaGraf" hidden>
+          <div class="sub">Corrección aplicada en cada momento: <span class="c-cab">cabeceo</span>
+            <span class="c-gui">guiñada</span> <span class="c-rol">rollo</span> · <span class="c-zoom">zoom</span> (línea punteada)</div>
+          <canvas id="grafEstab"></canvas>
+        </div>
         <div id="anaProg" class="prog" hidden><div class="prog-barra"><i></i></div><span></span>
           <button class="chico" id="btnCancelarAna">Cancelar</button></div>
+        <div class="fila-botones">
+          <button id="btnAnalizar" class="primario grande">Analizar video</button>
+          <button id="btnVolverEditor" class="grande" hidden>Volver al editor</button>
+        </div>
+        <p id="avisoReanalizar" class="aviso" hidden>Cambiaste la corrección desde el último análisis: para usarla hay que
+          volver a analizar (la edición de tomas y recortes se mantiene).</p>
+        <p class="sub">El análisis aplica esta corrección, crea la vista previa, separa las tomas, detecta cuadros repetidos y
+          reconoce a cada sujeto. Con GPU tarda más o menos lo que dura el video.</p>
       </div>
+
+      <aside class="panel">
+        <div class="bloque" id="bloqueGiro">
+          <div class="bloque-tit">Giroscopio y estabilización</div>
+          <p id="giroEstado" class="sub"></p>
+          <div class="fila-botones">
+            <label class="boton chico" for="inpGiro">Subir archivo de giroscopio</label>
+            <input id="inpGiro" type="file" hidden>
+            <button class="chico" id="btnQuitarGiro" hidden>Quitar archivo</button>
+          </div>
+          <p class="sub mini">Blackbox (.bbl/.bfl), .gcsv, .csv o un video con giroscopio. Si tu cámara lo guarda dentro del MP4
+            (GoPro, DJI O4, Insta360) ya lo detecta solo.</p>
+          <div id="boxEstab" hidden>
+            <label class="check"><input type="checkbox" id="chkEstab"> Estabilizar con el giroscopio</label>
+            <div class="fila-botones">
+              <button class="chico" id="btnSincronizar">Sincronizar</button>
+              <span id="lblSinc" class="sub"></span>
+            </div>
+            <div class="deslizadores" id="deslEstab">
+              <label>Suavizado <output id="oSuave"></output><input type="range" id="rngSuave" min="0.05" max="3" step="0.05"></label>
+              <label>Seguir giros rápidos <output id="oAmort"></output><input type="range" id="rngAmort" min="0" max="1" step="0.05"></label>
+              <label>Bloqueo de horizonte <output id="oHor"></output><input type="range" id="rngHor" min="0" max="1" step="0.05"></label>
+              <label>Ajuste de rollo <output id="oRollo"></output><input type="range" id="rngRollo" min="-20" max="20" step="0.5"></label>
+              <label>Zoom máximo <output id="oZmax"></output><input type="range" id="rngZmax" min="1" max="2.5" step="0.05"></label>
+              <label>Suavidad del zoom <output id="oZsuave"></output><input type="range" id="rngZsuave" min="0.2" max="4" step="0.1"></label>
+            </div>
+            <label>Zoom para que no se vean bordes
+              <select id="selZoom">
+                <option value="recuadro">Según el recuadro vertical (más estabilidad)</option>
+                <option value="auto">Automático (cuadro completo)</option>
+                <option value="fijo">Fijo (el máximo del clip)</option>
+                <option value="ninguno">Sin zoom (pueden verse bordes)</option>
+              </select></label>
+            <label>Rolling shutter (lectura del sensor, ms)
+              <input type="number" id="inpLectura" min="0" max="60" step="0.1" placeholder="del perfil"></label>
+          </div>
+        </div>
+
+        <div class="bloque" id="bloqueLente">
+          <div class="bloque-tit">Lente</div>
+          <label>Perfil
+            <select id="selFuenteLente">
+              <option value="ninguna">Sin perfil</option>
+              <option value="video">El que trae el video</option>
+              <option value="base">Base de perfiles (Gyroflow, 9800 lentes)</option>
+              <option value="generico">Genérico (elegís el campo de visión)</option>
+            </select></label>
+          <div id="boxBase" hidden>
+            <input type="text" id="inpBuscarLente" placeholder="Buscar: GoPro HERO12 Wide, DJI O4, Caddx…" aria-label="Buscar lente">
+            <div id="listaLentes" class="lista-lentes"></div>
+          </div>
+          <div id="boxGenerico" class="deslizadores" hidden>
+            <label>Tipo <select id="selGenerico"><option value="equidistante">Ojo de pez</option><option value="rectilineo">Rectilíneo (normal)</option></select></label>
+            <label>Campo de visión horizontal <output id="oFov"></output><input type="range" id="rngFov" min="40" max="200" step="1"></label>
+          </div>
+          <p id="lenteInfo" class="sub"></p>
+          <div class="deslizadores" id="deslLente">
+            <label>Corregir ojo de pez <output id="oInt"></output><input type="range" id="rngInt" min="0" max="1" step="0.05"></label>
+            <label>Zoom del lente <output id="oZl"></output><input type="range" id="rngZl" min="0.5" max="1.8" step="0.01"></label>
+          </div>
+          <label class="check"><input type="checkbox" id="chkAjustar" checked> Ajustar para que no queden bordes</label>
+        </div>
+
+        <div class="bloque" id="bloqueAspecto">
+          <div class="bloque-tit">Relación de aspecto</div>
+          <label class="check"><input type="checkbox" id="chkEstirar"> Estirar 4:3 a 16:9</label>
+          <div class="deslizadores">
+            <label>Estirado no lineal (centro sin deformar) <output id="oEst"></output><input type="range" id="rngEst" min="0" max="1" step="0.05"></label>
+          </div>
+          <p class="sub mini" id="lblAspecto"></p>
+        </div>
+
+        <div class="bloque" id="bloqueCA">
+          <div class="bloque-tit">Aberración cromática y viñeteo <button class="chico" id="btnCaAuto">Auto</button></div>
+          <div class="deslizadores">
+            <label>Rojo <output id="oCaR"></output><input type="range" id="rngCaR" min="-0.8" max="0.8" step="0.01"></label>
+            <label>Azul <output id="oCaB"></output><input type="range" id="rngCaB" min="-0.8" max="0.8" step="0.01"></label>
+            <label>Viñeteo <output id="oVin"></output><input type="range" id="rngVin" min="0" max="0.8" step="0.02"></label>
+          </div>
+        </div>
+      </aside>
     </section>
 
     <!-- Editor -->
     <section id="vistaEditor" class="vista editor" hidden>
       <div class="col-orig">
+        <div id="avisoCorr" class="aviso" hidden>La corrección cambió desde el análisis: el render usa la del análisis.
+          <button class="chico" id="btnReanalizar">Ir a corrección</button></div>
         <div class="caja-orig" id="cajaOrig">
           <video id="video" playsinline preload="auto" muted></video>
-          <canvas id="overlay" tabindex="0" aria-label="Video original: tocá un sujeto para seguirlo desde ese momento, o arrastrá el recuadro para corregirlo"></canvas>
+          <canvas id="glOrig" aria-hidden="true"></canvas>
+          <canvas id="overlay" tabindex="0" aria-label="Video: tocá un sujeto para seguirlo desde ese momento, o arrastrá el recuadro para corregirlo"></canvas>
         </div>
         <div class="controles">
           <button id="btnInicio" title="Inicio de la toma (Inicio)">⏮</button>
@@ -73,10 +180,21 @@
           <span id="lblTiempo" class="tiempo">0:00.00</span>
           <label class="check"><input type="checkbox" id="chkSujetos" checked> sujetos</label>
           <label class="check"><input type="checkbox" id="chkSonido"> sonido</label>
+          <label class="check"><input type="checkbox" id="chkSinColor"> sin color</label>
           <span class="espacio"></span>
-          <span class="ayuda">Tocá a alguien en el video = seguirlo desde acá · arrastrá el recuadro = corregir</span>
+          <span class="ayuda">Tocá a alguien = seguirlo desde acá · arrastrá el recuadro = corregir</span>
         </div>
         <canvas id="timeline" aria-label="Línea de tiempo"></canvas>
+        <div class="velocidad">
+          <div class="vel-tit"><b>Velocidad</b>
+            <span class="sub mini">Tocá la línea para poner un punto y arrastralo: arriba más rápido, abajo cámara lenta (con optical flow). Doble clic borra el punto.</span>
+            <span class="espacio"></span>
+            <span id="lblVel" class="sub mini"></span>
+            <select id="selCurva" aria-label="Forma de las rampas"><option value="suave">Rampas suaves</option><option value="lineal">Rampas lineales</option></select>
+            <button class="chico" id="btnVelReset">Restablecer</button>
+          </div>
+          <canvas id="curvaVel" aria-label="Curva de velocidad"></canvas>
+        </div>
         <div class="recortes">
           <button id="btnIn" title="Marcar entrada (I)">[ Entrada</button>
           <button id="btnOut" title="Marcar salida (O)">Salida ]</button>
@@ -89,10 +207,12 @@
 
       <div class="col-vert">
         <div class="titulo-col">Vista vertical</div>
-        <canvas id="vertical"></canvas>
+        <div class="caja-vert"><canvas id="vertical"></canvas><span id="marcaRecorte" hidden>✂ tramo eliminado</span></div>
         <div class="seg" id="segAspecto" role="radiogroup" aria-label="Formato">
           <button data-v="9:16" class="on">9:16</button><button data-v="4:5">4:5</button><button data-v="1:1">1:1</button><button data-v="16:9">16:9</button>
         </div>
+        <label class="check"><input type="checkbox" id="chkScope"> forma de onda</label>
+        <canvas id="scope" hidden aria-label="Forma de onda de luminancia"></canvas>
       </div>
 
       <aside class="panel">
@@ -117,8 +237,33 @@
           <div id="listaClaves" class="lista-claves"></div>
         </div>
 
+        <div class="bloque" id="panelColor">
+          <div class="bloque-tit">Color <span class="acciones"><button class="chico" id="btnBalance" title="Balance de blancos automático en este cuadro">Balance auto</button><button class="chico" id="btnResetColor">Restablecer</button></span></div>
+          <label>Espacio de la cámara (entrada)
+            <select id="selEntrada"></select></label>
+          <div id="boxLutEntrada" hidden>
+            <label>LUT de entrada <select id="selLutEntrada"></select></label>
+          </div>
+          <div class="fila-botones">
+            <label class="boton chico" for="inpLut">Subir LUT .cube</label><input id="inpLut" type="file" accept=".cube" hidden>
+            <span class="sub mini">También podés copiarlos en la carpeta <code>luts</code>.</span>
+          </div>
+          <div class="seg dos" id="segAmbito" role="radiogroup" aria-label="Qué tomas cambia">
+            <button data-v="global" class="on">Todas las tomas</button><button data-v="toma">Solo esta toma</button>
+          </div>
+          <p id="lblAmbito" class="sub mini"></p>
+          <div class="deslizadores" id="deslColor"></div>
+          <div class="ruedas" id="ruedas"></div>
+          <label>LUT creativo <select id="selLutCre"></select></label>
+          <div class="deslizadores">
+            <label>Mezcla del LUT <output id="oMezcla">100%</output><input type="range" id="rngMezcla" min="0" max="1" step="0.05" value="1"></label>
+          </div>
+          <button class="chico" id="btnCopiarColor" hidden>Copiar el color de esta toma a todas</button>
+        </div>
+
         <div class="bloque" id="panelRender">
           <div class="bloque-tit">Exportar</div>
+          <label>Formato <select id="selFormato"></select></label>
           <label>Resolución
             <select id="selRes"><option value="1080">1080 (1080x1920)</option><option value="4k">4K (2160x3840)</option></select></label>
           <label id="lblUpscale" hidden>Upscale a 4K
@@ -126,12 +271,13 @@
           <label class="check"><input type="checkbox" id="chkArreglar" checked> Optical flow en cámaras lentas con cuadros repetidos <span id="lblRep" class="sub"></span></label>
           <label>Cuadros por segundo
             <select id="selFps"><option value="">Igual que el original</option><option value="60">60 fps (optical flow)</option><option value="120">120 fps (optical flow)</option></select></label>
-          <label>Cámara lenta
-            <select id="selLenta"><option value="1">No</option><option value="2">x2 (optical flow)</option><option value="4">x4 (optical flow)</option></select></label>
-          <label>Encoder <select id="selEnc"></select></label>
-          <label>Calidad
+          <label>Cámara lenta de todo el video
+            <select id="selLenta"><option value="1">No (solo la curva de velocidad)</option><option value="2">x2 (optical flow)</option><option value="4">x4 (optical flow)</option></select></label>
+          <label id="lblEnc">Encoder <select id="selEnc"></select></label>
+          <label id="lblCal">Calidad
             <select id="selCal"><option value="maxima">Máxima</option><option value="alta" selected>Alta</option><option value="liviana">Liviana</option></select></label>
-          <label class="check"><input type="checkbox" id="chkAudio" checked> Incluir audio original</label>
+          <label class="check"><input type="checkbox" id="chkColor" checked> Aplicar el color</label>
+          <label class="check"><input type="checkbox" id="chkAudio" checked> Incluir audio original <span id="lblAudio" class="sub"></span></label>
           <button id="btnRender" class="primario grande">Renderizar</button>
         </div>
 
@@ -148,6 +294,10 @@
   </main>
 
   <div id="toast" role="status" aria-live="polite"></div>
+  <script src="vistagl.js"></script>
   <script src="app.js"></script>
+  <script src="correccion.js"></script>
+  <script src="color.js"></script>
+  <script src="velocidad.js"></script>
 </body>
 </html>

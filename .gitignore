@@ -12,6 +12,8 @@ proyectos/*
 !proyectos/.gitkeep
 modelos/*
 !modelos/.gitkeep
+luts/*
+!luts/.gitkeep
 
 # Varios
 .DS_Store

@@ -3,7 +3,7 @@
 module.exports = {
   version: "3.7",
   title: "Reencuadre IA",
-  description: "Optical flow (RIFE), seguimiento de sujetos con reencuadre vertical 9:16 y upscale a 4K (Real-ESRGAN), con editor para elegir a quién seguir",
+  description: "Optical flow (RIFE), reencuadre vertical con seguimiento de sujetos, estabilización con giroscopio, corrección de lente, color y 4K / ProRes",
   icon: "icon.png",
   menu: async (kernel, info) => {
     let installed = info.exists("env")
@@ -23,7 +23,8 @@ module.exports = {
             { default: true, icon: "fa-solid fa-rocket", text: "Abrir Reencuadre IA", href: local.url },
             { icon: "fa-solid fa-terminal", text: "Terminal", href: "start.js" },
             { icon: "fa-solid fa-folder-open", text: "Carpeta de entrada", href: "entrada", fs: "view" },
-            { icon: "fa-solid fa-film", text: "Videos exportados", href: "salidas", fs: "view" }
+            { icon: "fa-solid fa-film", text: "Videos exportados", href: "salidas", fs: "view" },
+            { icon: "fa-solid fa-palette", text: "Carpeta de LUTs (.cube)", href: "luts", fs: "view" }
           ]
         } else {
           return [{ default: true, icon: "fa-solid fa-terminal", text: "Iniciando…", href: "start.js" }]
@@ -37,6 +38,7 @@ module.exports = {
           { default: true, icon: "fa-solid fa-power-off", text: "Iniciar", href: "start.js" },
           { icon: "fa-solid fa-folder-open", text: "Carpeta de entrada", href: "entrada", fs: "view" },
           { icon: "fa-solid fa-film", text: "Videos exportados", href: "salidas", fs: "view" },
+          { icon: "fa-solid fa-palette", text: "Carpeta de LUTs (.cube)", href: "luts", fs: "view" },
           { icon: "fa-solid fa-rotate", text: "Actualizar (desde GitHub)", href: "update.js" },
           { icon: "fa-regular fa-circle-xmark", text: "Reset (borra el entorno, no tus videos)", href: "reset.js" }
         ]

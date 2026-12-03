@@ -94,6 +94,15 @@ def hacer_proxy(src, dst, inf):
     return ffm.popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 
 
+def proxy_desde_tuberia(src, dst, inf, aw, ah):
+    """Proxy armado con cuadros que manda la app (ya corregidos), con el audio de la fuente."""
+    args = ["-hide_banner", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", "%dx%d" % (aw, ah),
+            "-framerate", "%d/%d" % (inf["fps_num"], inf["fps_den"]), "-i", "-", "-i", src, "-map", "0:v:0", "-map", "1:a:0?",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-g", "12", "-keyint_min", "1", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart", dst]
+    return ffm.popen(args, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+
+
 def _cerca_de_pies(p, b):
     x1, y1, x2, y2 = p
     w, h = x2 - x1, y2 - y1
@@ -101,7 +110,8 @@ def _cerca_de_pies(p, b):
     return (x1 - 0.6 * w) <= ux <= (x2 + 0.6 * w) and (y1 + 0.35 * h) <= uy <= (y2 + 0.6 * h)
 
 
-def seguimiento(src, inf, n, cortes, modelos, dispositivo, carpeta, progreso, cancel):
+def seguimiento(src, inf, n, cortes, modelos, dispositivo, carpeta, progreso, cancel, cuadros=None, proxy=None):
+    """cuadros: iterador opcional de (índice, BGR) ya corregidos al tamaño de análisis (espacio corregido inf)."""
     w, h = inf["ancho"], inf["alto"]
     aw, ah = _tam_analisis(w, h)
     esc = w / aw
@@ -114,12 +124,16 @@ def seguimiento(src, inf, n, cortes, modelos, dispositivo, carpeta, progreso, ca
     toma_actual = -1
     cuda = dispositivo.startswith("cuda")
     t0 = time.time()
-    for i, b in enumerate(ffm.leer(src, aw, ah, "bgr24")):
+    fuente = cuadros if cuadros is not None else enumerate(ffm.leer(src, aw, ah, "bgr24"))
+    for i, b in fuente:
         if i >= n:
             break
+        if proxy is not None:
+            arr = b if isinstance(b, np.ndarray) else np.frombuffer(b, np.uint8)
+            proxy.stdin.write(np.ascontiguousarray(arr).tobytes())
         if i % paso:
             continue
-        f = np.frombuffer(b, np.uint8).reshape(ah, aw, 3)
+        f = b if isinstance(b, np.ndarray) else np.frombuffer(b, np.uint8).reshape(ah, aw, 3)
         toma = int(toma_de[i])
         if toma != toma_actual:
             pred = getattr(modelo, "predictor", None)
@@ -178,18 +192,26 @@ def seguimiento(src, inf, n, cortes, modelos, dispositivo, carpeta, progreso, ca
     return paso, muestras, pistas
 
 
-def analizar(src, inf, carpeta, modelos, dispositivo, progreso, cancel):
+def analizar(src, inf, carpeta, modelos, dispositivo, progreso, cancel, geo=None, extra=None):
+    """geo: Geometria activa (lente/estabilización/estirado) -> el análisis y la vista previa quedan corregidos."""
     os.makedirs(carpeta, exist_ok=True)
     progreso(0.01, "Creando vista previa liviana…")
     proxy_tmp = os.path.join(carpeta, "proxy.tmp.mp4")
-    pp = hacer_proxy(src, proxy_tmp, inf)
+    corr = geo is not None and geo.activo
+    inf_a = dict(inf, ancho=geo.Wc, alto=geo.Hc) if corr else inf
+    aw, ah = _tam_analisis(inf_a["ancho"], inf_a["alto"])
+    pp = proxy_desde_tuberia(src, proxy_tmp, inf, aw, ah) if corr else hacer_proxy(src, proxy_tmp, inf)
     try:
         n, cortes, rep = pasada_rapida(src, inf, progreso, cancel)
-        paso, muestras, pistas = seguimiento(src, inf, n, cortes, modelos, dispositivo, carpeta, progreso, cancel)
+        cuadros = geo.cuadros(src, inf, aw, ah, dev=dispositivo) if corr else None
+        paso, muestras, pistas = seguimiento(src, inf_a, n, cortes, modelos, dispositivo, carpeta, progreso, cancel,
+                                             cuadros, pp if corr else None)
         progreso(0.99, "Terminando la vista previa…")
+        if corr:
+            pp.stdin.close()
         err = pp.communicate()[1]
         if pp.returncode != 0:
-            raise RuntimeError("FFmpeg no pudo crear la vista previa: %s" % err.decode("utf-8", "ignore")[-400:])
+            raise RuntimeError("FFmpeg no pudo crear la vista previa: %s" % (err or b"").decode("utf-8", "ignore")[-400:])
         os.replace(proxy_tmp, os.path.join(carpeta, "proxy.mp4"))
     except BaseException:
         try:
@@ -200,7 +222,10 @@ def analizar(src, inf, carpeta, modelos, dispositivo, progreso, cancel):
     with open(os.path.join(carpeta, "muestras.json"), "w") as fh:
         json.dump(muestras, fh, separators=(",", ":"))
     res = {"version": VERSION, "cuadros": n, "paso": paso, "cortes": cortes,
-           "repetidos": [int(i) for i in np.where(rep)[0]], "pistas": pistas}
+           "repetidos": [int(i) for i in np.where(rep)[0]], "pistas": pistas,
+           "geo": {"ancho": inf_a["ancho"], "alto": inf_a["alto"], "corregido": bool(corr)}}
+    if extra:
+        res.update(extra)
     with open(os.path.join(carpeta, "analisis.json"), "w") as fh:
         json.dump(res, fh, separators=(",", ":"))
     return res

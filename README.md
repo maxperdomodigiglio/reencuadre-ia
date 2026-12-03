@@ -1,18 +1,26 @@
 # 🎬 Reencuadre IA
 
-App local para **pasar videos horizontales a vertical** siguiendo al sujeto, con **optical flow** para cámaras lentas
-suaves y **upscale a 4K** con IA. Pensada para tomas de acción (skate, FPV, deportes), donde el sujeto se mueve
-por todo el cuadro.
+App local para **pasar videos horizontales a vertical** siguiendo al sujeto, con **estabilización por giroscopio**,
+**corrección de lente**, **color**, **optical flow** para cámaras lentas suaves y **upscale a 4K** con IA.
+Pensada para tomas de acción (skate, FPV, deportes), donde el sujeto se mueve por todo el cuadro.
 
 - 🎯 **Seguimiento y reencuadre**: separa el video en tomas, reconoce a cada persona/tabla/bici/auto/perro y arma
   un recuadro 9:16 (o 4:5, 1:1) que lo sigue con movimiento suave y zoom dinámico.
-- 👆 **Editor para elegir a quién seguir**: en cada toma ves las miniaturas de los sujetos y tocás a quién seguir;
-  también podés tocar a alguien directo en el video ("seguirlo desde acá"), arrastrar el recuadro para corregirlo
-  y eliminar tramos.
-- 🌊 **Optical flow (RIFE)**: arregla las rampas de cámara lenta hechas repitiendo cuadros (los "tirones"),
-  convierte a 60/120 fps o hace cámara lenta x2/x4 con cuadros intermedios reales.
-- 🔍 **Upscale a 4K (Real-ESRGAN)**: exporta en 2160x3840 con más detalle que un escalado común.
-- ⚡ Todo corre en tu compu con la placa NVIDIA (CUDA + NVENC). No se sube nada a ningún servidor.
+- 👆 **Editor para elegir a quién seguir**: tocás a quién seguir en cada toma (o directo en el video), arrastrás el
+  recuadro para corregirlo y eliminás tramos.
+- 🧭 **Estabilización con giroscopio**: detecta solo el giroscopio que traen los videos de GoPro, DJI O4, Insta360,
+  Sony… o usás un archivo aparte (blackbox de Betaflight `.bbl/.bfl`, `.gcsv`, `.csv`). Sincroniza sola, nivela el
+  horizonte, corrige el rolling shutter y hace el zoom justo para que no se vean bordes.
+- 🔭 **Lente**: corrige el ojo de pez (con intensidad), estira 4:3 a 16:9 sin deformar el centro, corrige la
+  aberración cromática y el viñeteo. Usa el perfil que trae el video o una base de ~9800 lentes.
+- 🎨 **Color**: espacio de la cámara (D-Log, S-Log3, V-Log, Apple Log, LogC, HLG… o el LUT `.cube` del fabricante,
+  como el de D-Log M de DJI), corrección para todas las tomas o por toma (exposición, temperatura, contraste,
+  sombras/luces, saturación, ruedas lift/gamma/gain), LUT creativo, balance automático y forma de onda.
+- 🌊 **Optical flow (RIFE)**: curva de velocidad dibujada en la línea de tiempo (rampas de cámara lenta o rápida
+  justo donde querés), arreglo de rampas hechas repitiendo cuadros, 60/120 fps y cámara lenta x2/x4.
+- 🔍 **Upscale a 4K (Real-ESRGAN)** y exportación en **H.264**, **H.265 10 bits**, **ProRes 422 HQ** o **ProRes 4444**.
+  Todo se procesa en coma flotante; las fuentes de 10/12 bits se leen en 16 bits.
+- ⚡ Corre en tu compu con la placa NVIDIA (CUDA + NVENC). No se sube nada a ningún servidor.
 
 ---
 
@@ -21,7 +29,8 @@ por todo el cuadro.
 1. Abrí Pinokio → **Discover / Descubrir** → **Download from URL / Descargar desde URL**.
 2. Pegá: `https://github.com/maxperdomodigiglio/reencuadre-ia` → descargar.
 3. En la app: **Instalar** (baja PyTorch con CUDA y los modelos, ~4 GB, 5–15 min) → **Iniciar** → **Abrir Reencuadre IA**.
-4. Para actualizar más adelante: **Actualizar (desde GitHub)** en el menú de la app.
+4. Para actualizar más adelante: **Actualizar (desde GitHub)** en el menú de la app (instala también las
+   dependencias nuevas).
 
 Requisitos: Windows o Linux con placa **NVIDIA** (RTX recomendada). Sin NVIDIA también anda, pero en CPU el
 análisis, el optical flow y el 4K son muy lentos. FFmpeg viene incluido (paquete `imageio-ffmpeg`).
@@ -31,37 +40,77 @@ Sin Pinokio: `python -m venv env`, activar, `pip install -r requirements.txt`, i
 
 ## 2. Cómo se usa
 
-1. **Abrir un video**: copialo a la **Carpeta de entrada** (está en el menú de Pinokio) y tocalo en la lista,
-   pegá la ruta del archivo (`C:\Users\vos\Videos\toma.mov`) o subilo desde el navegador.
-2. **Analizar**: crea una vista previa liviana, separa las tomas, detecta cuadros repetidos y reconoce los sujetos.
-3. **Editar** (la vista vertical se actualiza en vivo):
-   - **Modo por toma**: *Automático* (elige solo al sujeto principal: prioriza a quien va en tabla o bici, grande y
-     centrado), *Seguir sujeto*, *Centrado* o *Fijo* (el recuadro queda donde está en ese momento).
-   - **Miniaturas**: tocá un sujeto para seguirlo toda la toma (pasá el mouse y aparece **desde acá** para seguirlo
-     desde el momento actual).
-   - **En el video**: tocá una caja = seguir a ese sujeto desde ese momento. Arrastrá el recuadro celeste = corregir
-     el encuadre en ese momento (se mezcla suave con lo automático).
-   - **Ajustes de la toma**: zoom máximo, tamaño del sujeto, altura en el cuadro y suavidad del movimiento.
-   - **Eliminar tramos**: marcá **Entrada (I)** y **Salida (O)** → **Eliminar tramo**, o **Eliminar toma**. Al
-     reproducir, los tramos eliminados se saltean.
-4. **Exportar**: formato (9:16, 4:5, 1:1, 16:9), resolución 1080 o 4K, optical flow, cuadros por segundo, cámara
-   lenta, encoder y calidad → **Renderizar**. Los videos quedan en **Videos exportados**.
+1. **Abrir un video**: copialo a la **Carpeta de entrada** (menú de Pinokio) y tocalo en la lista, pegá la ruta del
+   archivo (`C:\Users\vos\Videos\toma.mov`) o subilo desde el navegador.
+2. **Corrección** (antes de analizar; la vista previa muestra un cuadro corregido y podés compararlo con el original):
+   - **Giroscopio y estabilización**: si el video trae giroscopio aparece *Giroscopio encontrado*. Si no, **Subir
+     archivo de giroscopio** (blackbox, `.gcsv`, `.csv` o un video con giroscopio). Tocá **Sincronizar** (o analizá
+     directo: sincroniza sola). Ajustes: *Suavizado*, *Seguir giros rápidos* (suaviza menos en los giros bruscos para
+     no perder la escena), *Bloqueo de horizonte* (0–100 %) y *Ajuste de rollo*, *Zoom máximo*, cómo se calcula el
+     zoom (según el recuadro vertical, el cuadro completo, fijo o sin zoom) y la lectura del sensor para el
+     rolling shutter (viene del perfil del lente si lo tiene).
+   - **Lente**: el perfil que trae el video (DJI, GoPro), uno de la base (buscá por cámara y lente), o uno genérico
+     eligiendo el campo de visión. *Corregir ojo de pez* va de 0 % (como sale de la cámara) a 100 % (rectilíneo).
+   - **Relación de aspecto**: *Estirar 4:3 a 16:9*; con *Estirado no lineal* al 100 % el centro conserva las
+     proporciones y se estiran los bordes.
+   - **Aberración cromática y viñeteo**: rojo y azul por separado (o **Auto**) y viñeteo.
+3. **Analizar**: aplica la corrección, crea la vista previa, separa las tomas, detecta cuadros repetidos y
+   reconoce los sujetos. Si después cambiás la corrección, la app te avisa que hay que volver a analizar.
+4. **Editar** (la vista vertical se actualiza en vivo y ya muestra el color):
+   - **Modo por toma**: *Automático*, *Seguir sujeto*, *Centrado* o *Fijo*; ajustes de zoom, tamaño, altura y suavidad.
+   - **Miniaturas / video**: tocá un sujeto para seguirlo (o *desde acá*); arrastrá el recuadro para corregirlo.
+   - **Eliminar tramos**: **Entrada (I)** y **Salida (O)** → **Eliminar tramo**, o **Eliminar toma**.
+   - **Velocidad**: debajo de la línea de tiempo está la curva de velocidad. Tocá la línea para poner un punto y
+     arrastralo: abajo es cámara lenta (hasta 10 %), arriba más rápido (hasta 400 %). La app agrega anclas al 100 %
+     a los costados para que la rampa sea solo en ese momento. Doble clic borra un punto. Al reproducir se ve el
+     tiempo de la rampa; en el render los cuadros que faltan se generan con optical flow.
+   - **Color**: elegí el espacio de la cámara (o *LUT de entrada* con el `.cube` del fabricante), y corregí *Todas
+     las tomas* o *Solo esta toma* (las tomas con color propio se marcan en violeta en la línea de tiempo).
+     **Balance auto** neutraliza el color del cuadro actual. *sin color* compara con el original.
+5. **Exportar**: formato de archivo, resolución 1080 o 4K, optical flow, fps, cámara lenta, encoder y calidad →
+   **Renderizar**. Los videos quedan en **Videos exportados**.
 
 **Atajos**: espacio = reproducir/pausar · ← → = cuadro a cuadro (Shift = de a 10) · Inicio/Fin = toma anterior/siguiente ·
-I / O = marcar entrada/salida.
+I / O = marcar entrada/salida. Doble clic en un deslizador de color o una rueda = volver a neutro.
 
 ## 3. Opciones de exportación
 
 | Opción | Qué hace |
 |---|---|
-| Optical flow en cámaras lentas | Detecta las rampas hechas repitiendo cuadros, rehace la curva de velocidad suave y genera los intermedios con RIFE. El video dura lo mismo y el audio queda sincronizado. |
+| H.264 8 bits (.mp4) | El más compatible (redes, celulares). |
+| H.265 10 bits (.mp4) | Mejor para videos con color corregido o log: sin bandas en cielos y degradés. NVENC si la placa lo soporta, si no x265. |
+| ProRes 422 HQ / 4444 (.mov) | Para seguir editando (Premiere, DaVinci, Final Cut). Archivos grandes, audio PCM. |
+| Optical flow en cámaras lentas | Detecta las rampas hechas repitiendo cuadros y genera los intermedios con RIFE. |
+| Curva de velocidad | Rampas de velocidad dibujadas en la línea de tiempo; RIFE genera los cuadros intermedios. Se exporta sin audio. |
 | 60 / 120 fps | Genera cuadros intermedios para subir los fps (por ejemplo 30 → 60). |
-| Cámara lenta x2 / x4 | Alarga el video generando cuadros intermedios (sin audio). |
-| 4K · IA | Real-ESRGAN sobre el recorte y después ajuste exacto a 2160x3840. Más nítido, más lento. |
-| 4K · Rápido | Escalado bicúbico. |
-| Encoder | Automático usa NVENC (GPU) si está; x264 es el más compatible y lento. |
+| Cámara lenta x2 / x4 | Alarga todo el video generando cuadros intermedios (sin audio). |
+| 4K · IA / Rápido | Real-ESRGAN sobre el recorte (más nítido) o escalado bicúbico. |
+| Aplicar el color | Desmarcado exporta sin la corrección de color (por ejemplo para hacer el color en otro programa). |
 
-## 4. Estructura del proyecto
+### Cómo se procesa cada cuadro
+Para cada píxel de salida se calcula de qué punto del video original viene (recuadro → estirado → corrección de lente
+→ rotación de estabilización fila por fila por el rolling shutter) y se muestrea **una sola vez** (bicúbico), con
+la aberración cromática corregida por canal. El color se calcula píxel a píxel en la GPU en 32 bits (en CPU con un
+LUT de 65³). Las fuentes de más de 8 bits se leen en 16 bits.
+
+## 4. Giroscopio: detalles
+
+- **Sincronización automática**: la app mide cómo gira la cámara mirando el video y lo compara con el giroscopio.
+  Encuentra el desfase de tiempo (también para blackbox que empezó a grabar antes o después), la deriva del reloj en
+  videos largos, el sesgo del sensor y **cómo está montado** el sensor respecto de la cámara (sirve con la cámara
+  inclinada en el dron sin configurar nada). La calidad de la sincronización se ve en la pantalla.
+- **Horizonte**: usa el acelerómetro promediado en algunos segundos. Si el archivo no tiene acelerómetro, nivela
+  respecto de la posición promedio de la cámara.
+- **Zoom**: con *Según el recuadro vertical* la estabilización puede ser más fuerte, porque solo importa que no se
+  vean bordes dentro del recorte 9:16; donde haría falta más zoom que el máximo, la app suaviza menos en ese momento.
+
+## 5. LUTs
+
+Copiá tus `.cube` en la **Carpeta de LUTs** (menú de Pinokio) o subilos desde el panel de color. Sirven como
+**LUT de entrada** (por ejemplo el LUT oficial de DJI para D-Log M, que no tiene fórmula pública) o como **LUT
+creativo** (al final, con mezcla).
+
+## 6. Estructura del proyecto
 
 ```
 reencuadre-ia/
@@ -69,26 +118,38 @@ reencuadre-ia/
 ├── install.js        ← entorno Python 3.11 + PyTorch CUDA (torch.js) + descarga de modelos
 ├── start.js / update.js / reset.js / torch.js
 ├── requirements.txt
+├── herramientas/armar_lentes.py   ← arma la base de lentes compacta desde gyroflow/lens_profiles
 ├── app/
 │   ├── server.py              ← servidor local (FastAPI) y trabajos en segundo plano
-│   ├── descargar_modelos.py
-│   ├── motor/                 ← análisis, encuadre, tiempo (optical flow), RIFE, Real-ESRGAN, render
-│   └── web/                   ← editor (HTML + JS, sin dependencias)
+│   ├── datos/lentes.json.gz   ← base de perfiles de lentes (CC0)
+│   ├── motor/                 ← análisis, encuadre, tiempo, RIFE, Real-ESRGAN, render,
+│   │                            giro (sincronización y estabilización), lente, geometria, color
+│   └── web/                   ← editor (HTML + JS + WebGL, sin dependencias)
 ├── entrada/      ← poné acá tus videos            (no se sube a GitHub)
 ├── salidas/      ← videos exportados              (no se sube a GitHub)
 ├── proyectos/    ← análisis y ediciones           (no se sube a GitHub)
+├── luts/         ← tus LUTs .cube                 (no se sube a GitHub)
 └── modelos/      ← YOLO, RIFE y Real-ESRGAN       (no se sube a GitHub)
 ```
 
-## 5. Problemas comunes
+## 7. Problemas comunes
 
 - **Dice "Sin GPU"**: en el menú, **Reset** y después **Instalar** de nuevo (reinstala PyTorch con CUDA).
-- **Un sujeto no aparece en la lista**: si es muy chico o está tapado, arrastrá el recuadro para encuadrarlo a mano o usá el modo *Fijo*.
-- **Videos HDR / 10 bits (D-Log, HLG)**: se exportan en 8 bits SDR; los colores pueden verse lavados.
+- **Sincronización "mala"**: pasa con videos casi quietos o muy oscuros. Probá elegir el perfil de lente correcto y
+  volver a sincronizar.
+- **GoPro en SuperView / HyperView**: el estirado digital de esos modos no se modela; elegí un perfil de la base
+  hecho en ese modo o usá el lente genérico.
+- **Video log que se ve lavado**: elegí el espacio de la cámara en el panel de color (o su LUT de entrada).
+- **Un sujeto no aparece en la lista**: arrastrá el recuadro para encuadrarlo a mano o usá el modo *Fijo*.
 - **Modelo de sujetos**: por defecto YOLO11m. Con la variable `REENCUADRE_YOLO=yolo11l.pt` usa uno más preciso (más lento).
 
 ## Licencias
 
 El código de esta app es MIT. Usa [Ultralytics YOLO](https://github.com/ultralytics/ultralytics) (AGPL-3.0),
-[RIFE / Practical-RIFE](https://github.com/hzwer/Practical-RIFE) (MIT) y
-[Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) (BSD-3-Clause); los pesos se bajan de sus publicaciones originales.
+[RIFE / Practical-RIFE](https://github.com/hzwer/Practical-RIFE) (MIT),
+[Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) (BSD-3-Clause),
+[telemetry-parser](https://github.com/AdrianEddy/telemetry-parser) (MIT / Apache-2.0) para leer el giroscopio,
+la base de perfiles de lentes de [gyroflow/lens_profiles](https://github.com/gyroflow/lens_profiles) (CC0) y
+[colour-science](https://www.colour-science.org/) (BSD-3-Clause). El ajuste del tone mapping de ACES es el de
+Stephen Hill (MIT). La estabilización, la sincronización y la corrección de lente están escritas desde cero para
+esta app (no usa ni incluye código de la aplicación Gyroflow).
