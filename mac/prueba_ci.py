@@ -115,5 +115,8 @@ if r["estado"] == "listo":
 
 srv.terminate()
 log.close()
-print(open(os.path.join(DATOS, "servidor.log")).read()[-4000:])
+texto = open(os.path.join(DATOS, "servidor.log")).read()
+if errores:
+    nota("Log del servidor", texto[-900:], False)
+print(texto[-4000:])
 sys.exit(1 if errores else 0)

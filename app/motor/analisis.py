@@ -212,8 +212,8 @@ def analizar(src, inf, carpeta, modelos, dispositivo, progreso, cancel, geo=None
         paso, muestras, pistas = seguimiento(src, inf_a, n, cortes, modelos, dispositivo, carpeta, progreso, cancel,
                                              cuadros, pp if corr else None)
         progreso(0.99, "Terminando la vista previa…")
-        if corr:
-            pp.stdin.close()
+        # communicate() cierra la entrada del proxy (cerrarla antes rompe en Mac y Linux con Python 3.11:
+        # "flush of closed file")
         err = pp.communicate()[1]
         if pp.returncode != 0:
             raise RuntimeError("FFmpeg no pudo crear la vista previa: %s" % (err or b"").decode("utf-8", "ignore")[-400:])
