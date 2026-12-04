@@ -25,6 +25,7 @@ import torch.nn.functional as F
 from . import color as C
 from . import encuadre, ffm, modelos, tiempo
 from .regulador import Regulador
+from . import gpu
 
 
 class Cancelado(Exception):
@@ -120,15 +121,32 @@ def a_yuv(rgb, fmt):
     return out.cpu().numpy().astype("<i2").tobytes()
 
 
-def _args_encoder(fmt, enc, calidad, ow, oh):
+VT_CALIDAD = {"maxima": 78, "alta": 68, "liviana": 55}           # -q:v de VideoToolbox (más = mejor)
+VT_BPP = {"maxima": 0.30, "alta": 0.18, "liviana": 0.10}           # Mac con Intel: bits por píxel (H.264)
+
+
+def _args_vt(codec, calidad, ow, oh, fps, extra):
+    if ffm.VT_CQ:
+        q = ["-q:v", str(VT_CALIDAD.get(calidad, VT_CALIDAD["alta"]))]
+    else:
+        bpp = VT_BPP.get(calidad, VT_BPP["alta"]) * (0.7 if codec.startswith("hevc") else 1.0)
+        q = ["-b:v", "%dk" % max(2000, int(ow * oh * float(fps or 30) * bpp / 1000))]
+    return ["-c:v", codec] + q + extra
+
+
+def _args_encoder(fmt, enc, calidad, ow, oh, fps=30):
     crf, cq = CALIDAD.get(calidad, CALIDAD["alta"])
     grande = ow * oh > 2_500_000
     rate = ["-maxrate", "160M" if grande else "70M", "-bufsize", "320M" if grande else "140M"]
     if fmt == "prores_hq":
+        if enc == "prores_videotoolbox":
+            return ["-c:v", "prores_videotoolbox", "-profile:v", "hq", "-pix_fmt", "p210le"]
         return ["-c:v", "prores_ks", "-profile:v", "3", "-vendor", "apl0", "-pix_fmt", "yuv422p10le"]
     if fmt == "prores_4444":
         return ["-c:v", "prores_ks", "-profile:v", "4", "-vendor", "apl0", "-pix_fmt", "yuv444p10le"]
     if fmt == "h265_10":
+        if enc == "hevc_videotoolbox":
+            return _args_vt("hevc_videotoolbox", calidad, ow, oh, fps, ["-profile:v", "main10", "-pix_fmt", "p010le", "-tag:v", "hvc1"])
         if enc == "hevc_nvenc":
             return ["-c:v", "hevc_nvenc", "-preset", "p7", "-tune", "hq", "-rc", "vbr", "-cq", str(cq), "-b:v", "0"] + rate + [
                 "-profile:v", "main10", "-pix_fmt", "p010le", "-tag:v", "hvc1"]
@@ -140,6 +158,10 @@ def _args_encoder(fmt, enc, calidad, ow, oh):
     if enc == "h264_nvenc":
         return ["-c:v", "h264_nvenc", "-preset", "p7", "-tune", "hq", "-rc", "vbr", "-cq", str(cq), "-b:v", "0"] + rate + [
             "-profile:v", "high", "-pix_fmt", "yuv420p"]
+    if enc == "hevc_videotoolbox":
+        return _args_vt("hevc_videotoolbox", calidad, ow, oh, fps, ["-profile:v", "main", "-tag:v", "hvc1", "-pix_fmt", "yuv420p"])
+    if enc == "h264_videotoolbox":
+        return _args_vt("h264_videotoolbox", calidad, ow, oh, fps, ["-profile:v", "high", "-pix_fmt", "yuv420p"])
     if enc == "libx265":
         return ["-c:v", "libx265", "-preset", "slow", "-crf", str(crf + 2), "-tag:v", "hvc1", "-pix_fmt", "yuv420p",
                 "-x265-params", "log-level=error"]
@@ -150,21 +172,26 @@ def _args_encoder(fmt, enc, calidad, ow, oh):
 def elegir_encoder(fmt, pedido, ow, oh):
     disp = ffm.encoders()
     if fmt.startswith("prores"):
+        if fmt == "prores_hq" and "prores_videotoolbox" in disp:
+            return "prores_videotoolbox"  # Mac: el motor de ProRes del chip
         if "prores_ks" not in disp:
             raise RuntimeError("Este FFmpeg no tiene ProRes")
         return "prores_ks"
     if fmt == "h265_10":
-        if pedido in ("hevc_nvenc", "auto", None, "") and "hevc_nvenc_10" in disp:
-            return "hevc_nvenc"
+        hw = [("hevc_nvenc", "hevc_nvenc_10"), ("hevc_videotoolbox", "hevc_videotoolbox_10")]
+        for e, prueba in hw:
+            if pedido in (e, "auto", None, "") and prueba in disp:
+                return e
         if "libx265_10" in disp:
             return "libx265"
-        if "hevc_nvenc_10" in disp:
-            return "hevc_nvenc"
-        raise RuntimeError("No hay encoder H.265 de 10 bits disponible (ni NVENC ni x265)")
+        for e, prueba in hw:
+            if prueba in disp:
+                return e
+        raise RuntimeError("No hay encoder H.265 de 10 bits disponible (ni NVENC, ni VideoToolbox, ni x265)")
     if pedido and pedido != "auto" and pedido in disp:
         return pedido
-    orden = ["hevc_nvenc", "h264_nvenc", "libx265", "libx264"] if ow * oh > 2_500_000 else \
-        ["h264_nvenc", "hevc_nvenc", "libx264", "libx265"]
+    orden = ["hevc_nvenc", "h264_nvenc", "hevc_videotoolbox", "h264_videotoolbox", "libx265", "libx264"] if ow * oh > 2_500_000 else \
+        ["h264_nvenc", "hevc_nvenc", "h264_videotoolbox", "hevc_videotoolbox", "libx264", "libx265"]
     for e in orden:
         if e in disp:
             return e
@@ -180,13 +207,13 @@ def _muestrear(zona, zx0, zy0, gx, gy, ca=None, centro=None):
         return torch.stack([(x - zx0 + 0.5) / zw * 2 - 1, (y - zy0 + 0.5) / zh * 2 - 1], -1)[None].to(zona.dtype)
 
     if ca is None or (abs(ca[0]) < 1e-7 and abs(ca[1]) < 1e-7):
-        return F.grid_sample(zona, grid(gx, gy), mode="bicubic", padding_mode="border", align_corners=False)
+        return gpu.grid_sample(zona, grid(gx, gy), mode="bicubic", padding_mode="border", align_corners=False)
     cx, cy = centro
     out = []
     for c, k in ((0, ca[0]), (1, 0.0), (2, ca[1])):
         x = cx + (gx - cx) * (1 + k)
         y = cy + (gy - cy) * (1 + k)
-        out.append(F.grid_sample(zona[:, c:c + 1], grid(x, y), mode="bicubic", padding_mode="border", align_corners=False))
+        out.append(gpu.grid_sample(zona[:, c:c + 1], grid(x, y), mode="bicubic", padding_mode="border", align_corners=False))
     return torch.cat(out, 1)
 
 
@@ -198,14 +225,14 @@ def _grilla_afin(cx, cy, cw, ch, ow, oh, dev):
 
 
 class Colorista:
-    """Color por toma: en GPU se calcula píxel a píxel (exacto); en CPU con un LUT 65³ (rápido)."""
+    """Color por toma: en GPU (NVIDIA o Apple) se calcula píxel a píxel (exacto); en CPU con un LUT 65³ (rápido)."""
 
     def __init__(self, color, carpeta_luts, dev):
         self.color = color or {}
         self.dir = carpeta_luts
         self.dev = dev
         self.cache = {}
-        self.cuda = str(dev).startswith("cuda")
+        self.cuda = gpu.es_cuda(dev) or gpu.es_mps(dev)  # en GPU: píxel a píxel
 
     def activo(self, si):
         return not C.es_neutro(self.color, C.params_toma(self.color, si))
@@ -220,14 +247,14 @@ class Colorista:
                 self.cache[k] = C.Proceso(self.color, p, self.dir)
             else:
                 lut = C.hornear(self.color, p, self.dir, 65)
-                self.cache[k] = torch.tensor(np.ascontiguousarray(lut.transpose(3, 0, 1, 2)), device=self.dev)[None]
+                self.cache[k] = torch.tensor(np.ascontiguousarray(lut.transpose(3, 0, 1, 2)), device=self.dev, dtype=torch.float32)[None]
         f = self.cache[k]
         _, _, h, w = img.shape
         if self.cuda:
             x = img.float().permute(0, 2, 3, 1).reshape(-1, 3)
             return f(x).reshape(1, h, w, 3).permute(0, 3, 1, 2).contiguous()
         g = (img.float().clamp(0, 1) * 2 - 1).permute(0, 2, 3, 1).reshape(1, 1, h, w, 3)
-        return F.grid_sample(f, g, mode="bilinear", padding_mode="border", align_corners=True).reshape(1, 3, h, w)
+        return gpu.grid_sample(f, g, mode="bilinear", padding_mode="border", align_corners=True).reshape(1, 3, h, w)
 
 
 class LectorFuente:
@@ -376,8 +403,8 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
     fps = ffm.fps_frac(inf)
     n = ana["cuadros"]
     dev = modelos.dispositivo()
-    cuda = dev.startswith("cuda")
-    dt = torch.float16 if cuda else torch.float32
+    cuda = gpu.es_cuda(dev)
+    dt = torch.float16 if gpu.media_precision(dev) else torch.float32
     corrige = geo is not None and geo.activo
     inf_c = dict(inf, ancho=geo.Wc, alto=geo.Hc) if corrige else inf
     ed = dict(edicion)
@@ -431,7 +458,7 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
     log_path = os.path.join(partes, "encoder.log")
     args_parte = ["-hide_banner", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", FORMATOS[fmt]["pix"],
                   "-s", "%dx%d" % (ow, oh), "-framerate", "%d/%d" % (fps_out.numerator, fps_out.denominator), "-i", "-"]
-    args_parte += _args_encoder(fmt, enc, op.get("calidad", "alta"), ow, oh)
+    args_parte += _args_encoder(fmt, enc, op.get("calidad", "alta"), ow, oh, float(fps_out))
     args_parte += ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
 
     # ---- al final: unir las partes sin recodificar y ponerles el audio original recortado igual que el video
@@ -548,9 +575,9 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
                 if colorista is not None:
                     img = colorista(img, si)
                 img = esr_escalar(esr, img.clamp(0, 1).to(dt)).float()
-                img = F.interpolate(img, size=(oh, ow), mode="bicubic", antialias=True, align_corners=False)
+                img = gpu.interpolate(img, size=(oh, ow), mode="bicubic", antialias=True, align_corners=False)
             elif modo == "achicar":
-                img = F.interpolate(img, size=(oh, ow), mode="bicubic", antialias=True, align_corners=False)
+                img = gpu.interpolate(img, size=(oh, ow), mode="bicubic", antialias=True, align_corners=False)
                 if colorista is not None:
                     img = colorista(img, si)
             elif colorista is not None:

@@ -116,23 +116,32 @@ async function init() {
     S.sistema = await api('/api/sistema');
     const g = S.sistema.gpu;
     const chip = $('#chipGpu');
-    chip.textContent = (g.cuda ? ('GPU: ' + g.nombre) : 'Sin GPU (CPU, lento)') + ' · v' + S.sistema.version;
-    chip.className = 'chip ' + (g.cuda ? 'ok' : 'mal');
-    if (!g.cuda && g.motivo) {
+    const hayGpu = g.gpu || g.cuda;
+    chip.textContent = (hayGpu ? ('GPU: ' + g.nombre) : 'Sin GPU (CPU, lento)') + ' · v' + S.sistema.version;
+    chip.className = 'chip ' + (hayGpu ? 'ok' : 'mal');
+    if (!hayGpu && g.motivo) {
       const instalada = S.sistema.instalada;
-      const arreglo = g.motivo === 'torch_sin_cuda'
-        ? (instalada ? 'PyTorch quedó instalado sin CUDA. Cerrá la app y corré el instalador nuevo (o «Reparar instalación» del menú Inicio).'
-                     : 'PyTorch quedó instalado sin CUDA. En Pinokio: Reset y después Install.')
-        : 'PyTorch tiene CUDA pero no ve la placa: actualizá el driver de NVIDIA (hoy ' + (g.driver || '?') + ') y reiniciá la PC.';
+      const arreglos = {
+        torch_sin_cuda: instalada ? 'PyTorch quedó instalado sin CUDA. Cerrá la app y corré el instalador nuevo (o «Reparar instalación» del menú Inicio).'
+                                  : 'PyTorch quedó instalado sin CUDA. En Pinokio: Reset y después Install.',
+        driver: 'PyTorch tiene CUDA pero no ve la placa: actualizá el driver de NVIDIA (hoy ' + (g.driver || '?') + ') y reiniciá la PC.',
+        rosetta: 'Python quedó instalado en versión Intel (Rosetta) y así no puede usar la GPU del chip Apple. Reinstalá la app.',
+        mps_no_disponible: 'PyTorch no puede usar la GPU del chip Apple (Metal). Actualizá macOS y reinstalá la app.',
+      };
+      const arreglo = arreglos[g.motivo] || arreglos.driver;
       chip.textContent = 'Sin GPU: ' + g.placa + ' sin usar · v' + S.sistema.version;
       chip.title = arreglo + '  [torch ' + (g.torch || '?') + ']';
       toast(g.placa + ' no se está usando. ' + arreglo, true);
-    } else if (!g.cuda) {
-      chip.title = 'No encontré una placa NVIDIA: todo corre en el procesador.' + (g.torch ? '  [torch ' + g.torch + ']' : '');
+    } else if (!hayGpu) {
+      chip.title = (g.forzado_cpu ? 'Forzado a procesador (REENCUADRE_GPU=cpu).' : 'No encontré una GPU compatible: todo corre en el procesador.') +
+        (g.torch ? '  [torch ' + g.torch + ']' : '');
+    } else if (g.tipo === 'apple') {
+      chip.title = 'La IA (seguimiento, optical flow, 4K) corre en la GPU del chip Apple con Metal; el video se exporta con VideoToolbox.';
     }
     const enc = S.sistema.encoders;
-    const forms = S.sistema.formatos.filter(([k]) => k === 'h264' || (k === 'h265_10' && (enc.includes('hevc_nvenc_10') || enc.includes('libx265_10'))) ||
-      (k.startsWith('prores') && enc.includes('prores_ks')));
+    const forms = S.sistema.formatos.filter(([k]) => k === 'h264' ||
+      (k === 'h265_10' && (enc.includes('hevc_nvenc_10') || enc.includes('hevc_videotoolbox_10') || enc.includes('libx265_10'))) ||
+      (k === 'prores_hq' && (enc.includes('prores_ks') || enc.includes('prores_videotoolbox'))) || (k === 'prores_4444' && enc.includes('prores_ks')));
     $('#selFormato').innerHTML = forms.map(([k, n]) => `<option value="${k}">${n}${k === 'h264' ? ' (.mp4, el más compatible)' : k === 'h265_10' ? ' (.mp4)' : ' (.mov, para editar)'}</option>`).join('');
     opcionesEncoder();
     if (window.initColorSistema) initColorSistema(S.sistema);
@@ -552,10 +561,12 @@ $('#selRes').onchange = () => { $('#lblUpscale').hidden = $('#selRes').value !==
 function opcionesEncoder() {
   const f = $('#selFormato').value || 'h264';
   const enc = (S.sistema && S.sistema.encoders) || [];
-  const nombres = { hevc_nvenc: 'NVENC H.265 (GPU)', h264_nvenc: 'NVENC H.264 (GPU)', libx264: 'x264 (CPU, máxima compatibilidad)', libx265: 'x265 (CPU)' };
+  const nombres = { hevc_nvenc: 'NVENC H.265 (GPU)', h264_nvenc: 'NVENC H.264 (GPU)', hevc_videotoolbox: 'VideoToolbox H.265 (chip de la Mac)',
+    h264_videotoolbox: 'VideoToolbox H.264 (chip de la Mac)', libx264: 'x264 (CPU, máxima compatibilidad)', libx265: 'x265 (CPU)' };
   let lista = [];
   if (f === 'h264') lista = enc.filter((e) => nombres[e]);
-  if (f === 'h265_10') lista = [enc.includes('hevc_nvenc_10') ? 'hevc_nvenc' : null, enc.includes('libx265_10') ? 'libx265' : null].filter(Boolean);
+  if (f === 'h265_10') lista = [enc.includes('hevc_nvenc_10') ? 'hevc_nvenc' : null, enc.includes('hevc_videotoolbox_10') ? 'hevc_videotoolbox' : null,
+    enc.includes('libx265_10') ? 'libx265' : null].filter(Boolean);
   $('#selEnc').innerHTML = '<option value="auto">Automático</option>' + lista.map((e) => `<option value="${e}">${nombres[e] || e}</option>`).join('');
   const prores = f.startsWith('prores');
   $('#lblEnc').hidden = prores;

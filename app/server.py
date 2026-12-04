@@ -24,7 +24,7 @@ from fastapi.staticfiles import StaticFiles  # noqa: E402
 
 import numpy as np  # noqa: E402
 
-from motor import analisis, color, correccion, encuadre, ffm, geometria, giro, lente, modelos, render  # noqa: E402
+from motor import analisis, color, correccion, encuadre, ffm, geometria, giro, gpu, lente, modelos, render  # noqa: E402
 
 # Windows: sin ventana propia (app instalada) Windows nos pasaría a "modo eficiencia" y todo iría más lento
 ffm.sin_ahorro()
@@ -54,11 +54,30 @@ _limpiar_salidas()
 
 EXT_VIDEO = (".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mts", ".m2ts", ".webm", ".lrv", ".insv")
 EXT_SALIDA = (".mp4", ".mov")
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 DETECCION = 2  # versión de la detección de giroscopio/lente (al subirla se re-detecta en proyectos viejos)
 N_LUT = 41
 
 app = FastAPI(title="Reencuadre IA")
+_ULTIMO = [time.time()]  # último pedido del editor (para apagarse solo en la app de Mac)
+
+
+@app.middleware("http")
+async def _actividad(request, call_next):
+    _ULTIMO[0] = time.time()
+    return await call_next(request)
+
+
+def _autoapagar(segundos):
+    """App de Mac: el servidor corre en segundo plano; se apaga solo si nadie usa el editor y no hay trabajos."""
+    while True:
+        time.sleep(20)
+        ocupado = any(j.get("estado") in ("corriendo", "en cola") for j in TRABAJOS.values())
+        if ocupado:
+            _ULTIMO[0] = time.time()
+        elif time.time() - _ULTIMO[0] > segundos:
+            print("Sin uso hace %d s: el servidor se apaga." % segundos, flush=True)
+            os._exit(0)
 
 
 # ------------------------------------------------------------------ proyectos
@@ -710,12 +729,7 @@ def _trabajador():
         finally:
             j["fin"] = time.time()
             ffm.despierta(False)
-            try:
-                import torch
-                if torch.cuda.is_available():
-                    torch.cuda.empty_cache()
-            except Exception:
-                pass
+            gpu.vaciar()
 
 
 threading.Thread(target=_trabajador, daemon=True).start()
@@ -817,11 +831,14 @@ def _puerto_libre(desde=7870):
 
 if __name__ == "__main__":
     import uvicorn
+    if os.environ.get("REENCUADRE_AUTOAPAGAR"):
+        threading.Thread(target=_autoapagar, args=(max(60, int(os.environ["REENCUADRE_AUTOAPAGAR"])),), daemon=True).start()
     port = int(os.environ.get("PORT") or _puerto_libre())
     g = modelos.info_gpu()
     print("Reencuadre IA %s — GPU: %s — torch %s" % (VERSION, g.get("nombre") or "no (CPU, va a ser lento)", g.get("torch", "?")), flush=True)
     if g.get("motivo"):
-        print("  Hay una %s pero PyTorch no la usa (%s)." % (g.get("placa"), "versión sin CUDA: reinstalar" if g["motivo"] == "torch_sin_cuda"
-                                                         else "driver %s: actualizarlo" % g.get("driver")), flush=True)
+        por = {"torch_sin_cuda": "versión sin CUDA: reinstalar", "rosetta": "Python de Intel bajo Rosetta: reinstalar",
+               "mps_no_disponible": "PyTorch no ve Metal: actualizar macOS o reinstalar"}.get(g["motivo"], "driver %s: actualizarlo" % g.get("driver"))
+        print("  Hay una %s pero PyTorch no la usa (%s)." % (g.get("placa"), por), flush=True)
     print("Running on local URL:  http://127.0.0.1:%d" % port, flush=True)
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")

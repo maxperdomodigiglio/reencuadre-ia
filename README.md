@@ -46,7 +46,21 @@ su propia ventana y al cerrarla se apaga. Tus videos van en **Documentos\Reencua
 Como el instalador no está firmado, Windows puede mostrar "Windows protegió tu PC": *Más información* → *Ejecutar de
 todas formas*. El instalador es NSIS (`windows/reencuadre-ia.nsi`): lo compila GitHub Actions al publicar una versión
 (`git tag vX.Y.Z`, o a mano en Actions → *Instalador de Windows* → *Run workflow*), o en Linux/Windows con
-`makensis -DVERSION=1.3.0 -DUV=ruta/a/uv.exe windows/reencuadre-ia.nsi`.
+`makensis -DVERSION=1.4.0 -DUV=ruta/a/uv.exe windows/reencuadre-ia.nsi`.
+
+### App para Mac con chip Apple (M1 en adelante)
+
+En [Releases](https://github.com/maxperdomodigiglio/reencuadre-ia/releases) está **ReencuadreIA-Mac-x.y.z.dmg**
+(también en `.zip`). Arrastrá **Reencuadre IA** a Aplicaciones y abrila. La primera vez se abre la Terminal y baja
+Python, PyTorch y los modelos (unos 1,5 GB); al terminar se abre la app sola. Usa la **GPU del chip** (Metal/MPS) para
+el seguimiento, el optical flow y el 4K, y el **motor de video del chip** (VideoToolbox) para exportar H.264, H.265
+de 10 bits y ProRes 422 HQ. El regulador frena si macOS avisa que el equipo está caliente. El editor se abre en una
+ventana de Chrome (o en tu navegador); el servidor se apaga solo a los 15 minutos sin uso. Tus videos van en
+**Películas/Reencuadre IA** (`entrada`, `salidas`, `luts`); la instalación queda en
+`~/Library/Application Support/Reencuadre IA` (borrando la carpeta `env` se reinstala).
+Como la app no está firmada por Apple, la primera vez macOS no la deja abrir: andá a **Ajustes del Sistema →
+Privacidad y seguridad**, abajo de todo **Abrir de todos modos**, y confirmá. Se arma con `mac/armar_app.sh` (GitHub
+Actions la arma, la prueba en una Mac y la publica con cada versión).
 
 Sin Pinokio ni instalador: `python -m venv env`, activar, `pip install -r requirements.txt`, instalar torch con CUDA
 (`pip install torch==2.7.0 torchvision==0.22.0 --index-url https://download.pytorch.org/whl/cu128`) y `python app/server.py`.

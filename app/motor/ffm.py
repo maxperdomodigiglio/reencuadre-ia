@@ -3,6 +3,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from fractions import Fraction
 
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -60,9 +61,23 @@ def sin_ahorro(handle=None):
         return False
 
 
+_CAFE = None
+
+
 def despierta(si=True):
-    """Windows: que la PC no se suspenda por inactividad mientras corre un trabajo (vale para el hilo que lo llama).
-    La pantalla se puede apagar igual."""
+    """Que la PC no se suspenda por inactividad mientras corre un trabajo. La pantalla se puede apagar igual.
+    Windows: SetThreadExecutionState (vale para el hilo que lo llama). Mac: caffeinate -i mientras viva el servidor."""
+    global _CAFE
+    if sys.platform == "darwin":
+        try:
+            if si and (_CAFE is None or _CAFE.poll() is not None):
+                _CAFE = subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
+            elif not si and _CAFE is not None:
+                _CAFE.terminate()
+                _CAFE = None
+            return True
+        except Exception:
+            return False
     if os.name != "nt":
         return False
     try:
@@ -98,25 +113,45 @@ _PRUEBAS = {
     "hevc_nvenc_10": ["-c:v", "hevc_nvenc", "-profile:v", "main10", "-pix_fmt", "p010le"],
     "libx265_10": ["-c:v", "libx265", "-pix_fmt", "yuv420p10le", "-x265-params", "log-level=error"],
     "prores_ks": ["-c:v", "prores_ks", "-profile:v", "3", "-pix_fmt", "yuv422p10le"],
+    # Mac: el motor de video del chip (VideoToolbox). Calidad constante (-q:v) solo existe en los chips Apple.
+    "h264_videotoolbox": ["-c:v", "h264_videotoolbox", "-q:v", "65", "-pix_fmt", "yuv420p"],
+    "hevc_videotoolbox": ["-c:v", "hevc_videotoolbox", "-q:v", "65", "-pix_fmt", "yuv420p"],
+    "hevc_videotoolbox_10": ["-c:v", "hevc_videotoolbox", "-q:v", "65", "-profile:v", "main10", "-pix_fmt", "p010le"],
+    "prores_videotoolbox": ["-c:v", "prores_videotoolbox", "-profile:v", "hq", "-pix_fmt", "p210le"],
 }
+_VT_SIN_CQ = {  # Mac con Intel: VideoToolbox sin calidad constante, por bitrate
+    "h264_videotoolbox": ["-c:v", "h264_videotoolbox", "-b:v", "8M", "-pix_fmt", "yuv420p"],
+    "hevc_videotoolbox": ["-c:v", "hevc_videotoolbox", "-b:v", "8M", "-pix_fmt", "yuv420p"],
+    "hevc_videotoolbox_10": ["-c:v", "hevc_videotoolbox", "-b:v", "8M", "-profile:v", "main10", "-pix_fmt", "p010le"],
+}
+VT_CQ = True  # si VideoToolbox acepta -q:v (lo decide encoders())
+ORDEN = ("hevc_nvenc", "h264_nvenc", "h264_videotoolbox", "hevc_videotoolbox", "libx264", "libx265", "hevc_nvenc_10",
+         "hevc_videotoolbox_10", "libx265_10", "prores_videotoolbox", "prores_ks")
 
 
 def encoders():
-    """Encoders que funcionan de verdad en esta PC (NVENC, 10 bits y ProRes se prueban codificando dos cuadros)."""
-    global _ENCODERS
+    """Encoders que funcionan de verdad en esta PC (NVENC, VideoToolbox, 10 bits y ProRes se prueban codificando
+    dos cuadros)."""
+    global _ENCODERS, VT_CQ
     if _ENCODERS is not None:
         return _ENCODERS
     out = run(["-hide_banner", "-encoders"], capture_output=True, text=True).stdout
     hay = lambda e: re.search(r"\s%s\s" % e, out) is not None
     ok = []
-    for e in ("hevc_nvenc", "h264_nvenc", "libx264", "libx265", "hevc_nvenc_10", "libx265_10", "prores_ks"):
+
+    def prueba(args):
+        r = run(["-hide_banner", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:s=256x256:r=30", "-frames:v", "2"]
+                + args + ["-f", "null", "-"], capture_output=True, text=True)
+        return r.returncode == 0
+
+    for e in ORDEN:
         base = e.replace("_10", "")
         if not hay(base):
             continue
-        if e in _PRUEBAS:
-            r = run(["-hide_banner", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:s=256x256:r=30", "-frames:v", "2"]
-                    + _PRUEBAS[e] + ["-f", "null", "-"], capture_output=True, text=True)
-            if r.returncode != 0:
+        if e in _PRUEBAS and not prueba(_PRUEBAS[e]):
+            if e in _VT_SIN_CQ and prueba(_VT_SIN_CQ[e]):
+                VT_CQ = False
+            else:
                 continue
         ok.append(e)
     _ENCODERS = ok

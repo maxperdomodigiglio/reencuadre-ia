@@ -1,2 +1,3 @@
 windows/*.cmd text eol=crlf
 windows/*.nsi text eol=crlf
+mac/* text eol=lf

@@ -11,7 +11,7 @@ module.exports = {
       },
       "next": null
     },
-    // Mac con Apple Silicon: torch normal (usa la CPU; MPS no se usa todavía)
+    // Mac con chip Apple: torch normal de PyPI, que trae Metal (MPS): la app usa la GPU del chip
     {
       "when": "{{platform === 'darwin'}}",
       "method": "shell.run",

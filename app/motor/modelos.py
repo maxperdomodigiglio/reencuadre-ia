@@ -1,7 +1,10 @@
 """Descarga y carga (una sola vez) de los modelos: YOLO (sujetos), RIFE (optical flow), Real-ESRGAN (4K)."""
 import os
+import sys
 import threading
 import urllib.request
+
+from . import gpu
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CARPETA = os.path.join(RAIZ, "modelos")
@@ -39,13 +42,8 @@ def descargar(nombre, progreso=None):
 
 
 def dispositivo():
-    try:
-        import torch
-        if torch.cuda.is_available():
-            return "cuda:0"
-    except Exception:
-        pass
-    return "cpu"
+    """'cuda:0' (NVIDIA), 'mps' (Mac con chip Apple) o 'cpu'."""
+    return gpu.dispositivo()
 
 
 def _placa_nvidia():
@@ -75,10 +73,23 @@ def _placa_nvidia():
 def info_gpu():
     try:
         import torch
+        if gpu.dispositivo() == "cpu" and os.environ.get("REENCUADRE_GPU", "").lower() == "cpu":
+            return {"cuda": False, "gpu": False, "nombre": None, "torch": torch.__version__, "forzado_cpu": True}
         if torch.cuda.is_available():
             p = torch.cuda.get_device_properties(0)
-            return {"cuda": True, "nombre": p.name, "vram_gb": round(p.total_memory / 2 ** 30, 1), "torch": torch.__version__}
-        info = {"cuda": False, "nombre": None, "torch": torch.__version__, "torch_cuda": torch.version.cuda}
+            return {"cuda": True, "gpu": True, "tipo": "nvidia", "nombre": p.name, "vram_gb": round(p.total_memory / 2 ** 30, 1),
+                    "torch": torch.__version__}
+        if sys.platform == "darwin":
+            chip = gpu.chip_apple() or "Mac"
+            if gpu.es_mps(gpu.dispositivo()):
+                return {"cuda": False, "gpu": True, "tipo": "apple", "nombre": chip + " (Metal)", "torch": torch.__version__}
+            info = {"cuda": False, "gpu": False, "nombre": None, "torch": torch.__version__, "placa": chip}
+            if gpu.bajo_rosetta():
+                info["motivo"] = "rosetta"
+            elif chip.startswith("Apple"):
+                info["motivo"] = "mps_no_disponible"
+            return info
+        info = {"cuda": False, "gpu": False, "nombre": None, "torch": torch.__version__, "torch_cuda": torch.version.cuda}
         placa = _placa_nvidia()
         if placa:
             info["placa"] = placa["nombre"]
@@ -111,7 +122,7 @@ def rife():
         if "rife" not in _cache:
             from . import rife as R
             dev = dispositivo()
-            _cache["rife"] = R.cargar(descargar("rife49.pth"), dev, half=dev.startswith("cuda"))
+            _cache["rife"] = R.cargar(descargar("rife49.pth"), dev, half=gpu.media_precision(dev))
         return _cache["rife"]
 
 
@@ -120,7 +131,7 @@ def esrgan():
         if "esrgan" not in _cache:
             from . import upscale as U
             dev = dispositivo()
-            _cache["esrgan"] = U.cargar(descargar("realesr-general-x4v3.pth"), dev, half=dev.startswith("cuda"))
+            _cache["esrgan"] = U.cargar(descargar("realesr-general-x4v3.pth"), dev, half=gpu.media_precision(dev))
         return _cache["esrgan"]
 
 

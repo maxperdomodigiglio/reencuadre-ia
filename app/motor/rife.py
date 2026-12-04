@@ -1,11 +1,13 @@
 """RIFE (optical flow con IA) — red IFNet, arquitectura 4.7 (pesos rife4.9).
 
 Basado en hzwer/Practical-RIFE (MIT). Los pesos se cargan con torch.load(weights_only=True).
-Funciona en GPU (CUDA, fp16) o CPU.
+Funciona en GPU (CUDA en fp16, o Apple con MPS) o CPU.
 """
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+
+from . import gpu
 
 _grid = {}
 
@@ -19,7 +21,7 @@ def warp(x, flow):
     flow = torch.cat([flow[:, 0:1] / ((x.shape[3] - 1.0) / 2.0),
                       flow[:, 1:2] / ((x.shape[2] - 1.0) / 2.0)], 1)
     g = (_grid[k].expand(flow.shape[0], -1, -1, -1) + flow).permute(0, 2, 3, 1)
-    return F.grid_sample(x, g, mode='bilinear', padding_mode='border', align_corners=True)
+    return gpu.grid_sample(x, g, mode='bilinear', padding_mode='border', align_corners=True)
 
 
 def conv(i, o, k=3, s=1, p=1, d=1):

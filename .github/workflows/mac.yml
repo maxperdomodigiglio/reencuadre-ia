@@ -1,0 +1,62 @@
+name: App para Mac
+
+# Arma "Reencuadre IA.app" (chip Apple), la instala y la prueba en una Mac de GitHub, y con cada etiqueta vX.Y.Z
+# la publica en Releases junto al instalador de Windows. También a mano: Actions → App para Mac → Run workflow.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Versión
+        run: |
+          if [[ "${GITHUB_REF_NAME}" =~ ^v([0-9].*)$ ]]; then V="${BASH_REMATCH[1]}"; else V=$(grep -oE 'VERSION = "[^"]+"' app/server.py | cut -d'"' -f2); fi
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+          echo "Versión $V"
+
+      - name: Armar la app
+        run: |
+          python3 -m venv /tmp/herr && /tmp/herr/bin/pip install -q pillow
+          PATH="/tmp/herr/bin:$PATH" mac/armar_app.sh "$VERSION"
+          ls -la dist
+
+      - name: Instalar (lo mismo que hace la app la primera vez)
+        env:
+          REENCUADRE_SIN_ABRIR: "1"
+        run: |
+          RAIZ="$HOME/Library/Application Support/Reencuadre IA"
+          RES="dist/mac/Reencuadre IA.app/Contents/Resources"
+          mkdir -p "$RAIZ"
+          cp -R "$RES/reencuadre/app" "$RAIZ/app"
+          cp "$RES/reencuadre/requirements.txt" "$RES/instalar.command" "$RAIZ/"
+          bash "$RAIZ/instalar.command" < /dev/null
+          cat "$RAIZ/logs/instalacion.txt"
+
+      - name: Probar análisis y render
+        run: |
+          "$HOME/Library/Application Support/Reencuadre IA/env/bin/python" mac/prueba_ci.py
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ReencuadreIA-Mac-${{ env.VERSION }}
+          path: |
+            dist/*.dmg
+            dist/*.zip
+
+      - name: Publicar en Releases
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.dmg
+            dist/*.zip
