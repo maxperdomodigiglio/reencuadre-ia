@@ -1,4 +1,4 @@
-"""Prueba de humo de la app de Mac (GitHub Actions, macos-14): arranca el servidor instalado, analiza y renderiza un
+"""Prueba de humo de la app de Mac (GitHub Actions, macos-latest): arranca el servidor instalado, analiza y renderiza un
 clip de prueba con corrección de lente, optical flow y los tres formatos. Informa con anotaciones ::notice/::error."""
 import json
 import os
