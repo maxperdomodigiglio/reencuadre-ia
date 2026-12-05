@@ -16,8 +16,27 @@
     <button id="btnCorreccion" class="chico" title="Lente, giroscopio y relación de aspecto" hidden>⚙ Corrección</button>
     <button id="btnNuevo" class="primario">+ Abrir video</button>
     <div class="espacio"></div>
+    <button id="btnRed" class="chico" title="Abrir el programa desde el iPad o el celular, dentro de tu red" hidden>📱 iPad</button>
     <span id="chipGpu" class="chip">…</span>
   </header>
+
+  <dialog id="dlgRed" class="dlg">
+    <h3>Abrir desde el iPad o el celular</h3>
+    <p class="sub">Mientras el programa esté abierto en esta PC, lo podés usar desde otro dispositivo conectado a la
+      misma red (el mismo WiFi). Todo pasa dentro de tu red: desde internet no se puede entrar.</p>
+    <label class="fila-chk"><input type="checkbox" id="chkRed"> Permitir el acceso desde otros dispositivos de esta red</label>
+    <div id="redActiva" hidden>
+      <div class="red-qr"><img id="imgRedQr" alt="Código QR para abrir el programa"></div>
+      <p>Escaneá el código con la <b>cámara del iPad</b> y tocá el enlace. Queda guardado: la próxima vez entrás directo con
+        <span id="redUrl" class="mono"></span></p>
+      <p class="sub">El código trae una clave: alguien más en tu WiFi sin el código no puede entrar.
+        <button id="btnRedClave" class="chico">Cambiar la clave</button> (los dispositivos ya conectados tienen que escanear de nuevo).</p>
+      <p class="sub">¿No carga? En Windows, cuando aparezca el aviso del Firewall para Python, tocá <b>Permitir</b>. Si tu WiFi
+        figura como red <b>pública</b>, cambiala a <b>privada</b> (Configuración → Red e Internet → WiFi → tu red).</p>
+    </div>
+    <p id="redError" class="aviso" hidden></p>
+    <div class="fila" style="justify-content:flex-end"><button id="btnRedCerrar">Cerrar</button></div>
+  </dialog>
 
   <main>
     <!-- Inicio / abrir video -->
@@ -329,5 +348,6 @@
   <script src="color.js"></script>
   <script src="velocidad.js"></script>
   <script src="montaje.js"></script>
+  <script src="red.js"></script>
 </body>
 </html>

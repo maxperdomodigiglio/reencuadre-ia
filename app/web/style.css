@@ -175,3 +175,14 @@ label.boton:hover { border-color: #3a4250; }
   border-radius: 8px; padding: 3px 6px; box-shadow: 0 4px 14px rgba(0,0,0,.4); z-index: 3; white-space: nowrap; }
 .acciones-sel span { font-size: 12px; color: #ffe2a0; margin-right: 2px; }
 .ayuda-montaje { margin-top: 4px; }
+
+/* acceso desde la red (iPad) */
+.dlg { background: var(--bg2); color: var(--txt); border: 1px solid var(--borde); border-radius: var(--radio); padding: 20px 22px; max-width: 460px; width: calc(100% - 32px); }
+.dlg::backdrop { background: rgba(0, 0, 0, .55); }
+.dlg h3 { margin: 0 0 8px; }
+.dlg .fila-chk { display: flex; gap: 8px; align-items: center; margin: 14px 0; font-weight: 600; }
+.red-qr { display: grid; place-items: center; margin: 6px 0 10px; }
+.red-qr img { width: 240px; height: 240px; image-rendering: pixelated; border-radius: 10px; background: #fff; }
+.mono { font-family: ui-monospace, Consolas, monospace; color: var(--acento); word-break: break-all; }
+.dlg .aviso { color: var(--amarillo); font-size: 13px; }
+body.remoto [data-mostrar] { display: none; }

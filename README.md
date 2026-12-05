@@ -46,7 +46,15 @@ su propia ventana y al cerrarla se apaga. Tus videos van en **Documentos\Reencua
 Como el instalador no está firmado, Windows puede mostrar "Windows protegió tu PC": *Más información* → *Ejecutar de
 todas formas*. El instalador es NSIS (`windows/reencuadre-ia.nsi`): lo compila GitHub Actions al publicar una versión
 (`git tag vX.Y.Z`, o a mano en Actions → *Instalador de Windows* → *Run workflow*), o en Linux/Windows con
-`makensis -DVERSION=1.4.0 -DUV=ruta/a/uv.exe windows/reencuadre-ia.nsi`.
+`makensis -DVERSION=1.4.1 -DUV=ruta/a/uv.exe windows/reencuadre-ia.nsi`.
+
+### Usarlo desde el iPad o el celular (misma red)
+
+Con el programa abierto en la PC, tocá **📱 iPad** arriba a la derecha y activá el acceso desde la red: aparece un
+código QR. Escanealo con la cámara del iPad y se abre el programa completo (editor, color, render). Solo entran
+dispositivos de tu red local, y con la clave que trae el QR (queda guardada en el iPad; "Cambiar la clave" desconecta
+a todos). Desde internet no se puede entrar. En Windows, la primera vez aceptá el aviso del Firewall para Python; si
+tu WiFi figura como red pública, pasala a privada.
 
 ### App para Mac con chip Apple (M1 en adelante)
 

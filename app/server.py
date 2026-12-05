@@ -2,9 +2,11 @@
 
 Abrí la URL que muestra la terminal (Pinokio la abre con "Abrir Reencuadre IA").
 """
+import ipaddress
 import json
 import os
 import re
+import secrets
 import shutil
 import socket
 import subprocess
@@ -19,7 +21,7 @@ RAIZ = os.path.dirname(APP)
 sys.path.insert(0, APP)
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile  # noqa: E402
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse  # noqa: E402
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 
 import numpy as np  # noqa: E402
@@ -54,7 +56,7 @@ _limpiar_salidas()
 
 EXT_VIDEO = (".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mts", ".m2ts", ".webm", ".lrv", ".insv")
 EXT_SALIDA = (".mp4", ".mov")
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 DETECCION = 2  # versión de la detección de giroscopio/lente (al subirla se re-detecta en proyectos viejos)
 N_LUT = 41
 
@@ -65,6 +67,146 @@ _ULTIMO = [time.time()]  # último pedido del editor (para apagarse solo en la a
 @app.middleware("http")
 async def _actividad(request, call_next):
     _ULTIMO[0] = time.time()
+    return await call_next(request)
+
+
+# ---------------------------------------------------------------- acceso desde la red (iPad, celular)
+# El servidor escucha siempre en 127.0.0.1. Si se activa el acceso desde la red, además escucha en las IP locales
+# de la PC (WiFi o cable), en el mismo puerto. Solo entran direcciones de red privada (nunca desde internet) y con
+# la clave que va adentro del código QR; la clave queda guardada en una cookie del dispositivo.
+RED_CFG = os.path.join(RAIZ, "red.json")
+PUERTO = [0]
+_RED = {"server": None, "hilo": None, "socks": [], "ips": [], "error": None, "cfg": None}
+COOKIE_RED = "reencuadre_clave"
+
+_PAGINA_RED = """<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reencuadre IA</title><body style="background:#0f1115;color:#e8eaee;font:17px/1.5 system-ui,sans-serif;display:grid;place-items:center;
+min-height:90vh;margin:0;padding:24px;text-align:center"><div style="max-width:440px"><h2>Reencuadre IA</h2><p>%s</p></div></body></html>"""
+
+
+def _red_cfg():
+    c = _RED["cfg"]
+    if c is None:
+        try:
+            c = json.load(open(RED_CFG, encoding="utf-8"))
+        except Exception:
+            c = {}
+        if not c.get("clave"):
+            c["clave"] = secrets.token_urlsafe(12)
+        c["activo"] = bool(c.get("activo"))
+        _RED["cfg"] = c
+        _red_guardar()
+    return c
+
+
+def _red_guardar():
+    tmp = RED_CFG + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(_RED["cfg"], f)
+    os.replace(tmp, RED_CFG)
+
+
+def _ip(host):
+    try:
+        a = ipaddress.ip_address((host or "").split("%")[0])
+    except ValueError:
+        return None
+    if a.version == 6 and a.ipv4_mapped:
+        a = a.ipv4_mapped
+    return a
+
+
+def _es_local(host):
+    a = _ip(host)
+    return a is not None and a.is_loopback
+
+
+def _es_privada(host):
+    a = _ip(host)
+    return a is not None and (a.is_private or a.is_link_local) and not a.is_loopback
+
+
+def ips_locales():
+    """IP de la PC en la red local (primero la de la salida a internet)."""
+    cand = []
+    for destino in ("192.168.255.255", "10.255.255.255", "8.8.8.8"):
+        try:
+            u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            u.connect((destino, 1))  # UDP: no manda nada, solo elige la interfaz
+            cand.append(u.getsockname()[0])
+            u.close()
+        except OSError:
+            pass
+    try:
+        cand += socket.gethostbyname_ex(socket.gethostname())[2]
+    except OSError:
+        pass
+    out = []
+    for ip in cand:
+        a = _ip(ip)
+        if a and a.version == 4 and a.is_private and not a.is_loopback and not a.is_link_local and ip not in out:
+            out.append(ip)
+    return out
+
+
+def _red_iniciar():
+    import uvicorn
+    _red_parar()
+    socks, ok, errs = [], [], []
+    for ip in ips_locales():
+        so = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            so.bind((ip, PUERTO[0]))
+            socks.append(so)
+            ok.append(ip)
+        except OSError as e:
+            so.close()
+            errs.append("%s: %s" % (ip, e))
+    if not socks:
+        _RED["error"] = "; ".join(errs) or "No encontré una red local: conectá la PC al WiFi o por cable."
+        return False
+    srv = uvicorn.Server(uvicorn.Config(app, log_level="warning", lifespan="off"))
+    hilo = threading.Thread(target=srv.run, kwargs={"sockets": socks}, daemon=True, name="red")
+    hilo.start()
+    _RED.update(server=srv, hilo=hilo, socks=socks, ips=ok, error="; ".join(errs) or None)
+    print("Acceso desde la red: %s" % ", ".join("http://%s:%d" % (ip, PUERTO[0]) for ip in ok), flush=True)
+    return True
+
+
+def _red_parar():
+    srv, hilo = _RED["server"], _RED["hilo"]
+    if srv is not None:
+        srv.should_exit = True
+        if hilo is not None:
+            hilo.join(timeout=8)
+    for so in _RED["socks"]:
+        try:
+            so.close()
+        except OSError:
+            pass
+    _RED.update(server=None, hilo=None, socks=[], ips=[], error=None)
+
+
+@app.middleware("http")
+async def _acceso_red(request, call_next):
+    host = request.client.host if request.client else ""
+    if _es_local(host) or host == "testclient":
+        return await call_next(request)
+    cfg = _red_cfg()
+    if _RED["server"] is None or not cfg["activo"] or not _es_privada(host):
+        return HTMLResponse(_PAGINA_RED % "El acceso desde otros dispositivos está apagado. Activalo en la PC con el botón "
+                            "<b>📱 iPad</b>.", status_code=403)
+    clave = request.query_params.get("clave")
+    if clave is not None:
+        if not secrets.compare_digest(clave, cfg["clave"]):
+            return HTMLResponse(_PAGINA_RED % "La clave no es válida (puede haber cambiado). Escaneá de nuevo el código QR "
+                                "que muestra la PC en <b>📱 iPad</b>.", status_code=401)
+        r = RedirectResponse(url=request.url.path or "/", status_code=303)
+        r.set_cookie(COOKIE_RED, cfg["clave"], max_age=365 * 86400, httponly=True, samesite="lax")
+        return r
+    if not secrets.compare_digest(request.cookies.get(COOKIE_RED, ""), cfg["clave"]):
+        return HTMLResponse(_PAGINA_RED % "Para entrar desde este dispositivo, escaneá con la cámara el código QR que "
+                            "muestra Reencuadre IA en la PC (botón <b>📱 iPad</b>).", status_code=401)
     return await call_next(request)
 
 
@@ -188,8 +330,9 @@ def _inf_c(p, ana):
 
 
 @app.get("/api/sistema")
-def sistema():
-    return {"version": VERSION, "gpu": modelos.info_gpu(), "instalada": bool(os.environ.get("REENCUADRE_DATOS")), "encoders": ffm.encoders(), "ffmpeg": ffm.version(),
+def sistema(request: Request):
+    remoto = not _es_local(request.client.host if request.client else "")
+    return {"version": VERSION, "remoto": remoto, "gpu": modelos.info_gpu(), "instalada": bool(os.environ.get("REENCUADRE_DATOS")), "encoders": ffm.encoders(), "ffmpeg": ffm.version(),
             "carpetas": {"entrada": ENTRADA, "salidas": SALIDAS, "luts": LUTS},
             "espacios": [[k, v[0]] for k, v in color.ESPACIOS.items()],
             "formatos": [[k, v["nombre"]] for k, v in render.FORMATOS.items()]}
@@ -798,8 +941,53 @@ def bajar(nombre: str, req: Request):
     return _rango(fp, req, "video/quicktime" if fp.lower().endswith(".mov") else "video/mp4")
 
 
+@app.get("/api/red")
+def red_estado(request: Request):
+    cfg = _red_cfg()
+    local = _es_local(request.client.host if request.client else "")
+    urls = ["http://%s:%d/" % (ip, PUERTO[0]) for ip in _RED["ips"]]
+    d = {"activo": _RED["server"] is not None, "pedido": cfg["activo"], "urls": urls, "error": _RED["error"],
+         "remoto": not local, "ips": ips_locales() if local else []}
+    if local and urls:
+        d["url_qr"] = urls[0] + "?clave=" + cfg["clave"]
+    return d
+
+
+@app.post("/api/red")
+def red_cambiar(datos: dict, request: Request):
+    if not _es_local(request.client.host if request.client else ""):
+        raise HTTPException(403, "El acceso desde la red se activa o se apaga solo desde la PC")
+    cfg = _red_cfg()
+    if datos.get("nueva_clave"):
+        cfg["clave"] = secrets.token_urlsafe(12)  # los dispositivos conectados tienen que escanear de nuevo
+    cfg["activo"] = bool(datos.get("activo", cfg["activo"]))
+    _red_guardar()
+    if cfg["activo"]:
+        _red_iniciar()
+    else:
+        _red_parar()
+    return red_estado(request)
+
+
+@app.get("/api/red/qr.png")
+def red_qr(request: Request):
+    if not _es_local(request.client.host if request.client else ""):
+        raise HTTPException(403, "Solo desde la PC")
+    d = red_estado(request)
+    if not d.get("url_qr"):
+        raise HTTPException(404, "El acceso desde la red está apagado")
+    import cv2
+    q = cv2.QRCodeEncoder.create().encode(d["url_qr"])
+    q = cv2.resize(q, None, fx=8, fy=8, interpolation=cv2.INTER_NEAREST)
+    q = cv2.copyMakeBorder(q, 32, 32, 32, 32, cv2.BORDER_CONSTANT, value=255)
+    ok, png = cv2.imencode(".png", q)
+    return Response(png.tobytes(), media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
 @app.post("/api/salidas/{nombre}/mostrar")
-def mostrar(nombre: str):
+def mostrar(nombre: str, request: Request):
+    if not _es_local(request.client.host if request.client else ""):
+        raise HTTPException(403, "La carpeta se abre en la PC: usá «Ver / descargar» desde este dispositivo")
     fp = os.path.join(SALIDAS, os.path.basename(nombre))
     if not os.path.exists(fp):
         raise HTTPException(404)
@@ -834,6 +1022,7 @@ if __name__ == "__main__":
     if os.environ.get("REENCUADRE_AUTOAPAGAR"):
         threading.Thread(target=_autoapagar, args=(max(60, int(os.environ["REENCUADRE_AUTOAPAGAR"])),), daemon=True).start()
     port = int(os.environ.get("PORT") or _puerto_libre())
+    PUERTO[0] = port
     g = modelos.info_gpu()
     print("Reencuadre IA %s — GPU: %s — torch %s" % (VERSION, g.get("nombre") or "no (CPU, va a ser lento)", g.get("torch", "?")), flush=True)
     if g.get("motivo"):
@@ -841,4 +1030,9 @@ if __name__ == "__main__":
                "mps_no_disponible": "PyTorch no ve Metal: actualizar macOS o reinstalar"}.get(g["motivo"], "driver %s: actualizarlo" % g.get("driver"))
         print("  Hay una %s pero PyTorch no la usa (%s)." % (g.get("placa"), por), flush=True)
     print("Running on local URL:  http://127.0.0.1:%d" % port, flush=True)
+    if _red_cfg()["activo"]:
+        try:
+            _red_iniciar()
+        except Exception as e:
+            print("No se pudo abrir el acceso desde la red: %s" % e, flush=True)
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")

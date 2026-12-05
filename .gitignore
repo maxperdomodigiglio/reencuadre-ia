@@ -25,3 +25,5 @@ node_modules/
 # instalador de Windows
 windows/uv.exe
 dist/
+red.json
+red.json.tmp
