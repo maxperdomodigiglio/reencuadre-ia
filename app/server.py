@@ -56,7 +56,7 @@ _limpiar_salidas()
 
 EXT_VIDEO = (".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mts", ".m2ts", ".webm", ".lrv", ".insv")
 EXT_SALIDA = (".mp4", ".mov")
-VERSION = "1.4.1"
+VERSION = "1.4.2"
 DETECCION = 2  # versión de la detección de giroscopio/lente (al subirla se re-detecta en proyectos viejos)
 N_LUT = 41
 
@@ -67,7 +67,12 @@ _ULTIMO = [time.time()]  # último pedido del editor (para apagarse solo en la a
 @app.middleware("http")
 async def _actividad(request, call_next):
     _ULTIMO[0] = time.time()
-    return await call_next(request)
+    r = await call_next(request)
+    ruta = request.url.path
+    if request.method == "GET" and not ruta.startswith(("/api/", "/salidas/")) and "cache-control" not in r.headers:
+        # la interfaz (html, js, css) se revalida siempre: si no, después de actualizar el navegador muestra la vieja
+        r.headers["Cache-Control"] = "no-cache"
+    return r
 
 
 # ---------------------------------------------------------------- acceso desde la red (iPad, celular)

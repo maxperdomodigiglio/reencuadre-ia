@@ -46,7 +46,7 @@ su propia ventana y al cerrarla se apaga. Tus videos van en **Documentos\Reencua
 Como el instalador no está firmado, Windows puede mostrar "Windows protegió tu PC": *Más información* → *Ejecutar de
 todas formas*. El instalador es NSIS (`windows/reencuadre-ia.nsi`): lo compila GitHub Actions al publicar una versión
 (`git tag vX.Y.Z`, o a mano en Actions → *Instalador de Windows* → *Run workflow*), o en Linux/Windows con
-`makensis -DVERSION=1.4.1 -DUV=ruta/a/uv.exe windows/reencuadre-ia.nsi`.
+`makensis -DVERSION=1.4.2 -DUV=ruta/a/uv.exe windows/reencuadre-ia.nsi`.
 
 ### Usarlo desde el iPad o el celular (misma red)
 
