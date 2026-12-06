@@ -1,11 +1,13 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/maxperdomodigiglio/reencuadre-ia/contador/tablero-oscuro.svg?v=202612061401">
-  <img alt="Tablero del contador" src="https://raw.githubusercontent.com/maxperdomodigiglio/reencuadre-ia/contador/tablero-claro.svg?v=202612061401" width="600">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/maxperdomodigiglio/reencuadre-ia/contador/tablero-oscuro.svg?v=202612061738">
+  <img alt="Tablero del contador" src="https://raw.githubusercontent.com/maxperdomodigiglio/reencuadre-ia/contador/tablero-claro.svg?v=202612061738" width="600">
 </picture>
+
+**[Actualizar ahora](https://github.com/maxperdomodigiglio/reencuadre-ia/actions/workflows/contador.yml)** → botón *Run workflow* → *Run workflow*. También se actualiza solo con cada cambio que subís a la app.
 
 # Contador — maxperdomodigiglio/reencuadre-ia
 
-Actualizado: 06/12/2026 14:01 (hora Argentina)
+Actualizado: 06/12/2026 17:38 (hora Argentina)
 
 ## Instalaciones y descargas
 
@@ -14,7 +16,7 @@ Total desde que arrancó el contador. Estos sí son de gente: un bot que clona e
 | Qué | Total | Desde la revisión anterior |
 |---|---:|---:|
 | Instalaciones completas por Pinokio | 3 | — |
-| Descargas para Windows (botón de la página) | 2 | — |
+| Descargas para Windows (botón de la página) | 3 | — |
 | Descargas para Mac (botón de la página) | 0 | — |
 
 ### Otros archivos de releases
