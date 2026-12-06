@@ -269,16 +269,33 @@ def buscar_id(i):
             "oficial": bool(e[16]), "lectura_ms": e[14] or None}
 
 
-def sugerir(camara, modelo, W, H):
-    """Mejor perfil de la base para una cámara conocida (o None)."""
+def sugerir(camara, modelo, W, H, modo=None, eis=None):
+    """Mejor perfil de la base para una cámara conocida (o None). modo: modo del lente que anotó la cámara (GoPro:
+    Wide, SuperView, Linear…); eis: si la cámara ya estabilizó (HyperSmooth), se prefieren perfiles calibrados así."""
     if not camara and not modelo:
         return None
     texto = " ".join(x for x in (camara, modelo) if x)
     for q in (texto, modelo or "", camara or ""):
         if not q:
             continue
-        r = buscar(q, W, H, 5)
+        r = buscar(q, W, H, 400)
         r = [x for x in r if abs(x["ancho"] / x["alto"] - W / H) < 0.01]
-        if r:
-            return r[0]
+        if not r:
+            continue
+        if modo:
+            m = _norm(modo).split()[0]
+            con = [x for x in r if m in _norm(x["lente"] or "") or m in _norm(x["ajuste"] or "")]
+            if m == "wide":  # "Wide" a secas, no Max Wide / UltraWide (otro lente o accesorio)
+                con = [x for x in con if not any(w in _norm(x["lente"] or "") for w in ("max", "ultra"))] or con
+            if not con:
+                continue
+            r = con
+        if eis is not None:
+            def eis_de(x):
+                a = _norm(x["ajuste"] or "")
+                if "no-eis" in a or "no eis" in a:
+                    return False
+                return True if ("hs" in a.split() or "eis" in a or "hypersmooth" in a) else None
+            r.sort(key=lambda x: (0 if eis_de(x) == eis else 1 if eis_de(x) is None else 2, -x["oficial"]))
+        return r[0]
     return None

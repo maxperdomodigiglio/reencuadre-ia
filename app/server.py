@@ -56,7 +56,7 @@ _limpiar_salidas()
 
 EXT_VIDEO = (".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mts", ".m2ts", ".webm", ".lrv", ".insv")
 EXT_SALIDA = (".mp4", ".mov")
-VERSION = "1.5.0"
+VERSION = "1.5.1"
 DETECCION = 2  # versión de la detección de giroscopio/lente (al subirla se re-detecta en proyectos viejos)
 N_LUT = 41
 
@@ -545,7 +545,7 @@ def _estado_correccion(pid, p):
     corr = _corr(p)
     inf = p["info"]
     le = correccion.lente_para(p, corr, inf)
-    out = {"correccion": corr, "giro": p.get("giro"), "giro_sinc": p.get("giro_sinc"),
+    out = {"correccion": corr, "giro": p.get("giro"), "giro_sinc": p.get("giro_sinc"), "ajustes_camara": p.get("ajustes_camara") or {},
            "lente_video": bool(p.get("lente_video")), "lente": le.resumen() if le is not None else None,
            "firma": correccion.firma(p, corr), "info": inf}
     try:

@@ -99,6 +99,31 @@ def _imu_de_cuaterniones(T, Q):
     return tm, w, a
 
 
+# GoPro (GPMF): modo del lente (VFOV) y estabilización de la cámara (EISE/EISA)
+_MODOS_GOPRO = {"W": "Wide", "S": "SuperView", "L": "Linear", "H": "HyperView", "X": "Max SuperView", "N": "Narrow",
+                "M": "Medium", "Z": "Linear + Horizon Lock", "B": "Linear + Horizon Leveling"}
+
+
+def _ajustes_camara(tel):
+    """Ajustes que la cámara anota en el archivo y que cambian la corrección: modo del lente y si ya estabilizó."""
+    out = {}
+    for bloque in (tel or [])[:3]:
+        for grupo, tags in bloque.items():
+            if not isinstance(tags, dict):
+                continue
+            for k, v in tags.items():
+                k = str(k)
+                if k in ("0x56464f56", "VFOV") and isinstance(v, str) and v.strip():
+                    out["lente_modo"] = _MODOS_GOPRO.get(v.strip(), v.strip())
+                elif k in ("0x45495345", "EISE") and isinstance(v, str):
+                    out["eis"] = v.strip().upper() == "Y"
+                elif k in ("0x45495341", "EISA") and isinstance(v, str):
+                    out["eis_modo"] = v.strip()
+    if out.get("eis") is False or str(out.get("eis_modo", "")).upper() in ("N/A", "OFF", "NO"):
+        out["eis"] = False
+    return out
+
+
 def cargar(ruta, exigir=True):
     """Lee giroscopio/acelerómetro (o cuaterniones de orientación) y el perfil de lente que trae el archivo.
     Devuelve dict con t (s), giro (rad/s), accl (m/s² o None), perfil y datos de la cámara.
@@ -124,6 +149,7 @@ def cargar(ruta, exigir=True):
     except Exception:
         pass
     perfil = _perfil_en(tel[:5] if tel else None)
+    ajustes = _ajustes_camara(tel)
     fuente = "giroscopio"
     if len(t) >= 50:
         t = np.asarray(t)
@@ -138,7 +164,7 @@ def cargar(ruta, exigir=True):
             if exigir:
                 raise ValueError("No encontré datos de giroscopio en el archivo")
             return {"t": None, "giro": None, "accl": None, "camara": p.camera or "", "modelo": p.model or "",
-                    "perfil": perfil, "tasa": 0, "duracion": 0, "fuente": None}
+                    "perfil": perfil, "tasa": 0, "duracion": 0, "fuente": None, "ajustes": ajustes}
     o = np.argsort(t, kind="stable")
     t, g, a = t[o], g[o], a[o]
     keep = np.r_[True, np.diff(t) > 1e-7]
@@ -152,7 +178,7 @@ def cargar(ruta, exigir=True):
     dur = float(t[-1] - t[0])
     tasa = (len(t) - 1) / max(dur, 1e-6)
     return {"t": t, "giro": g, "accl": a, "camara": p.camera or "", "modelo": p.model or "", "perfil": perfil,
-            "tasa": round(tasa, 1), "duracion": round(dur, 2), "fuente": fuente}
+            "tasa": round(tasa, 1), "duracion": round(dur, 2), "fuente": fuente, "ajustes": ajustes}
 
 
 def guardar(datos, carpeta):

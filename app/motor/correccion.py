@@ -114,7 +114,9 @@ def detectar(p, ruta, carpeta):
             d["interno"] = True
             giro.guardar(d, carpeta)
             p["giro"] = _meta(d, True)
-            corr["estab"]["activo"] = True
+            # si la cámara ya estabilizó (HyperSmooth), volver a estabilizar con el giroscopio crudo la mueve de más
+            corr["estab"]["activo"] = not (d.get("ajustes") or {}).get("eis")
+        p["ajustes_camara"] = d.get("ajustes") or {}
     sugerir_lente(p, corr)
     p["correccion"] = corr
     return p
@@ -132,7 +134,8 @@ def sugerir_lente(p, corr):
         corr["lente"]["fuente"] = "video"
         return
     g = p.get("giro") or {}
-    s = L.sugerir(g.get("camara"), g.get("modelo"), inf["ancho"], inf["alto"]) if g else None
+    aj = p.get("ajustes_camara") or {}
+    s = L.sugerir(g.get("camara"), g.get("modelo"), inf["ancho"], inf["alto"], aj.get("lente_modo"), aj.get("eis")) if g else None
     if s:
         corr["lente"]["fuente"] = "base"
         corr["lente"]["base_id"] = s["id"]

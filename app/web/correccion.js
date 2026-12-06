@@ -51,7 +51,9 @@ function pintarCorreccion() {
     const cuat = g.fuente === 'cuaterniones';
     $('#giroEstado').innerHTML = `<span class="estado-ok">${cuat ? 'Orientación de la cámara encontrada (cuaterniones)' : 'Giroscopio encontrado'}</span> (${esc(donde)}) · ` +
       `${esc([g.camara, g.modelo].filter(Boolean).join(' '))} · ${Math.round(g.tasa)} Hz · ${g.duracion.toFixed(1)} s · ` +
-      (cuat ? 'con la vertical de la cámara (horizonte real)' : g.accl ? 'con acelerómetro (horizonte real)' : 'sin acelerómetro: el horizonte se nivela respecto del promedio');
+      (cuat ? 'con la vertical de la cámara (horizonte real)' : g.accl ? 'con acelerómetro (horizonte real)' : 'sin acelerómetro: el horizonte se nivela respecto del promedio') +
+      (E.ajustes_camara && E.ajustes_camara.eis ? `<br><span class="estado-mal">La cámara ya estabilizó este video (${esc(E.ajustes_camara.eis_modo || 'estabilización de la cámara')}).</span> Por eso la estabilización con el giroscopio viene apagada: sobre un video ya estabilizado, el giroscopio lo movería de más. Activala solo si grabaste sin la estabilización de la cámara.` : '') +
+      (E.ajustes_camara && E.ajustes_camara.lente_modo ? `<br>Modo del lente anotado por la cámara: <b>${esc(E.ajustes_camara.lente_modo)}</b>.` : '');
   } else {
     $('#giroEstado').innerHTML = '<span class="estado-mal">Este video no trae giroscopio.</span> Si tenés el blackbox o el archivo del giroscopio, subilo.';
   }

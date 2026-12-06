@@ -170,7 +170,11 @@ def calcular(inf, ana, muestras, edicion, cache=None, geo=None):
                 gids = cache[key]
             else:
                 vit = _viterbi([[dict(c, cx=c["cx"] / W) for c in f] for f in auto_frames])
-                gids = [s["gid"] if (s is not None and (s["h"] >= 0.088 * H or s["tabla"] > 0)) else None for s in vit]
+                # un sujeto chico (un perro, alguien lejos) también vale si se lo ve buena parte de la toma
+                largo = max(0.15 * n, 1.0 * sps)
+                gids = [s["gid"] if (s is not None and (s["h"] >= 0.088 * H or s["tabla"] > 0 or
+                                                        (s["h"] >= 0.025 * H and tst[s["gid"]][0] >= largo))) else None
+                        for s in vit]
                 if cache is not None:
                     cache[key] = gids
             sel_auto = [next((c for c in auto_frames[i] if c["gid"] == g), None) if g is not None else None

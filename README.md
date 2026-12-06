@@ -46,7 +46,7 @@ su propia ventana y al cerrarla se apaga. Tus videos van en **Documentos\Reencua
 Como el instalador no está firmado, Windows puede mostrar "Windows protegió tu PC": *Más información* → *Ejecutar de
 todas formas*. El instalador es NSIS (`windows/reencuadre-ia.nsi`): lo compila GitHub Actions al publicar una versión
 (`git tag vX.Y.Z`, o a mano en Actions → *Instalador de Windows* → *Run workflow*), o en Linux/Windows con
-`makensis -DVERSION=1.5.0 -DUV=ruta/a/uv.exe windows/reencuadre-ia.nsi`.
+`makensis -DVERSION=1.5.1 -DUV=ruta/a/uv.exe windows/reencuadre-ia.nsi`.
 
 ### Usarlo desde el iPad o el celular (misma red)
 
@@ -206,6 +206,9 @@ reencuadre-ia/
   archivo entero a la carpeta `entrada` (con videos de varios GB ocupa el doble).
 - **Sincronización "mala"**: pasa con videos casi quietos o muy oscuros. Probá elegir el perfil de lente correcto y
   volver a sincronizar.
+- **GoPro con HyperSmooth**: la app lee del archivo el modo del lente (Wide, SuperView, Linear…) y si la cámara ya
+  estabilizó; en ese caso deja la estabilización con giroscopio apagada (sobre un video ya estabilizado lo movería de
+  más) y elige el perfil de lente de ese modo.
 - **GoPro en SuperView / HyperView**: el estirado digital de esos modos no se modela; elegí un perfil de la base
   hecho en ese modo o usá el lente genérico.
 - **Video log que se ve lavado**: elegí el espacio de la cámara en el panel de color (o su LUT de entrada).
