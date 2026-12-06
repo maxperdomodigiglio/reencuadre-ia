@@ -142,7 +142,7 @@ inf = ffm.info(clip)
 res = {}
 for hw in (None, "videotoolbox"):
     t = time.time()
-    hs = [bytes(b) for b in ffm.leer(clip, inf["ancho"], inf["alto"], "yuv420p16le", escalar=False, hw=hw)]
+    hs = [bytes(b) for b in ffm._leer(clip, inf["ancho"], inf["alto"], "yuv420p16le", None, None, False, False, hw)]
     res[str(hw)] = (hs, time.time() - t)
 a, b = res["None"][0], res["videotoolbox"][0]
 import numpy as np

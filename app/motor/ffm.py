@@ -229,13 +229,22 @@ def pix_fuente(inf):
 
 
 _HW_MAL = set()  # (decodificador, extensión) que ya fallaron: no se vuelven a probar
+_HW_OK = set()   # (decodificador, archivo) cuyo primer cuadro salió igual que con el procesador
+
+
+def _iguales(a, b, pix):
+    """Mismo cuadro salvo redondeos (±2 niveles de 8 bits): la decodificación con la placa tiene que dar lo mismo."""
+    import numpy as np
+    dt = np.uint16 if "16" in pix else np.uint8
+    x, y = np.frombuffer(a, dt).astype(np.int32), np.frombuffer(b, dt).astype(np.int32)
+    return x.shape == y.shape and int(np.abs(x - y).max()) <= (2 * 257 if dt is np.uint16 else 2)
 
 
 def leer(path, ancho, alto, pix="yuv420p", inicio=None, cuadros=None, escalar=True, rango_tv=False, hw="auto"):
     """Generador de cuadros crudos (bytes) escalados a ancho x alto, en orden, sin descartar ni duplicar.
     rango_tv: fuerza niveles de video (16-235) en la salida YUV, sea cual sea el rango de la fuente.
     hw: decodificar con la placa ("auto": NVDEC en NVIDIA, VideoToolbox en Mac). Si con la placa no sale el primer
-    cuadro (códec que la placa no conoce), sigue con el procesador."""
+    cuadro (códec que la placa no conoce), o no sale igual que con el procesador, sigue con el procesador."""
     if hw == "auto":
         try:
             from .gpu import decodificador_hw
@@ -246,7 +255,15 @@ def leer(path, ancho, alto, pix="yuv420p", inicio=None, cuadros=None, escalar=Tr
     if hw and clave not in _HW_MAL:
         g = _leer(path, ancho, alto, pix, inicio, cuadros, escalar, rango_tv, hw)
         primero = next(g, None)
-        if primero is not None:
+        ok = primero is not None
+        if ok and (hw, path) not in _HW_OK:
+            gr = _leer(path, ancho, alto, pix, inicio, 1, escalar, rango_tv, None)
+            ref = next(gr, None)
+            gr.close()
+            ok = ref is not None and _iguales(primero, ref, pix)
+            if ok:
+                _HW_OK.add((hw, path))
+        if ok:
             yield primero
             yield from g
             return
