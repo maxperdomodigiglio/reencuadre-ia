@@ -475,7 +475,7 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
     vel = edicion.get("velocidad") if op.get("velocidad", True) else None
     segs = tiempo.montaje_de(edicion, n, fps)
     plan, fps_out, n_rep = tiempo.plan(n, fps, ana["cortes"], ana.get("repetidos", []), bool(op.get("arreglar", True)),
-                                       fps_out, int(op.get("lenta", 1)), segs, velocidad=vel)
+                                       fps_out, int(op.get("lenta", 1)), segs, velocidad=vel, transiciones=edicion.get("transiciones"))
     if not plan:
         raise ValueError("No queda nada para renderizar (¿recortaste todo?)")
     ow, oh = tam_salida(tray["asp"], op.get("res", "1080"))
@@ -484,7 +484,7 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
         fmt = "h264"
     enc = elegir_encoder(fmt, op.get("encoder", "auto"), ow, oh)
     usar_ia = op.get("res") == "4k" and op.get("upscale", "ia") == "ia"
-    n_flow = sum(1 for p in plan if p[2] > 0)
+    n_flow = sum(1 for p in plan if p[2] > 0 or (len(p) > 4 and "otro" in p[4] and p[4]["otro"][2] > 0))
     rife = modelos.rife() if n_flow else None
     esr = modelos.esrgan() if usar_ia else None
     colorista = Colorista(edicion.get("color"), carpeta_luts, dev) if op.get("color", True) else None
@@ -534,7 +534,17 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
             args += ["-i", src]
             tramos = [(a / float(fps), b / float(fps)) for a, b in segs]
             if segs != [(0, n)]:
-                parts = ["[1:a:0]atrim=%.4f:%.4f,asetpts=PTS-STARTPTS[a%d]" % (a, b, i) for i, (a, b) in enumerate(tramos)]
+                # con transiciones, el audio baja y sube en cada unión (sin solaparse: no cambia la duración)
+                vent = tiempo.ventanas_transicion(segs, fps, edicion.get("transiciones"))
+                fades = [""] * len(tramos)
+                for j, (_, h) in enumerate(vent):
+                    d = h / float(fps)
+                    if d > 0.01:
+                        la = tramos[j][1] - tramos[j][0]
+                        fades[j] += ",afade=t=out:st=%.4f:d=%.4f" % (max(0.0, la - d), d)
+                        fades[j + 1] += ",afade=t=in:st=0:d=%.4f" % d
+                parts = ["[1:a:0]atrim=%.4f:%.4f,asetpts=PTS-STARTPTS%s[a%d]" % (a, b, fades[i], i)
+                         for i, (a, b) in enumerate(tramos)]
                 fc = ";".join(parts) + ";" + "".join("[a%d]" % i for i in range(len(tramos))) + \
                     "concat=n=%d:v=0:a=1[aout]" % len(tramos)
                 args += ["-filter_complex", fc, "-map", "0:v:0", "-map", "[aout]"]
@@ -583,64 +593,90 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
     encp = None
     tmp_parte = None
     logf = open(log_path, "a", encoding="utf-8", errors="replace")
+    def cuadro_salida(a, b, t, s):
+        """Un cuadro de salida (tensor 1x3xohxow, 0..1) para la posición s de la fuente (a, b, t: optical flow)."""
+        cx, cy, cw, ch = ev(s)
+        si = int(np.clip(np.searchsorted(cortes_np, math.floor(s + 1e-6), side="right") - 1, 0, len(cortes_np) - 2))
+        tau = s / float(fps)
+        nw, nh = max(2, int(round(cw))), max(2, int(round(ch)))
+        if usar_ia and oh > nh * 1.05:
+            gw, gh, modo = nw, nh, "ia"
+        elif oh >= nh * 0.98:
+            gw, gh, modo = ow, oh, "directo"
+        else:
+            gw, gh, modo = nw, nh, "achicar"
+        gx, gy, ok = grilla(cx, cy, cw, ch, gw, gh, tau)
+        # zona de la fuente que hace falta (con margen para el optical flow)
+        m = 0.25 * cw + 32
+        vx = gx if ok is None else gx[ok]
+        vy = gy if ok is None else gy[ok]
+        if vx.numel() == 0:
+            vx, vy = gx, gy
+        zx0 = max(0, int(math.floor((float(vx.min()) - m) / 2)) * 2)
+        zy0 = max(0, int(math.floor((float(vy.min()) - m) / 2)) * 2)
+        zx1 = min(W, int(math.ceil((float(vx.max()) + m) / 2)) * 2)
+        zy1 = min(H, int(math.ceil((float(vy.max()) + m) / 2)) * 2)
+        if zx1 - zx0 < 8 or zy1 - zy0 < 8:
+            zx0, zy0, zx1, zy1 = 0, 0, W, H
+        za = fuente(a).rgb(zx0, zy0, zx1, zy1, kr, kb)
+        if t > 0 and rife is not None:
+            zb = fuente(b).rgb(zx0, zy0, zx1, zy1, kr, kb)
+            zona = rife(za.to(dt).clamp(0, 1), zb.to(dt).clamp(0, 1), float(t), (8, 4, 2, 1)).float()
+        else:
+            zona = za
+        img = _muestrear(zona, zx0, zy0, gx, gy, ca if (ca[0] or ca[1]) else None, centro)
+        if vin > 0:
+            r2 = ((gx - centro[0]) ** 2 + (gy - centro[1]) ** 2) / rmax2
+            img = img * (1 + vin * r2)[None, None]
+        if ok is not None:
+            img = img * ok[None, None]
+        if modo == "ia":
+            if colorista is not None:
+                img = colorista(img, si)
+            img = esr_escalar(esr, img.clamp(0, 1).to(dt))
+            while img.shape[2] >= 2 * oh and img.shape[3] >= 2 * ow:
+                img = F.avg_pool2d(img, 2)  # x4 -> x2 en media precisión: barato y sin perder nitidez
+            img = gpu.interpolate(img.float(), size=(oh, ow), mode="bicubic", antialias=True, align_corners=False)
+        elif modo == "achicar":
+            img = gpu.interpolate(img, size=(oh, ow), mode="bicubic", antialias=True, align_corners=False)
+            if colorista is not None:
+                img = colorista(img, si)
+        elif colorista is not None:
+            img = colorista(img, si)
+        return img
+
+    def transicion(img, x):
+        """Mezcla del cuadro principal con el del otro tramo (o con negro / blanco) en una transición."""
+        al = float(x["alfa"])
+        tipo = x["tipo"]
+        if tipo in ("negro", "blanco"):
+            f = abs(1.0 - 2.0 * al)  # 1 lejos del corte, 0 justo en el corte
+            return img * f if tipo == "negro" else img * f + (1.0 - f)
+        if "otro" not in x:
+            return img
+        o = cuadro_salida(*x["otro"])
+        ia, ib = (img, o) if x["lado"] == "A" else (o, img)
+        if tipo == "barrido":
+            borde = max(2.0, 0.04 * ow)
+            xs = torch.arange(ow, device=img.device, dtype=img.dtype)
+            m = ((al * (ow + borde) - xs) / borde).clamp(0, 1)[None, None, None, :]
+            return ia * (1 - m) + ib * m
+        return ia * (1 - al) + ib * al
+
     if k0:
         progreso(k0 / total, "Retomando: ya estaba hecho el %d %% (%d de %d partes)…" % (round(100 * k0 / total), hechas,
                                                                                          est["partes"]))
     try:
         for k in range(k0, total):
-            a, b, t, s = plan[k]
+            item = plan[k]
+            a, b, t, s = item[:4]
             if encp is None:
                 j_parte = k // P
                 tmp_parte = _parte(partes, j_parte, ".tmp" + ext)
                 encp = ffm.popen(args_parte + [tmp_parte], stdin=subprocess.PIPE, stderr=logf)
-            cx, cy, cw, ch = ev(s)
-            si = int(np.clip(np.searchsorted(cortes_np, math.floor(s + 1e-6), side="right") - 1, 0, len(cortes_np) - 2))
-            tau = s / float(fps)
-            nw, nh = max(2, int(round(cw))), max(2, int(round(ch)))
-            if usar_ia and oh > nh * 1.05:
-                gw, gh, modo = nw, nh, "ia"
-            elif oh >= nh * 0.98:
-                gw, gh, modo = ow, oh, "directo"
-            else:
-                gw, gh, modo = nw, nh, "achicar"
-            gx, gy, ok = grilla(cx, cy, cw, ch, gw, gh, tau)
-            # zona de la fuente que hace falta (con margen para el optical flow)
-            m = 0.25 * cw + 32
-            vx = gx if ok is None else gx[ok]
-            vy = gy if ok is None else gy[ok]
-            if vx.numel() == 0:
-                vx, vy = gx, gy
-            zx0 = max(0, int(math.floor((float(vx.min()) - m) / 2)) * 2)
-            zy0 = max(0, int(math.floor((float(vy.min()) - m) / 2)) * 2)
-            zx1 = min(W, int(math.ceil((float(vx.max()) + m) / 2)) * 2)
-            zy1 = min(H, int(math.ceil((float(vy.max()) + m) / 2)) * 2)
-            if zx1 - zx0 < 8 or zy1 - zy0 < 8:
-                zx0, zy0, zx1, zy1 = 0, 0, W, H
-            za = fuente(a).rgb(zx0, zy0, zx1, zy1, kr, kb)
-            if t > 0 and rife is not None:
-                zb = fuente(b).rgb(zx0, zy0, zx1, zy1, kr, kb)
-                zona = rife(za.to(dt).clamp(0, 1), zb.to(dt).clamp(0, 1), float(t), (8, 4, 2, 1)).float()
-            else:
-                zona = za
-            img = _muestrear(zona, zx0, zy0, gx, gy, ca if (ca[0] or ca[1]) else None, centro)
-            if vin > 0:
-                r2 = ((gx - centro[0]) ** 2 + (gy - centro[1]) ** 2) / rmax2
-                img = img * (1 + vin * r2)[None, None]
-            if ok is not None:
-                img = img * ok[None, None]
-            if modo == "ia":
-                if colorista is not None:
-                    img = colorista(img, si)
-                img = esr_escalar(esr, img.clamp(0, 1).to(dt))
-                while img.shape[2] >= 2 * oh and img.shape[3] >= 2 * ow:
-                    img = F.avg_pool2d(img, 2)  # x4 -> x2 en media precisión: barato y sin perder nitidez
-                img = gpu.interpolate(img.float(), size=(oh, ow), mode="bicubic", antialias=True, align_corners=False)
-            elif modo == "achicar":
-                img = gpu.interpolate(img, size=(oh, ow), mode="bicubic", antialias=True, align_corners=False)
-                if colorista is not None:
-                    img = colorista(img, si)
-            elif colorista is not None:
-                img = colorista(img, si)
+            img = cuadro_salida(a, b, t, s)
+            if len(item) > 4:
+                img = transicion(img, item[4])
             encp.stdin.write(a_yuv(img, fmt))
             if (k + 1) % P == 0 or k + 1 == total:
                 # parte terminada: se cierra y queda guardada para siempre (si se corta después, se sigue desde acá)

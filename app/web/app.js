@@ -170,6 +170,35 @@ $('#chkPersp').onchange = (e) => cambiarPersp({ activo: e.target.checked });
 $('#rngPersp').oninput = (e) => cambiarPersp({ intensidad: +e.target.value });
 $('#rngFov').oninput = (e) => cambiarPersp({ fov: +e.target.value });
 
+// ------------------------------------------------------------------ transiciones entre tramos del montaje
+const NOMBRE_TRANS = { fundido: 'Fundido cruzado', negro: 'Fundido a negro', blanco: 'Fundido a blanco', barrido: 'Barrido' };
+function transActual() { const t = (S.ed && S.ed.transiciones) || {}; return { tipo: t.tipo || 'corte', dur: +(t.dur || 0.5) }; }
+function mostrarTrans() { const t = transActual(); $('#selTrans').value = t.tipo; $('#selTransDur').value = String(t.dur); $('#selTransDur').disabled = t.tipo === 'corte'; }
+$('#selTrans').onchange = () => { S.ed.transiciones = { tipo: $('#selTrans').value, dur: +$('#selTransDur').value }; mostrarTrans(); guardar(); };
+$('#selTransDur').onchange = $('#selTrans').onchange;
+// vista previa: los fundidos a negro o blanco se ven; el cruzado y el barrido se marcan (necesitan dos videos a la vez)
+function vistaTransicion() {
+  const t = transActual(), velo = $('#velo'), marca = $('#marcaTrans');
+  velo.hidden = true; marca.hidden = true;
+  if (t.tipo === 'corte' || !window.inicios || !S.ed.montaje || S.ed.montaje.length < 2) return;
+  const P = inicios(), p = progActual(), L = S.ed.montaje.map((x) => x.b - x.a);
+  for (let j = 1; j < P.length - 1; j++) {
+    const h = Math.min(t.dur * S.fps / 2, L[j - 1] / 2, L[j] / 2);
+    if (h >= 0.5 && Math.abs(p - P[j]) < h) {
+      const al = (p - (P[j] - h)) / (2 * h);
+      if (t.tipo === 'negro' || t.tipo === 'blanco') {
+        velo.hidden = false;
+        velo.style.background = t.tipo === 'negro' ? '#000' : '#fff';
+        velo.style.opacity = String(1 - Math.abs(1 - 2 * al));
+      } else {
+        marca.hidden = false;
+        marca.textContent = NOMBRE_TRANS[t.tipo] + ' · se ve en el render';
+      }
+      return;
+    }
+  }
+}
+
 // ------------------------------------------------------------------ pestañas del panel (Encuadre · Color · Exportar)
 function pestana(p) {
   for (const b of document.querySelectorAll('#pestanas button')) b.classList.toggle('on', b.dataset.p === p);
@@ -323,6 +352,7 @@ async function abrir(id, forzarCorreccion) {
   S.muestras = await api('/api/proyectos/' + id + '/muestras');
   S.tray = await api('/api/proyectos/' + id + '/trayectoria');
   mostrarPersp();
+  mostrarTrans();
   $('#cajaOrig').style.aspectRatio = S.W + ' / ' + S.H;
   video.src = '/api/proyectos/' + id + '/proxy.mp4';
   S.tomaVista = -1;
@@ -445,10 +475,22 @@ function dibujarVertical(r) {
     glO.dibujar(video, 0, 0, video.videoWidth, video.videoHeight, conColor);
   }
   $('#marcaRecorte').hidden = !(window.fueraDelMontaje && fueraDelMontaje());
+  vistaTransicion();
   const ahora = performance.now();
-  if ($('#chkScope').checked && ahora - ultimoScope > 160) { ultimoScope = ahora; dibujarScope(vert, $('#scope')); }
+  if (S.scope && ahora - ultimoScope > 160) {
+    ultimoScope = ahora;
+    if (S.scope === 'histo') dibujarHistograma(vert, $('#scope')); else dibujarScope(vert, $('#scope'));
+  }
 }
-$('#chkScope').onchange = (e) => { $('#scope').hidden = !e.target.checked; };
+// medidor debajo de la vista vertical: histograma (RGB + luminancia) o forma de onda
+function elegirScope(v) {
+  S.scope = v;
+  marcarSeg('#segScope', v);
+  $('#scope').hidden = !v;
+  try { localStorage.setItem('reencuadre.scope', v); } catch (e) { /* */ }
+}
+for (const b of document.querySelectorAll('#segScope button')) b.onclick = () => elegirScope(b.dataset.v);
+(function () { let v = 'histo'; try { const g = localStorage.getItem('reencuadre.scope'); if (g !== null) v = g; } catch (e) { /* */ } elegirScope(v); })();
 
 let ultimoT = -1;
 function loop() {

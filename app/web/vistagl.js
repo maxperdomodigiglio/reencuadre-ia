@@ -207,3 +207,49 @@ function dibujarScope(origen, destino) {
   dc.fillStyle = 'rgba(255,255,255,0.25)';
   for (const f of [0.0, 0.25, 0.5, 0.75, 1.0]) dc.fillRect(0, Math.round(f * (H - 1)), w, 1);
 }
+
+/* Histograma: cuántos píxeles hay en cada nivel (0 a la izquierda, 100 % a la derecha), en rojo, verde y azul
+   superpuestos (donde coinciden se ve blanco) y la luminancia como línea. Las marcas de los costados avisan si hay
+   negros o blancos recortados. */
+function dibujarHistograma(origen, destino) {
+  const w = 192, h = Math.max(60, Math.round(w * origen.height / Math.max(1, origen.width)));
+  if (!dibujarHistograma.tmp) dibujarHistograma.tmp = document.createElement('canvas');
+  const t = dibujarHistograma.tmp;
+  t.width = w; t.height = h;
+  const tc = t.getContext('2d', { willReadFrequently: true });
+  tc.drawImage(origen, 0, 0, w, h);
+  const px = tc.getImageData(0, 0, w, h).data;
+  const N = 256, r = new Float32Array(N), g = new Float32Array(N), b = new Float32Array(N), l = new Float32Array(N);
+  for (let i = 0; i < px.length; i += 4) {
+    r[px[i]]++; g[px[i + 1]]++; b[px[i + 2]]++;
+    l[Math.min(255, Math.round(0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]))]++;
+  }
+  const total = w * h;
+  // escala con raíz (se ven las colas) normalizada al pico sin contar los extremos
+  let pico = 1;
+  for (const a of [r, g, b, l]) for (let i = 2; i < N - 2; i++) pico = Math.max(pico, a[i]);
+  const W = 256, H = 110;
+  destino.width = W; destino.height = H;
+  const c = destino.getContext('2d');
+  c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
+  c.fillStyle = 'rgba(255,255,255,0.12)';
+  for (const f of [0.25, 0.5, 0.75]) c.fillRect(Math.round(f * (W - 1)), 0, 1, H);
+  c.globalCompositeOperation = 'lighter';
+  const capa = (a, color) => {
+    c.fillStyle = color;
+    c.beginPath(); c.moveTo(0, H);
+    for (let i = 0; i < N; i++) c.lineTo(i * (W - 1) / (N - 1), H - Math.min(1, Math.sqrt(a[i] / pico)) * (H - 4));
+    c.lineTo(W, H); c.closePath(); c.fill();
+  };
+  capa(r, 'rgba(255,60,60,0.55)'); capa(g, 'rgba(60,255,90,0.5)'); capa(b, 'rgba(70,120,255,0.6)');
+  c.globalCompositeOperation = 'source-over';
+  c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = 1;
+  c.beginPath();
+  for (let i = 0; i < N; i++) { const x = i * (W - 1) / (N - 1), y = H - Math.min(1, Math.sqrt(l[i] / pico)) * (H - 4); if (i) c.lineTo(x, y); else c.moveTo(x, y); }
+  c.stroke();
+  // recortes: más del 0,5 % de los píxeles en 0 o en 255
+  const neg = (r[0] + g[0] + b[0]) / (3 * total), bla = (r[255] + g[255] + b[255]) / (3 * total);
+  c.font = '10px system-ui';
+  if (neg > 0.005) { c.fillStyle = '#45c8ff'; c.fillRect(0, 0, 4, H); c.fillText('negros ' + Math.round(neg * 100) + '%', 7, 12); }
+  if (bla > 0.005) { c.fillStyle = '#ff5a5a'; c.fillRect(W - 4, 0, 4, H); const txt = 'blancos ' + Math.round(bla * 100) + '%'; c.fillText(txt, W - 8 - c.measureText(txt).width, 12); }
+}

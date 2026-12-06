@@ -213,6 +213,12 @@
             <label class="zoom-tl" title="Zoom de la línea de tiempo (también Ctrl + rueda)">🔍
               <input type="range" id="rngZoomTl" min="0" max="100" step="1" value="0" aria-label="Zoom de la línea de tiempo"></label>
             <button class="chico" id="btnZoomAjustar" title="Ver todo el montaje">Ver todo</button>
+            <span class="sep"></span>
+            <label class="trans-tl" title="Transición en cada unión del montaje (se ve completa en el render)">Transición
+              <select id="selTrans"><option value="corte">Corte</option><option value="fundido">Fundido cruzado</option>
+                <option value="negro">Fundido a negro</option><option value="blanco">Fundido a blanco</option><option value="barrido">Barrido</option></select>
+              <select id="selTransDur" aria-label="Duración de la transición"><option value="0.25">0,25 s</option><option value="0.5">0,5 s</option>
+                <option value="1">1 s</option><option value="1.5">1,5 s</option><option value="2">2 s</option></select></label>
             <span class="espacio"></span>
             <button class="chico" id="btnMostrarOriginal" title="Elegir un tramo del video original y agregarlo">+ Agregar del original</button>
             <button class="chico" id="btnRestaurar" title="Volver al video original completo">Restaurar todo</button>
@@ -254,11 +260,13 @@
 
       <div class="col-vert">
         <div class="titulo-col">Vista vertical</div>
-        <div class="caja-vert"><canvas id="vertical"></canvas><span id="marcaRecorte" hidden>Este cuadro no está en el montaje</span></div>
+        <div class="caja-vert"><canvas id="vertical"></canvas><div id="velo" hidden></div><span id="marcaTrans" hidden></span><span id="marcaRecorte" hidden>Este cuadro no está en el montaje</span></div>
         <div class="seg" id="segAspecto" role="radiogroup" aria-label="Formato">
           <button data-v="9:16" class="on">9:16</button><button data-v="4:5">4:5</button><button data-v="1:1">1:1</button><button data-v="16:9">16:9</button>
         </div>
-        <label class="check"><input type="checkbox" id="chkScope"> forma de onda</label>
+        <div class="seg chico-seg" id="segScope" role="radiogroup" aria-label="Medidor">
+          <button data-v="" class="on">Sin medidor</button><button data-v="histo">Histograma</button><button data-v="onda">Forma de onda</button>
+        </div>
         <canvas id="scope" hidden aria-label="Forma de onda de luminancia"></canvas>
         <div id="filtros" class="filtros" hidden>
           <div class="titulo-col">Filtros · tocá uno para aplicarlo (se ven sobre el espacio de la cámara elegido: D-Log, S-Log…)</div>
