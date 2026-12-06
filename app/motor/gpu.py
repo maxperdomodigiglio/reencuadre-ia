@@ -30,6 +30,9 @@ def dispositivo():
         import torch
         if torch.cuda.is_available():
             _DEV = "cuda:0"
+            # convoluciones con el mismo tamaño muchas veces (los bloques de la IA se rellenan a múltiplos de 64):
+            # cuDNN elige el algoritmo más rápido para cada tamaño la primera vez
+            torch.backends.cudnn.benchmark = True
         elif getattr(torch.backends, "mps", None) is not None and torch.backends.mps.is_available():
             _DEV = "mps"
     except Exception:
@@ -46,8 +49,50 @@ def es_mps(dev):
 
 
 def media_precision(dev):
-    """float16 solo en CUDA: en MPS algunas capas dan NaN o van más lentas en half."""
-    return es_cuda(dev)
+    """float16 para las redes (RIFE, Real-ESRGAN): en CUDA siempre; en Mac (MPS) también, salvo
+    REENCUADRE_MPS_FP16=0 (la prueba en una Mac compara contra float32)."""
+    if es_cuda(dev):
+        return True
+    if es_mps(dev):
+        return os.environ.get("REENCUADRE_MPS_FP16", "1") != "0"
+    return False
+
+
+def a_red(x, dev=None):
+    """Entrada de una red en el formato de memoria más rápido: canales al final (NHWC) en NVIDIA (Tensor Cores)."""
+    if es_cuda(dev if dev is not None else x.device):
+        import torch
+        return x.contiguous(memory_format=torch.channels_last)
+    return x
+
+
+def preparar_red(net, dev):
+    if es_cuda(dev):
+        import torch
+        net.to(memory_format=torch.channels_last)
+    return net
+
+
+def bloque_ia(dev):
+    """Lado del bloque (px de entrada) con el que Real-ESRGAN procesa de una vez: más grande = menos bordes repetidos."""
+    if es_cuda(dev):
+        try:
+            import torch
+            gb = torch.cuda.get_device_properties(0).total_memory / 2 ** 30
+            return 2048 if gb >= 10 else 1536 if gb >= 6 else 1024
+        except Exception:
+            return 1024
+    if es_mps(dev):
+        return 1536
+    return 1024
+
+
+def decodificador_hw():
+    """Decodificación de video con la placa: NVDEC en NVIDIA, VideoToolbox en Mac (REENCUADRE_HWDEC=0 la apaga)."""
+    if os.environ.get("REENCUADRE_HWDEC", "1") == "0":
+        return None
+    d = dispositivo()
+    return "cuda" if es_cuda(d) else "videotoolbox" if es_mps(d) else None
 
 
 def vaciar():

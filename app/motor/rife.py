@@ -71,8 +71,8 @@ class IFNet(nn.Module):
         n, c, h, w = img0.shape
         ph, pw = ((h - 1) // 64 + 1) * 64, ((w - 1) // 64 + 1) * 64
         pad = (0, pw - w, 0, ph - h)
-        img0 = F.pad(img0.clamp(0, 1), pad)
-        img1 = F.pad(img1.clamp(0, 1), pad)
+        img0 = gpu.a_red(F.pad(img0.clamp(0, 1), pad))
+        img1 = gpu.a_red(F.pad(img1.clamp(0, 1), pad))
         ts = img0[:, :1] * 0 + t
         f0, f1 = self.encode(img0), self.encode(img1)
         blocks = [self.block0, self.block1, self.block2, self.block3]

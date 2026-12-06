@@ -41,11 +41,18 @@ def cargar(path, device="cpu", half=False):
 
 
 @torch.inference_mode()
-def escalar(net, x, tile=1024):
-    """x: [1,3,h,w] en 0..1. Devuelve x4. Procesa por bloques con solapamiento si la imagen es grande."""
+def escalar(net, x, tile=None):
+    """x: [1,3,h,w] en 0..1. Devuelve x4. Procesa por bloques con solapamiento si la imagen es grande.
+    El bloque depende de la memoria de la placa; la entrada se rellena a un múltiplo de 32 (así las convoluciones
+    repiten tamaños y la placa reusa el algoritmo más rápido)."""
+    from . import gpu
     _, _, h, w = x.shape
+    if tile is None:
+        tile = gpu.bloque_ia(x.device)
     if h * w <= tile * tile:
-        return net(x).clamp_(0, 1)
+        ph, pw = (-h) % 32, (-w) % 32
+        xi = F.pad(x, (0, pw, 0, ph), mode="replicate") if (ph or pw) else x
+        return net(gpu.a_red(xi))[:, :, :h * 4, :w * 4].clamp_(0, 1)
     pad = 16
     out = torch.zeros((1, 3, h * 4, w * 4), device=x.device, dtype=x.dtype)
     for y0 in range(0, h, tile):
@@ -53,6 +60,6 @@ def escalar(net, x, tile=1024):
             y1, x1 = min(h, y0 + tile), min(w, x0 + tile)
             ya, xa = max(0, y0 - pad), max(0, x0 - pad)
             yb, xb = min(h, y1 + pad), min(w, x1 + pad)
-            r = net(x[:, :, ya:yb, xa:xb])
+            r = net(gpu.a_red(x[:, :, ya:yb, xa:xb]))
             out[:, :, y0 * 4:y1 * 4, x0 * 4:x1 * 4] = r[:, :, (y0 - ya) * 4:(y0 - ya + y1 - y0) * 4, (x0 - xa) * 4:(x0 - xa + x1 - x0) * 4]
     return out.clamp_(0, 1)

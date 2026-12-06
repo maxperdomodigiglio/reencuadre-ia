@@ -228,10 +228,37 @@ def pix_fuente(inf):
     return "yuv444p16le" if inf.get("croma", "420") != "420" else "yuv420p16le"
 
 
-def leer(path, ancho, alto, pix="yuv420p", inicio=None, cuadros=None, escalar=True, rango_tv=False):
+_HW_MAL = set()  # (decodificador, extensión) que ya fallaron: no se vuelven a probar
+
+
+def leer(path, ancho, alto, pix="yuv420p", inicio=None, cuadros=None, escalar=True, rango_tv=False, hw="auto"):
     """Generador de cuadros crudos (bytes) escalados a ancho x alto, en orden, sin descartar ni duplicar.
-    rango_tv: fuerza niveles de video (16-235) en la salida YUV, sea cual sea el rango de la fuente."""
+    rango_tv: fuerza niveles de video (16-235) en la salida YUV, sea cual sea el rango de la fuente.
+    hw: decodificar con la placa ("auto": NVDEC en NVIDIA, VideoToolbox en Mac). Si con la placa no sale el primer
+    cuadro (códec que la placa no conoce), sigue con el procesador."""
+    if hw == "auto":
+        try:
+            from .gpu import decodificador_hw
+            hw = decodificador_hw()
+        except Exception:
+            hw = None
+    clave = (hw, os.path.splitext(path)[1].lower())
+    if hw and clave not in _HW_MAL:
+        g = _leer(path, ancho, alto, pix, inicio, cuadros, escalar, rango_tv, hw)
+        primero = next(g, None)
+        if primero is not None:
+            yield primero
+            yield from g
+            return
+        g.close()
+        _HW_MAL.add(clave)
+    yield from _leer(path, ancho, alto, pix, inicio, cuadros, escalar, rango_tv, None)
+
+
+def _leer(path, ancho, alto, pix, inicio, cuadros, escalar, rango_tv, hw):
     args = ["-v", "error"]
+    if hw:
+        args += ["-hwaccel", hw]
     if inicio:
         args += ["-ss", "%.6f" % inicio]
     args += ["-i", path, "-map", "0:v:0", "-fps_mode", "passthrough"]

@@ -60,6 +60,49 @@ print(json.dumps(info))
 """ % os.path.join(RAIZ, "app")], capture_output=True, text=True)
 nota("PyTorch", r.stdout.strip() or r.stderr[-800:], r.returncode != 0)
 
+# ---- velocidad de las redes en la GPU de la Mac: float32 contra float16 (¿mismo resultado?) y decodificación
+r = subprocess.run([PY, "-c", """
+import sys, time, json, os
+sys.path.insert(0, %r)
+import torch
+from motor import gpu, modelos, upscale as U, rife as R
+dev = gpu.dispositivo()
+out = {"dispositivo": dev}
+if dev == "mps":
+    sd = modelos.descargar("realesr-general-x4v3.pth")
+    x = torch.rand(1, 3, 540, 960, device=dev)
+    res = {}
+    for media in (False, True):
+        net = U.cargar(sd, dev, half=media)
+        xi = x.half() if media else x
+        U.escalar(net, xi); torch.mps.synchronize()
+        t = time.time()
+        for _ in range(3):
+            y = U.escalar(net, xi)
+        torch.mps.synchronize()
+        res[media] = (y.float(), (time.time() - t) / 3)
+    out["esrgan_ms_fp32"] = round(1000 * res[False][1]); out["esrgan_ms_fp16"] = round(1000 * res[True][1])
+    out["esrgan_dif_max"] = round(float((res[False][0] - res[True][0]).abs().max()), 4)
+    out["esrgan_nan"] = bool(torch.isnan(res[True][0]).any())
+    rp = modelos.descargar("rife49.pth")
+    a, b = torch.rand(1, 3, 544, 960, device=dev), torch.rand(1, 3, 544, 960, device=dev)
+    rr = {}
+    for media in (False, True):
+        net = R.cargar(rp, dev, half=media)
+        aa, bb = (a.half(), b.half()) if media else (a, b)
+        net(aa, bb, 0.5); torch.mps.synchronize()
+        t = time.time()
+        for _ in range(3):
+            y = net(aa, bb, 0.5)
+        torch.mps.synchronize()
+        rr[media] = (y.float(), (time.time() - t) / 3)
+    out["rife_ms_fp32"] = round(1000 * rr[False][1]); out["rife_ms_fp16"] = round(1000 * rr[True][1])
+    out["rife_dif_max"] = round(float((rr[False][0] - rr[True][0]).abs().max()), 4)
+    out["rife_nan"] = bool(torch.isnan(rr[True][0]).any())
+print(json.dumps(out))
+""" % os.path.join(RAIZ, "app")], capture_output=True, text=True)
+nota("Redes en la GPU de la Mac (fp32 / fp16)", r.stdout.strip() or r.stderr[-800:], r.returncode != 0)
+
 r = subprocess.run([PY, "-c", "import sys; sys.path.insert(0, %r); from motor.regulador import Regulador; "
                     "g = Regulador(); g._medir(); print(g.activo, g.estado_mac, repr(g.texto()))" % os.path.join(RAIZ, "app")],
                    capture_output=True, text=True)
@@ -89,6 +132,23 @@ ff = subprocess.run([PY, "-c", "import imageio_ffmpeg; print(imageio_ffmpeg.get_
 clip = os.path.join(DATOS, "prueba.mp4")
 subprocess.run([ff, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=1440x1080:rate=30", "-t", "4",
                 "-c:v", "libx264", "-pix_fmt", "yuv420p", clip], check=True)
+# decodificación con VideoToolbox: mismos cuadros que con el procesador, y cuánto tarda cada uno
+r = subprocess.run([PY, "-c", """
+import sys, time, hashlib, json
+sys.path.insert(0, %r)
+from motor import ffm
+clip = %r
+inf = ffm.info(clip)
+res = {}
+for hw in (None, "videotoolbox"):
+    t = time.time()
+    hs = [hashlib.md5(b).hexdigest() for b in ffm.leer(clip, inf["ancho"], inf["alto"], "yuv420p16le", escalar=False, hw=hw)]
+    res[str(hw)] = (hs, time.time() - t)
+a, b = res["None"][0], res["videotoolbox"][0]
+print(json.dumps({"cuadros": len(a), "iguales_vt": sum(x == y for x, y in zip(a, b)), "cuadros_vt": len(b),
+                  "s_cpu": round(res["None"][1], 2), "s_vt": round(res["videotoolbox"][1], 2), "hw_malo": list(map(list, ffm._HW_MAL))}))
+""" % (os.path.join(RAIZ, "app"), clip)], capture_output=True, text=True)
+nota("Decodificación VideoToolbox", r.stdout.strip() or r.stderr[-800:], r.returncode != 0)
 
 p = api("/api/proyectos/ruta", {"ruta": clip})
 pid = p["id"]

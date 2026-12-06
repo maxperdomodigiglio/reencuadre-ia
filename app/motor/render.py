@@ -258,10 +258,64 @@ class Colorista:
         return gpu.grid_sample(f, g, mode="bilinear", padding_mode="border", align_corners=True).reshape(1, 3, h, w)
 
 
+class _Adelanto:
+    """Lee cuadros del decodificador en otro hilo y los deja en una cola: mientras la placa procesa un cuadro, el
+    siguiente ya se está decodificando y copiando."""
+
+    def __init__(self, gen, i0, cupo=6):
+        import queue
+        import threading
+        self.q = queue.Queue(cupo)
+        self.parar = threading.Event()
+        self.h = threading.Thread(target=self._correr, args=(gen, i0), daemon=True, name="lector")
+        self.h.start()
+
+    def _correr(self, gen, i):
+        import queue
+        try:
+            for b in gen:
+                while not self.parar.is_set():
+                    try:
+                        self.q.put((i, b), timeout=0.2)
+                        break
+                    except queue.Full:
+                        pass
+                if self.parar.is_set():
+                    break
+                i += 1
+        except Exception:
+            pass
+        finally:
+            try:
+                gen.close()  # mata FFmpeg
+            except Exception:
+                pass
+            while not self.parar.is_set():
+                try:
+                    self.q.put(None, timeout=0.2)  # fin
+                    break
+                except queue.Full:
+                    pass
+
+    def siguiente(self):
+        return self.q.get()
+
+    def cerrar(self):
+        import queue
+        self.parar.set()
+        while True:
+            try:
+                self.q.get_nowait()
+            except queue.Empty:
+                break
+        self.h.join(timeout=3)
+
+
 class LectorFuente:
     """Lee cuadros de la fuente por índice. Hacia adelante con saltos chicos lee y descarta (sin guardarlos);
     para saltos grandes o hacia atrás (montaje con tramos borrados, repetidos o reordenados) reabre el decodificador
-    justo en ese cuadro. Guarda en memoria solo los últimos cuadros."""
+    justo en ese cuadro. Guarda en memoria solo los últimos cuadros. Decodifica con la placa si se puede (NVDEC o
+    VideoToolbox) y siempre un poco por adelantado, en otro hilo."""
 
     def __init__(self, src, inf, pix, n):
         self.src, self.pix, self.n = src, pix, int(n)
@@ -269,7 +323,7 @@ class LectorFuente:
         self.fps = float(inf["fps"])
         self.rango_tv = inf.get("rango") == "pc"
         self.salto = max(30, int(self.fps * 2))
-        self.gen = None
+        self.ad = None
         self.nxt = 0
         self.cache = OrderedDict()
         self.reaperturas = 0
@@ -298,7 +352,8 @@ class LectorFuente:
     def _abrir(self, i):
         self.cerrar()
         inicio = max(0.0, self._tiempo(i)) if i > 0 else None
-        self.gen = ffm.leer(self.src, self.W, self.H, self.pix, inicio=inicio, escalar=False, rango_tv=self.rango_tv)
+        gen = ffm.leer(self.src, self.W, self.H, self.pix, inicio=inicio, escalar=False, rango_tv=self.rango_tv)
+        self.ad = _Adelanto(gen, i)
         self.nxt = i
         self.reaperturas += 1
 
@@ -307,13 +362,13 @@ class LectorFuente:
         if i in self.cache:
             self.cache.move_to_end(i)
             return self.cache[i]
-        if self.gen is None or i < self.nxt or i - self.nxt > self.salto:
+        if self.ad is None or i < self.nxt or i - self.nxt > self.salto:
             self._abrir(i)
         while self.nxt <= i:
-            try:
-                b = next(self.gen)
-            except StopIteration:
+            item = self.ad.siguiente()
+            if item is None:
                 break
+            _, b = item
             if self.nxt >= i - 1:
                 self.cache[self.nxt] = b
                 while len(self.cache) > 6:
@@ -326,12 +381,9 @@ class LectorFuente:
         raise RuntimeError("No pude leer el cuadro %d de la fuente" % i)
 
     def cerrar(self):
-        if self.gen is not None:
-            try:
-                self.gen.close()
-            except Exception:
-                pass
-        self.gen = None
+        if self.ad is not None:
+            self.ad.cerrar()
+        self.ad = None
 
 
 # ---------------------------------------------------------------- partes (para retomar un render cortado)
@@ -579,8 +631,10 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
             if modo == "ia":
                 if colorista is not None:
                     img = colorista(img, si)
-                img = esr_escalar(esr, img.clamp(0, 1).to(dt)).float()
-                img = gpu.interpolate(img, size=(oh, ow), mode="bicubic", antialias=True, align_corners=False)
+                img = esr_escalar(esr, img.clamp(0, 1).to(dt))
+                while img.shape[2] >= 2 * oh and img.shape[3] >= 2 * ow:
+                    img = F.avg_pool2d(img, 2)  # x4 -> x2 en media precisión: barato y sin perder nitidez
+                img = gpu.interpolate(img.float(), size=(oh, ow), mode="bicubic", antialias=True, align_corners=False)
             elif modo == "achicar":
                 img = gpu.interpolate(img, size=(oh, ow), mode="bicubic", antialias=True, align_corners=False)
                 if colorista is not None:

@@ -122,7 +122,7 @@ def rife():
         if "rife" not in _cache:
             from . import rife as R
             dev = dispositivo()
-            _cache["rife"] = R.cargar(descargar("rife49.pth"), dev, half=gpu.media_precision(dev))
+            _cache["rife"] = gpu.preparar_red(R.cargar(descargar("rife49.pth"), dev, half=gpu.media_precision(dev)), dev)
         return _cache["rife"]
 
 
@@ -131,7 +131,8 @@ def esrgan():
         if "esrgan" not in _cache:
             from . import upscale as U
             dev = dispositivo()
-            _cache["esrgan"] = U.cargar(descargar("realesr-general-x4v3.pth"), dev, half=gpu.media_precision(dev))
+            _cache["esrgan"] = gpu.preparar_red(U.cargar(descargar("realesr-general-x4v3.pth"), dev,
+                                                         half=gpu.media_precision(dev)), dev)
         return _cache["esrgan"]
 
 
