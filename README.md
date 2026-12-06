@@ -1,6 +1,11 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/maxperdomodigiglio/reencuadre-ia/contador/tablero-oscuro.svg?v=202612061401">
+  <img alt="Tablero del contador" src="https://raw.githubusercontent.com/maxperdomodigiglio/reencuadre-ia/contador/tablero-claro.svg?v=202612061401" width="600">
+</picture>
+
 # Contador — maxperdomodigiglio/reencuadre-ia
 
-Actualizado: 06/12/2026 03:57 (hora Argentina)
+Actualizado: 06/12/2026 14:01 (hora Argentina)
 
 ## Instalaciones y descargas
 
@@ -8,8 +13,8 @@ Total desde que arrancó el contador. Estos sí son de gente: un bot que clona e
 
 | Qué | Total | Desde la revisión anterior |
 |---|---:|---:|
-| Instalaciones completas por Pinokio | 2 | — |
-| Descargas para Windows (botón de la página) | 0 | — |
+| Instalaciones completas por Pinokio | 3 | — |
+| Descargas para Windows (botón de la página) | 2 | — |
 | Descargas para Mac (botón de la página) | 0 | — |
 
 ### Otros archivos de releases
@@ -17,6 +22,12 @@ Total desde que arrancó el contador. Estos sí son de gente: un bot que clona e
 | Release | Archivo | Descargas |
 |---|---|---:|
 | v1.3.0 | ReencuadreIA-Setup-1.3.0.exe | 9 |
+
+### Las otras apps
+
+| App | Qué | Total |
+|---|---|---:|
+| Decodificador de video | Instalado con Pinokio | 1 |
 
 Archivos con el historial completo en esta rama: `contadores.csv`, `trafico_diario.csv`, `referentes.csv`.
 
