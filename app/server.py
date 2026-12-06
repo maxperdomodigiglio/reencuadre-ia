@@ -1,6 +1,6 @@
-"""Reencuadre IA — servidor local (FastAPI) + editor web.
+"""Retimorph — servidor local (FastAPI) + editor web.
 
-Abrí la URL que muestra la terminal (Pinokio la abre con "Abrir Reencuadre IA").
+Abrí la URL que muestra la terminal (Pinokio la abre con "Abrir Retimorph").
 """
 import ipaddress
 import json
@@ -20,7 +20,7 @@ APP = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.dirname(APP)
 sys.path.insert(0, APP)
 
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile  # noqa: E402
+from fastapi import Body, FastAPI, File, HTTPException, Request, UploadFile  # noqa: E402
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 
@@ -56,11 +56,11 @@ _limpiar_salidas()
 
 EXT_VIDEO = (".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mts", ".m2ts", ".webm", ".lrv", ".insv")
 EXT_SALIDA = (".mp4", ".mov")
-VERSION = "1.5.1"
+VERSION = "1.6.0"
 DETECCION = 2  # versión de la detección de giroscopio/lente (al subirla se re-detecta en proyectos viejos)
 N_LUT = 41
 
-app = FastAPI(title="Reencuadre IA")
+app = FastAPI(title="Retimorph")
 _ULTIMO = [time.time()]  # último pedido del editor (para apagarse solo en la app de Mac)
 
 
@@ -80,13 +80,41 @@ async def _actividad(request, call_next):
 # de la PC (WiFi o cable), en el mismo puerto. Solo entran direcciones de red privada (nunca desde internet) y con
 # la clave que va adentro del código QR; la clave queda guardada en una cookie del dispositivo.
 RED_CFG = os.path.join(RAIZ, "red.json")
+PREFS = os.path.join(RAIZ, "preferencias.json")  # idioma de la interfaz (vale para la PC y el iPad)
 PUERTO = [0]
 _RED = {"server": None, "hilo": None, "socks": [], "ips": [], "error": None, "cfg": None}
 COOKIE_RED = "reencuadre_clave"
 
-_PAGINA_RED = """<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Reencuadre IA</title><body style="background:#0f1115;color:#e8eaee;font:17px/1.5 system-ui,sans-serif;display:grid;place-items:center;
-min-height:90vh;margin:0;padding:24px;text-align:center"><div style="max-width:440px"><h2>Reencuadre IA</h2><p>%s</p></div></body></html>"""
+_PAGINA_RED = """<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Retimorph</title><body style="background:#0f1115;color:#e8eaee;font:17px/1.5 system-ui,sans-serif;display:grid;place-items:center;
+min-height:90vh;margin:0;padding:24px;text-align:center"><div style="max-width:440px"><h2>Retimorph</h2><p>%s</p></div></body></html>"""
+
+
+def _prefs():
+    try:
+        p = json.load(open(PREFS, encoding="utf-8"))
+        return p if isinstance(p, dict) else {}
+    except Exception:
+        return {}
+
+
+def _idioma():
+    return "en" if _prefs().get("idioma") == "en" else "es"
+
+
+# página que ve un dispositivo de la red que todavía no puede entrar (en el idioma elegido en la PC)
+_TEXTOS_RED = {
+    "apagado": ("El acceso desde otros dispositivos está apagado. Activalo en la PC con el botón <b>📱 iPad</b>.",
+                "Access from other devices is off. Turn it on from the computer with the <b>📱 iPad</b> button."),
+    "clave": ("La clave no es válida (puede haber cambiado). Escaneá de nuevo el código QR que muestra la PC en <b>📱 iPad</b>.",
+              "The key is not valid (it may have changed). Scan again the QR code shown on the computer under <b>📱 iPad</b>."),
+    "qr": ("Para entrar desde este dispositivo, escaneá con la cámara el código QR que muestra Retimorph en la PC (botón <b>📱 iPad</b>).",
+           "To use this device, scan with its camera the QR code that Retimorph shows on the computer (<b>📱 iPad</b> button)."),
+}
+
+
+def _pagina_red(clave, estado):
+    return HTMLResponse(_PAGINA_RED % _TEXTOS_RED[clave][1 if _idioma() == "en" else 0], status_code=estado)
 
 
 def _red_cfg():
@@ -199,19 +227,16 @@ async def _acceso_red(request, call_next):
         return await call_next(request)
     cfg = _red_cfg()
     if _RED["server"] is None or not cfg["activo"] or not _es_privada(host):
-        return HTMLResponse(_PAGINA_RED % "El acceso desde otros dispositivos está apagado. Activalo en la PC con el botón "
-                            "<b>📱 iPad</b>.", status_code=403)
+        return _pagina_red("apagado", 403)
     clave = request.query_params.get("clave")
     if clave is not None:
         if not secrets.compare_digest(clave, cfg["clave"]):
-            return HTMLResponse(_PAGINA_RED % "La clave no es válida (puede haber cambiado). Escaneá de nuevo el código QR "
-                                "que muestra la PC en <b>📱 iPad</b>.", status_code=401)
+            return _pagina_red("clave", 401)
         r = RedirectResponse(url=request.url.path or "/", status_code=303)
         r.set_cookie(COOKIE_RED, cfg["clave"], max_age=365 * 86400, httponly=True, samesite="lax")
         return r
     if not secrets.compare_digest(request.cookies.get(COOKIE_RED, ""), cfg["clave"]):
-        return HTMLResponse(_PAGINA_RED % "Para entrar desde este dispositivo, escaneá con la cámara el código QR que "
-                            "muestra Reencuadre IA en la PC (botón <b>📱 iPad</b>).", status_code=401)
+        return _pagina_red("qr", 401)
     return await call_next(request)
 
 
@@ -341,6 +366,23 @@ def sistema(request: Request):
             "carpetas": {"entrada": ENTRADA, "salidas": SALIDAS, "luts": LUTS},
             "espacios": [[k, v[0]] for k, v in color.ESPACIOS.items()],
             "formatos": [[k, v["nombre"]] for k, v in render.FORMATOS.items()]}
+
+
+@app.get("/api/preferencias")
+def ver_preferencias():
+    return {"idioma": _idioma()}
+
+
+@app.put("/api/preferencias")
+def guardar_preferencias(datos: dict = Body(...)):
+    p = _prefs()
+    if "idioma" in datos:
+        p["idioma"] = "en" if datos["idioma"] == "en" else "es"
+    tmp = PREFS + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(p, fh)
+    os.replace(tmp, PREFS)
+    return {"idioma": _idioma()}
 
 
 @app.get("/api/entrada")
@@ -1049,7 +1091,7 @@ if __name__ == "__main__":
     port = int(os.environ.get("PORT") or _puerto_libre())
     PUERTO[0] = port
     g = modelos.info_gpu()
-    print("Reencuadre IA %s — GPU: %s — torch %s" % (VERSION, g.get("nombre") or "no (CPU, va a ser lento)", g.get("torch", "?")), flush=True)
+    print("Retimorph %s — GPU: %s — torch %s" % (VERSION, g.get("nombre") or "no (CPU, va a ser lento)", g.get("torch", "?")), flush=True)
     if g.get("motivo"):
         por = {"torch_sin_cuda": "versión sin CUDA: reinstalar", "rosetta": "Python de Intel bajo Rosetta: reinstalar",
                "mps_no_disponible": "PyTorch no ve Metal: actualizar macOS o reinstalar"}.get(g["motivo"], "driver %s: actualizarlo" % g.get("driver"))

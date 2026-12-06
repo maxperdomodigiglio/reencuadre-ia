@@ -1,5 +1,5 @@
-// Reencuadre IA — arranque
-// Lanza el servidor local y captura su URL para el botón "Abrir Reencuadre IA" del menú.
+// Retimorph — arranque
+// Lanza el servidor local y captura su URL para el botón "Abrir Retimorph" del menú.
 module.exports = {
   daemon: true,
   run: [
@@ -19,7 +19,7 @@ module.exports = {
       }
     },
     {
-      // Guarda la URL: pinokio.js la usa para mostrar "Abrir Reencuadre IA"
+      // Guarda la URL: pinokio.js la usa para mostrar "Abrir Retimorph"
       method: "local.set",
       params: {
         url: "{{input.event[1]}}"

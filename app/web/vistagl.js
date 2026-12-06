@@ -250,6 +250,6 @@ function dibujarHistograma(origen, destino) {
   // recortes: más del 0,5 % de los píxeles en 0 o en 255
   const neg = (r[0] + g[0] + b[0]) / (3 * total), bla = (r[255] + g[255] + b[255]) / (3 * total);
   c.font = '10px system-ui';
-  if (neg > 0.005) { c.fillStyle = '#45c8ff'; c.fillRect(0, 0, 4, H); c.fillText('negros ' + Math.round(neg * 100) + '%', 7, 12); }
-  if (bla > 0.005) { c.fillStyle = '#ff5a5a'; c.fillRect(W - 4, 0, 4, H); const txt = 'blancos ' + Math.round(bla * 100) + '%'; c.fillText(txt, W - 8 - c.measureText(txt).width, 12); }
+  if (neg > 0.005) { c.fillStyle = '#45c8ff'; c.fillRect(0, 0, 4, H); c.fillText(T('negros ' + Math.round(neg * 100) + '%'), 7, 12); }
+  if (bla > 0.005) { c.fillStyle = '#ff5a5a'; c.fillRect(W - 4, 0, 4, H); const txt = T('blancos ' + Math.round(bla * 100) + '%'); c.fillText(txt, W - 8 - c.measureText(txt).width, 12); }
 }

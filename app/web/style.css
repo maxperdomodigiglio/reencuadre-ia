@@ -37,6 +37,12 @@ main { padding: 14px; }
 .tarjeta { background: var(--bg2); border: 1px solid var(--borde); border-radius: var(--radio); padding: 20px; }
 .inicio { max-width: 760px; margin: 20px auto; }
 .inicio h1 { margin: 0 0 6px; font-size: 22px; }
+.marca-inicio { margin: 0 0 18px; padding-bottom: 14px; border-bottom: 1px solid var(--borde); }
+.marca-inicio .nombre { font-size: 34px; font-weight: 800; letter-spacing: 6px; line-height: 1.1;
+  background: linear-gradient(90deg, var(--acento), #45c8ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.marca-inicio .lema { font-size: 12px; letter-spacing: 4px; color: var(--sub); margin-top: 4px; }
+.marca-inicio .lema2 { font-size: 15px; font-weight: 600; margin-top: 8px; }
+.marca-inicio .lema3 { font-size: 12px; color: var(--sub); margin-top: 3px; }
 .inicio h2 { font-size: 15px; margin: 20px 0 6px; }
 .fila-form { display: flex; gap: 8px; }
 .fila-form input { flex: 1; }
@@ -76,6 +82,9 @@ main { padding: 14px; }
 .seg button { border: 0; border-radius: 0; background: var(--bg3); padding: 5px 10px; }
 .seg button + button { border-left: 1px solid var(--borde); }
 .seg button.on { background: var(--acento); color: #06110c; font-weight: 600; }
+.seg.idioma { align-items: center; }
+.seg.idioma span { padding: 0 4px 0 7px; font-size: 13px; }
+.seg.idioma button { padding: 3px 7px; font-size: 11px; font-weight: 600; border-left: 1px solid var(--borde); }
 .modos { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; }
 .modos button { padding: 6px 4px; font-size: 12px; }
 

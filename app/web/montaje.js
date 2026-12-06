@@ -148,7 +148,7 @@ function dibujarTimeline() {
     }
     // límite entre tramos del montaje
     if (i > 0) { c.fillStyle = '#0f1115'; c.fillRect(xa - dpr, y0 - 2 * dpr, 2 * dpr, y1 - y0 + 4 * dpr); c.fillStyle = '#ff6b6b'; c.fillRect(xa - dpr, y0 - 2 * dpr, 2 * dpr, 4 * dpr); }
-    if (s.a !== (i > 0 ? segs()[i - 1].b : 0) && xb - xa > 60 * dpr) { c.fillStyle = '#6f7888'; c.fillText('desde ' + fmt(s.a / fps), xa + 4 * dpr, y1 - 6 * dpr); }
+    if (s.a !== (i > 0 ? segs()[i - 1].b : 0) && xb - xa > 60 * dpr) { c.fillStyle = '#6f7888'; c.fillText(T('desde ' + fmt(s.a / fps)), xa + 4 * dpr, y1 - 6 * dpr); }
     // marcas: cambio de sujeto (arriba) y recuadro corregido (abajo)
     for (const [lista, col, arriba] of [[S.ed.cambios || [], '#3ddc97', true], [S.ed.anclas || [], '#45c8ff', false]]) {
       for (const m of lista) {
@@ -588,3 +588,4 @@ function initMontaje() {
   ajustarVista();
 }
 window.addEventListener('resize', () => { if (S.ana) dibujarTimeline(); });
+document.addEventListener('idioma', () => { if (S.ana) dibujarTimeline(); });

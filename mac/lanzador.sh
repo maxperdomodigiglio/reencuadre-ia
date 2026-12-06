@@ -1,5 +1,5 @@
 #!/bin/bash
-# Reencuadre IA para Mac — lo que corre al abrir la app.
+# Retimorph para Mac — lo que corre al abrir la app.
 # La primera vez (o después de actualizar) abre la Terminal con la instalación. Después arranca el servidor local
 # en segundo plano y abre el editor en una ventana (Chrome si está, si no el navegador de siempre).
 # El servidor se apaga solo cuando nadie usa el editor y no hay trabajos.
@@ -7,13 +7,15 @@
 BUNDLE="$(cd "$(dirname "$0")/../.." && pwd)"
 RES="$BUNDLE/Contents/Resources"
 RAIZ="$HOME/Library/Application Support/Reencuadre IA"
+# los videos: en Películas (las instalaciones de antes del cambio de nombre siguen con su carpeta)
 DATOS="$HOME/Movies/Reencuadre IA"
+[ -d "$DATOS" ] || DATOS="$HOME/Movies/Retimorph"
 LOGS="$RAIZ/logs"
 PY="$RAIZ/env/bin/python"
 mkdir -p "$LOGS" "$DATOS/entrada" "$DATOS/salidas" "$DATOS/luts"
 
 aviso() {
-  /usr/bin/osascript -e "display dialog \"$1\" with title \"Reencuadre IA\" buttons {\"OK\"} default button 1 with icon caution" >/dev/null 2>&1
+  /usr/bin/osascript -e "display dialog \"$1\" with title \"Retimorph\" buttons {\"OK\"} default button 1 with icon caution" >/dev/null 2>&1
 }
 
 if [ "$(uname -m)" != "arm64" ] && [ "$(/usr/sbin/sysctl -n sysctl.proc_translated 2>/dev/null)" != "1" ]; then

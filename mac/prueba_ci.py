@@ -142,10 +142,13 @@ inf = ffm.info(clip)
 res = {}
 for hw in (None, "videotoolbox"):
     t = time.time()
-    hs = [hashlib.md5(b).hexdigest() for b in ffm.leer(clip, inf["ancho"], inf["alto"], "yuv420p16le", escalar=False, hw=hw)]
+    hs = [bytes(b) for b in ffm.leer(clip, inf["ancho"], inf["alto"], "yuv420p16le", escalar=False, hw=hw)]
     res[str(hw)] = (hs, time.time() - t)
 a, b = res["None"][0], res["videotoolbox"][0]
+import numpy as np
+dif = [np.abs(np.frombuffer(x, np.uint16).astype(np.int32) - np.frombuffer(y, np.uint16)) for x, y in zip(a, b) if len(x) == len(y)]
 print(json.dumps({"cuadros": len(a), "iguales_vt": sum(x == y for x, y in zip(a, b)), "cuadros_vt": len(b),
+                  "dif_max_16b": int(max(d.max() for d in dif)) if dif else None, "dif_media_16b": round(float(np.mean([d.mean() for d in dif])), 2) if dif else None,
                   "s_cpu": round(res["None"][1], 2), "s_vt": round(res["videotoolbox"][1], 2), "hw_malo": list(map(list, ffm._HW_MAL))}))
 """ % (os.path.join(RAIZ, "app"), clip)], capture_output=True, text=True)
 nota("Decodificación VideoToolbox", r.stdout.strip() or r.stderr[-800:], r.returncode != 0)

@@ -153,7 +153,7 @@ async function cargarGrafico() {
   c.stroke(); c.setLineDash([]);
   c.fillStyle = '#9aa3b2'; c.font = 11 * dpr + 'px system-ui';
   c.fillText('±' + m.toFixed(1) + '°', 6 * dpr, 13 * dpr);
-  c.fillText('zoom hasta ' + d.zoom_max.toFixed(2) + 'x', w - 110 * dpr, h - 8 * dpr);
+  c.fillText(T('zoom hasta ' + d.zoom_max.toFixed(2) + 'x'), w - 110 * dpr, h - 8 * dpr);
   // marca del tiempo de la vista previa
   const t = +$('#rngT').value;
   c.fillStyle = '#fff'; c.fillRect((t / Math.max(0.01, S.p.info.duracion)) * w - dpr, 0, 2 * dpr, h);
@@ -246,3 +246,4 @@ $('#btnAnalizar').onclick = async () => {
 };
 $('#btnVolverEditor').onclick = () => abrir(S.p.id).catch((e) => toast(e.message, true));
 window.addEventListener('resize', () => { if (!$('#vistaCorreccion').hidden) cargarGraficoMarca(); });
+document.addEventListener('idioma', () => { if (S.p && !$('#vistaCorreccion').hidden) cargarGrafico(); });

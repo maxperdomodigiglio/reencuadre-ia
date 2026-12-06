@@ -1,4 +1,4 @@
-"""Abre Reencuadre IA como una app de Windows: arranca el servidor sin consola y lo muestra en una ventana propia
+"""Abre Retimorph como una app de Windows: arranca el servidor sin consola y lo muestra en una ventana propia
 (Edge en modo aplicación). Al cerrar la ventana se apaga el servidor. Si los componentes no están instalados,
 corre instalar.cmd primero."""
 import configparser
@@ -26,7 +26,11 @@ def carpeta_datos():
     except Exception:
         d = ""
     if not d:
-        d = os.path.join(os.path.expanduser("~"), "Documents", "Reencuadre IA")
+        docs = os.path.join(os.path.expanduser("~"), "Documents")
+        # instalaciones de antes del cambio de nombre: siguen usando su carpeta
+        d = os.path.join(docs, "Reencuadre IA")
+        if not os.path.isdir(d):
+            d = os.path.join(docs, "Retimorph")
     for sub in ("entrada", "salidas", "luts"):
         os.makedirs(os.path.join(d, sub), exist_ok=True)
     return d
@@ -76,11 +80,11 @@ class Cartel:
         try:
             import tkinter as tk
             self.tk = tk.Tk()
-            self.tk.title("Reencuadre IA")
+            self.tk.title("Retimorph")
             self.tk.geometry("360x110")
             self.tk.resizable(False, False)
             self.tk.configure(bg="#0f1115")
-            self.lbl = tk.Label(self.tk, text="Abriendo Reencuadre IA…", fg="#e6e9ef", bg="#0f1115", font=("Segoe UI", 12))
+            self.lbl = tk.Label(self.tk, text="Abriendo Retimorph…", fg="#e6e9ef", bg="#0f1115", font=("Segoe UI", 12))
             self.lbl.pack(expand=True)
             ico = os.path.join(APP_DIR, "icono.ico")
             if os.path.exists(ico):
@@ -129,7 +133,7 @@ def main():
     if not (os.path.exists(PY) and os.path.exists(os.path.join(APP_DIR, "env", ".instalado"))):
         subprocess.call(["cmd", "/c", os.path.join(APP_DIR, "instalar.cmd")], cwd=APP_DIR, creationflags=CONSOLA_NUEVA)
         if not os.path.exists(os.path.join(APP_DIR, "env", ".instalado")):
-            aviso("Reencuadre IA", "Faltan componentes. Corré \"Reparar instalación\" desde el menú Inicio.")
+            aviso("Retimorph", "Faltan componentes. Corré \"Reparar instalación\" desde el menú Inicio.")
             return
     # si ya hay uno abierto, solo se abre otra ventana
     f_puerto = os.path.join(LOGS, "puerto.txt")
@@ -163,13 +167,13 @@ def main():
                 cartel.cerrar()
                 log.close()
                 cola = open(os.path.join(LOGS, "servidor.log"), encoding="utf-8", errors="replace").read()[-1500:]
-                aviso("Reencuadre IA no pudo arrancar", cola or "El servidor se cerró. Probá \"Reparar instalación\".")
+                aviso("Retimorph no pudo arrancar", cola or "El servidor se cerró. Probá \"Reparar instalación\".")
                 return
             if time.time() - t0 > 240:
                 cartel.cerrar()
-                aviso("Reencuadre IA", "El servidor tarda demasiado en arrancar. Mirá logs\\servidor.log en la carpeta de la app.")
+                aviso("Retimorph", "El servidor tarda demasiado en arrancar. Mirá logs\\servidor.log en la carpeta de la app.")
                 return
-            cartel.texto("Abriendo Reencuadre IA… %d s" % int(time.time() - t0))
+            cartel.texto("Abriendo Retimorph… %d s" % int(time.time() - t0))
             time.sleep(0.4)
         with open(f_puerto, "w") as fh:
             fh.write(str(port))
@@ -185,9 +189,9 @@ def main():
             try:
                 import tkinter as tk
                 r = tk.Tk()
-                r.title("Reencuadre IA")
+                r.title("Retimorph")
                 r.geometry("380x120")
-                tk.Label(r, text="Reencuadre IA está abierto en el navegador:\n" + url + "\n\nCerrá esta ventana para salir.",
+                tk.Label(r, text="Retimorph está abierto en el navegador:\n" + url + "\n\nCerrá esta ventana para salir.",
                          font=("Segoe UI", 10)).pack(expand=True)
                 r.mainloop()
             except Exception:
@@ -207,5 +211,5 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as e:
-        aviso("Reencuadre IA", "Error al abrir: %s" % e)
+        aviso("Retimorph", "Error al abrir: %s" % e)
         sys.exit(1)

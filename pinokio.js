@@ -1,9 +1,9 @@
-// Reencuadre IA — menú de Pinokio
-// Muestra "Instalar" la primera vez, después "Iniciar", y con la app corriendo "Abrir Reencuadre IA".
+// Retimorph — menú de Pinokio
+// Muestra "Instalar" la primera vez, después "Iniciar", y con la app corriendo "Abrir Retimorph".
 module.exports = {
   version: "3.7",
-  title: "Reencuadre IA",
-  description: "Optical flow (RIFE), reencuadre vertical con seguimiento de sujetos, estabilización con giroscopio, corrección de lente, color y 4K / ProRes",
+  title: "Retimorph",
+  description: "Advanced video processing — Reframe. Reshape. Retiming. Optical flow (RIFE), reencuadre vertical con seguimiento, estabilización con giroscopio, corrección de lente, color y 4K / ProRes",
   icon: "icon.png",
   menu: async (kernel, info) => {
     let installed = info.exists("env")
@@ -20,7 +20,7 @@ module.exports = {
         let local = info.local("start.js")
         if (local && local.url) {
           return [
-            { default: true, icon: "fa-solid fa-rocket", text: "Abrir Reencuadre IA", href: local.url },
+            { default: true, icon: "fa-solid fa-rocket", text: "Abrir Retimorph", href: local.url },
             { icon: "fa-solid fa-terminal", text: "Terminal", href: "start.js" },
             { icon: "fa-solid fa-folder-open", text: "Carpeta de entrada", href: "entrada", fs: "view" },
             { icon: "fa-solid fa-film", text: "Videos exportados", href: "salidas", fs: "view" },

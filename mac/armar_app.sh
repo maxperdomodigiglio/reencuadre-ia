@@ -1,11 +1,11 @@
 #!/bin/bash
-# Arma "Reencuadre IA.app" (liviana: Python, PyTorch y los modelos se bajan al abrirla la primera vez).
-# Uso: mac/armar_app.sh [versión]   → dist/ReencuadreIA-Mac-<versión>.zip  (y .dmg si corre en una Mac)
+# Arma "Retimorph.app" (liviana: Python, PyTorch y los modelos se bajan al abrirla la primera vez).
+# Uso: mac/armar_app.sh [versión]   → dist/Retimorph-Mac-<versión>.zip  (y .dmg si corre en una Mac)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VER="${1:-$(grep -oE 'VERSION = "[^"]+"' app/server.py | cut -d'"' -f2)}"
 OUT="dist/mac"
-APP="$OUT/Reencuadre IA.app"
+APP="$OUT/Retimorph.app"
 rm -rf "$OUT"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/reencuadre"
 
@@ -15,8 +15,8 @@ find "$APP/Contents/Resources/reencuadre/app" \( -name "__pycache__" -o -name "*
 cp requirements.txt README.md LICENSE "$APP/Contents/Resources/reencuadre/"
 echo "$VER" > "$APP/Contents/Resources/reencuadre/VERSION"
 cp mac/instalar.command "$APP/Contents/Resources/instalar.command"
-cp mac/lanzador.sh "$APP/Contents/MacOS/Reencuadre IA"
-chmod +x "$APP/Contents/MacOS/Reencuadre IA" "$APP/Contents/Resources/instalar.command"
+cp mac/lanzador.sh "$APP/Contents/MacOS/Retimorph"
+chmod +x "$APP/Contents/MacOS/Retimorph" "$APP/Contents/Resources/instalar.command"
 
 # ícono (.icns) a partir del de la web
 python3 - "$APP/Contents/Resources/icono.icns" <<'EOF'
@@ -31,12 +31,12 @@ cat > "$APP/Contents/Info.plist" <<EOF
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Reencuadre IA</string>
-  <key>CFBundleDisplayName</key><string>Reencuadre IA</string>
+  <key>CFBundleName</key><string>Retimorph</string>
+  <key>CFBundleDisplayName</key><string>Retimorph</string>
   <key>CFBundleIdentifier</key><string>io.github.maxperdomodigiglio.reencuadre-ia</string>
   <key>CFBundleVersion</key><string>$VER</string>
   <key>CFBundleShortVersionString</key><string>$VER</string>
-  <key>CFBundleExecutable</key><string>Reencuadre IA</string>
+  <key>CFBundleExecutable</key><string>Retimorph</string>
   <key>CFBundleIconFile</key><string>icono</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
@@ -50,20 +50,20 @@ cat > "$APP/Contents/Info.plist" <<EOF
 EOF
 
 mkdir -p dist
-ZIP="dist/ReencuadreIA-Mac-$VER.zip"
+ZIP="dist/Retimorph-Mac-$VER.zip"
 rm -f "$ZIP"
 if command -v ditto >/dev/null; then
   ditto -c -k --keepParent "$APP" "$ZIP"   # en Mac: el zip que hace el Finder
 else
-  (cd "$OUT" && zip -q -r -y -X "../ReencuadreIA-Mac-$VER.zip" "Reencuadre IA.app")
+  (cd "$OUT" && zip -q -r -y -X "../Retimorph-Mac-$VER.zip" "Retimorph.app")
 fi
 echo "listo: $ZIP"
 
 if command -v hdiutil >/dev/null; then
-  DMG="dist/ReencuadreIA-Mac-$VER.dmg"
+  DMG="dist/Retimorph-Mac-$VER.dmg"
   rm -f "$DMG"
   ln -s /Applications "$OUT/Aplicaciones"
-  hdiutil create -quiet -volname "Reencuadre IA $VER" -srcfolder "$OUT" -ov -format UDZO "$DMG"
+  hdiutil create -quiet -volname "Retimorph $VER" -srcfolder "$OUT" -ov -format UDZO "$DMG"
   rm "$OUT/Aplicaciones"
   echo "listo: $DMG"
 fi

@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Reencuadre IA</title>
+  <title>Retimorph</title>
   <link rel="icon" href="icon.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="barra">
-    <div class="marca"><span class="logo" aria-hidden="true"></span>Reencuadre IA</div>
+    <div class="marca" translate="no"><span class="logo" aria-hidden="true"></span>Retimorph</div>
     <label class="sr" for="selProyecto">Proyecto</label>
     <select id="selProyecto" title="Proyectos"></select>
     <button id="btnBorrar" class="chico" title="Borrar este proyecto (no borra tu video original)" hidden>🗑</button>
@@ -17,6 +17,9 @@
     <button id="btnNuevo" class="primario">+ Abrir video</button>
     <div class="espacio"></div>
     <button id="btnRed" class="chico" title="Abrir el programa desde el iPad o el celular, dentro de tu red" hidden>📱 iPad</button>
+    <div class="seg idioma" id="segIdioma" role="radiogroup" title="Idioma / Language" translate="no">
+      <span aria-hidden="true">🌐</span><button data-v="es">ES</button><button data-v="en">EN</button>
+    </div>
     <span id="chipGpu" class="chip">…</span>
   </header>
 
@@ -42,6 +45,12 @@
     <!-- Inicio / abrir video -->
     <section id="vistaInicio" class="vista">
       <div class="tarjeta inicio">
+        <div class="marca-inicio" translate="no">
+          <div class="nombre">RETIMORPH</div>
+          <div class="lema">ADVANCED VIDEO PROCESSING</div>
+          <div class="lema2">Reframe. Reshape. Retiming.</div>
+          <div class="lema3">FPV • Gyro Stabilization • Optical Flow • Color • Lens Correction</div>
+        </div>
         <h1>Optical flow, seguimiento, estabilización y color</h1>
         <p class="sub">Abrí un video: si trae giroscopio (GoPro, DJI O4…) la app lo detecta para estabilizar; también podés
           sumar un blackbox. Corregís el lente, separa las tomas, reconoce a los sujetos, elegís a quién seguir,
@@ -355,7 +364,7 @@
             <select id="selCal"><option value="maxima">Máxima</option><option value="alta" selected>Alta</option><option value="liviana">Liviana</option></select></label>
           <label class="check"><input type="checkbox" id="chkColor" checked> Aplicar el color</label>
           <label class="check"><input type="checkbox" id="chkAudio" checked> Incluir audio original <span id="lblAudio" class="sub"></span></label>
-          <label class="check" title="Mide la placa y frena un poco si pasa de 80 °C o del 95 % de uso, para que la notebook no se recaliente y se apague"><input type="checkbox" id="chkRegular" checked> Cuidar la temperatura (frena si la GPU se recalienta)</label>
+          <label class="check" title="Mide la temperatura de la placa: si se acerca a 80 °C baja el ritmo y, si sigue subiendo, hace una pausa para que se enfríe. Así la notebook no se recalienta ni se apaga."><input type="checkbox" id="chkRegular" checked> Cuidar la temperatura (frena si la GPU se recalienta)</label>
           <button id="btnRender" class="primario grande">Renderizar</button>
         </div>
 
@@ -372,6 +381,7 @@
   </main>
 
   <div id="toast" role="status" aria-live="polite"></div>
+  <script src="i18n.js"></script>
   <script src="vistagl.js"></script>
   <script src="app.js"></script>
   <script src="correccion.js"></script>

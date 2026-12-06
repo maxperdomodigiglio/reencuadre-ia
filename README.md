@@ -1,6 +1,9 @@
-# 🎬 Reencuadre IA
+# 🎬 Retimorph
 
-App local para **pasar videos horizontales a vertical** siguiendo al sujeto, con **estabilización por giroscopio**,
+**ADVANCED VIDEO PROCESSING** · *Reframe. Reshape. Retiming.*
+FPV • Gyro Stabilization • Optical Flow • Color • Lens Correction
+
+(Antes se llamaba **Reencuadre IA**.) App local para **pasar videos horizontales a vertical** siguiendo al sujeto, con **estabilización por giroscopio**,
 **corrección de lente**, **color**, **optical flow** para cámaras lentas suaves y **upscale a 4K** con IA.
 Pensada para tomas de acción (skate, FPV, deportes), donde el sujeto se mueve por todo el cuadro.
 
@@ -15,12 +18,14 @@ Pensada para tomas de acción (skate, FPV, deportes), donde el sujeto se mueve p
   aberración cromática y el viñeteo. Usa el perfil que trae el video o una base de ~9800 lentes.
 - 🎨 **Color**: espacio de la cámara (D-Log, S-Log3, V-Log, Apple Log, LogC, HLG… o el LUT `.cube` del fabricante,
   como el de D-Log M de DJI), corrección para todas las tomas o por toma (exposición, temperatura, contraste,
-  sombras/luces, saturación, ruedas lift/gamma/gain), LUT creativo, balance automático y forma de onda.
+  sombras/luces, saturación, ruedas lift/gamma/gain), LUT creativo, balance automático, histograma RGB y forma de onda.
 - 🌊 **Optical flow (RIFE)**: curva de velocidad dibujada en la línea de tiempo (rampas de cámara lenta o rápida
   justo donde querés), arreglo de rampas hechas repitiendo cuadros, 60/120 fps y cámara lenta x2/x4.
 - 🔍 **Upscale a 4K (Real-ESRGAN)** y exportación en **H.264**, **H.265 10 bits**, **ProRes 422 HQ** o **ProRes 4444**.
   Todo se procesa en coma flotante; las fuentes de 10/12 bits se leen en 16 bits.
-- ⚡ Corre en tu compu con la placa NVIDIA (CUDA + NVENC). No se sube nada a ningún servidor.
+- 🎬 **Transiciones** entre las partes del montaje: corte, fundido cruzado, a negro, a blanco y barrido.
+- 🌐 **Español o inglés**: el selector **ES / EN** de arriba cambia toda la interfaz (también desde el iPad).
+- ⚡ Corre en tu compu con la placa NVIDIA (CUDA + NVENC) o en una Mac con chip Apple. No se sube nada a ningún servidor.
 
 ---
 
@@ -28,7 +33,7 @@ Pensada para tomas de acción (skate, FPV, deportes), donde el sujeto se mueve p
 
 1. Abrí Pinokio → **Discover / Descubrir** → **Download from URL / Descargar desde URL**.
 2. Pegá: `https://github.com/maxperdomodigiglio/reencuadre-ia` → descargar.
-3. En la app: **Instalar** (baja PyTorch con CUDA y los modelos, ~4 GB, 5–15 min) → **Iniciar** → **Abrir Reencuadre IA**.
+3. En la app: **Instalar** (baja PyTorch con CUDA y los modelos, ~4 GB, 5–15 min) → **Iniciar** → **Abrir Retimorph**.
 4. Para actualizar más adelante: **Actualizar (desde GitHub)** en el menú de la app (instala también las
    dependencias nuevas).
 
@@ -37,16 +42,16 @@ análisis, el optical flow y el 4K son muy lentos. FFmpeg viene incluido (paquet
 
 ### Instalador de Windows (sin Pinokio)
 
-En [Releases](https://github.com/maxperdomodigiglio/reencuadre-ia/releases) está **ReencuadreIA-Setup-x.y.z.exe**
+En [Releases](https://github.com/maxperdomodigiglio/reencuadre-ia/releases) está **Retimorph-Setup-x.y.z.exe**
 (unos 20 MB, Windows 10/11 de 64 bits). Se instala para tu usuario (no pide administrador) y durante la instalación
 baja Python, PyTorch (con CUDA si hay placa NVIDIA; si no, la versión para procesador) y los modelos: unos 4 GB la
-primera vez, con el avance en una ventana negra. Queda **Reencuadre IA** en el menú Inicio y el escritorio: se abre en
-su propia ventana y al cerrarla se apaga. Tus videos van en **Documentos\Reencuadre IA** (`entrada`, `salidas`,
-`luts`). Si algo falla, **Reparar instalación** en el menú Inicio vuelve a revisar los componentes.
+primera vez, con el avance en una ventana negra. Queda **Retimorph** en el menú Inicio y el escritorio: se abre en
+su propia ventana y al cerrarla se apaga. Tus videos van en **Documentos\Retimorph** (`entrada`, `salidas`,
+`luts`); si ya tenías la versión anterior, se sigue usando **Documentos\Reencuadre IA** y los accesos viejos se reemplazan. Si algo falla, **Reparar instalación** en el menú Inicio vuelve a revisar los componentes.
 Como el instalador no está firmado, Windows puede mostrar "Windows protegió tu PC": *Más información* → *Ejecutar de
 todas formas*. El instalador es NSIS (`windows/reencuadre-ia.nsi`): lo compila GitHub Actions al publicar una versión
 (`git tag vX.Y.Z`, o a mano en Actions → *Instalador de Windows* → *Run workflow*), o en Linux/Windows con
-`makensis -DVERSION=1.5.1 -DUV=ruta/a/uv.exe windows/reencuadre-ia.nsi`.
+`makensis -DVERSION=1.6.0 -DUV=ruta/a/uv.exe windows/reencuadre-ia.nsi`.
 
 ### Usarlo desde el iPad o el celular (misma red)
 
@@ -58,14 +63,14 @@ tu WiFi figura como red pública, pasala a privada.
 
 ### App para Mac con chip Apple (M1 en adelante)
 
-En [Releases](https://github.com/maxperdomodigiglio/reencuadre-ia/releases) está **ReencuadreIA-Mac-x.y.z.dmg**
-(también en `.zip`). Arrastrá **Reencuadre IA** a Aplicaciones y abrila. La primera vez se abre la Terminal y baja
+En [Releases](https://github.com/maxperdomodigiglio/reencuadre-ia/releases) está **Retimorph-Mac-x.y.z.dmg**
+(también en `.zip`). Arrastrá **Retimorph** a Aplicaciones (si tenías *Reencuadre IA*, podés borrarla) y abrila. La primera vez se abre la Terminal y baja
 Python, PyTorch y los modelos (unos 1,5 GB); al terminar se abre la app sola. Usa la **GPU del chip** (Metal/MPS) para
 el seguimiento, el optical flow y el 4K, y el **motor de video del chip** (VideoToolbox) para exportar H.264, H.265
 de 10 bits y ProRes 422 HQ. El regulador frena si macOS avisa que el equipo está caliente. El editor se abre en una
 ventana de Chrome (o en tu navegador); el servidor se apaga solo a los 15 minutos sin uso. Tus videos van en
-**Películas/Reencuadre IA** (`entrada`, `salidas`, `luts`); la instalación queda en
-`~/Library/Application Support/Reencuadre IA` (borrando la carpeta `env` se reinstala).
+**Películas/Retimorph** (`entrada`, `salidas`, `luts`; si ya existía **Películas/Reencuadre IA**, se sigue usando esa);
+la instalación queda en `~/Library/Application Support/Reencuadre IA` (borrando la carpeta `env` se reinstala).
 Como la app no está firmada por Apple, la primera vez macOS no la deja abrir: andá a **Ajustes del Sistema →
 Privacidad y seguridad**, abajo de todo **Abrir de todos modos**, y confirmá. Se arma con `mac/armar_app.sh` (GitHub
 Actions la arma, la prueba en una Mac y la publica con cada versión).
@@ -113,6 +118,10 @@ Sin Pinokio ni instalador: `python -m venv env`, activar, `pip install -r requir
      - **+ Agregar del original**: abre la tira con el video original completo (en verde lo usado); arrastrás para
        elegir un tramo y **Insertar en el cursor** (para recuperar algo borrado o repetir un truco).
      - **Restaurar todo** vuelve al video entero.
+     - **Transición**: en la barra del montaje elegís *Corte*, *Fundido cruzado*, *Fundido a negro*, *Fundido a
+       blanco* o *Barrido* y su duración (0,25 a 2 s). Se aplica en cada unión entre partes: usa un poco del video que
+       quedó afuera de cada parte, así el montaje no se acorta, y el audio también hace fundido. En el editor se ve una
+       marca al pasar por la unión; la transición completa se ve en el render.
    - **Velocidad**: debajo de la línea de tiempo está la curva de velocidad (sigue al montaje: una toma duplicada
      puede ir en cámara lenta y la original a velocidad normal). Tocá la línea para poner un punto y
      arrastralo: abajo es cámara lenta (hasta 10 %), arriba más rápido (hasta 400 %). La app agrega anclas al 100 %

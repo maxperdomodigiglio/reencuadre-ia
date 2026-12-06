@@ -1,11 +1,11 @@
 @echo off
-rem Reencuadre IA - instala o repara los componentes: Python 3.11, PyTorch (CUDA si hay placa NVIDIA),
+rem Retimorph - instala o repara los componentes: Python 3.11, PyTorch (CUDA si hay placa NVIDIA),
 rem las dependencias y los modelos. Lo corre el instalador y el acceso "Reparar instalacion".
 rem Forzar: instalar.cmd cuda   /   instalar.cmd cpu
 chcp 65001 >nul
 setlocal
 cd /d "%~dp0"
-title Reencuadre IA - instalando componentes
+title Retimorph - instalando componentes
 set "APPDIR=%~dp0"
 set "UV=%APPDIR%uv.exe"
 set "UV_CACHE_DIR=%APPDIR%cache\uv"
@@ -25,7 +25,7 @@ if exist "%APPDIR%env\.instalado" del "%APPDIR%env\.instalado" >nul 2>nul
 echo ==== %date% %time% >> "%LOG%"
 
 echo.
-echo   Reencuadre IA: instalando los componentes (Python, PyTorch y los modelos).
+echo   Retimorph: instalando los componentes (Python, PyTorch y los modelos).
 echo   La primera vez baja unos 4 GB y puede tardar entre 10 y 30 minutos.
 echo   No cierres esta ventana: se cierra sola cuando termina.
 echo.
@@ -98,7 +98,7 @@ if defined NVIDIA (
 
 echo listo> "%APPDIR%env\.instalado"
 echo.
-echo   Listo. Abri Reencuadre IA desde el menu Inicio o el escritorio.
+echo   Listo. Abri Retimorph desde el menu Inicio o el escritorio.
 timeout /t 8 >nul
 exit /b 0
 

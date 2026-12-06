@@ -1,5 +1,5 @@
 #!/bin/bash
-# Reencuadre IA para Mac — instala o repara los componentes: uv, Python 3.11, PyTorch (con la GPU del chip Apple),
+# Retimorph para Mac — instala o repara los componentes: uv, Python 3.11, PyTorch (con la GPU del chip Apple),
 # las dependencias y los modelos. Lo abre la app sola la primera vez o cuando cambian las dependencias.
 RAIZ="$HOME/Library/Application Support/Reencuadre IA"
 cd "$RAIZ" || exit 1
@@ -14,7 +14,7 @@ PY="$RAIZ/env/bin/python"
 LOG="$RAIZ/logs/instalacion.txt"
 echo "==== $(date)" >> "$LOG"
 clear
-printf '\n  Reencuadre IA: instalando los componentes (Python, PyTorch y los modelos).\n'
+printf '\n  Retimorph: instalando los componentes (Python, PyTorch y los modelos).\n'
 printf '  La primera vez baja unos 1,5 GB y puede tardar entre 5 y 15 minutos.\n'
 printf '  No cierres esta ventana: cuando termina, la app se abre sola.\n\n'
 
@@ -59,7 +59,7 @@ echo "[5/5] Modelos (YOLO, RIFE, Real-ESRGAN)"
 
 "$PY" -c "import torch; print('torch', torch.__version__, 'mps', torch.backends.mps.is_available())" >> "$LOG" 2>&1
 /usr/bin/shasum "$RAIZ/requirements.txt" | cut -d' ' -f1 > "$RAIZ/env/.instalado"
-printf '\n  Listo. Abriendo Reencuadre IA...\n'
+printf '\n  Listo. Abriendo Retimorph...\n'
 B="$(cat "$RAIZ/bundle.txt" 2>/dev/null)"
 [ -n "$B" ] && [ -z "$REENCUADRE_SIN_ABRIR" ] && /usr/bin/open "$B"
 sleep 3

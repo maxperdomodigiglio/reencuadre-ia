@@ -1,5 +1,5 @@
 'use strict';
-/* Reencuadre IA — editor */
+/* Retimorph — editor */
 const $ = (s) => document.querySelector(s);
 const CLASE = { 0: 'persona', 1: 'bici', 2: 'auto', 3: 'moto', 5: 'colectivo', 7: 'camión', 8: 'bote', 16: 'perro', 17: 'caballo',
   30: 'esquís', 31: 'snowboard', 32: 'pelota', 36: 'skate', 37: 'surf' };
@@ -423,7 +423,7 @@ function dibujarOverlay(r) {
       c.strokeStyle = hv ? '#ffd166' : on ? '#3ddc97' : 'rgba(255,255,255,0.55)';
       c.strokeRect(x1 * s, y1 * s, (x2 - x1) * s, (y2 - y1) * s);
       if (on || hv || (x2 - x1) * s > 26) {
-        const txt = (CLASE[cls] || '') + ' ' + idCorto(gid);
+        const txt = T((CLASE[cls] || '') + ' ' + idCorto(gid));
         const tw = c.measureText(txt).width + 8;
         c.fillStyle = on ? '#3ddc97' : hv ? '#ffd166' : 'rgba(0,0,0,0.6)';
         c.fillRect(x1 * s, y1 * s - 16 * (window.devicePixelRatio || 1), tw, 16 * (window.devicePixelRatio || 1));

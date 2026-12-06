@@ -1,4 +1,4 @@
-"""Motor de Reencuadre IA."""
+"""Motor de Retimorph (antes Reencuadre IA)."""
 import os
 
 # Mac con chip Apple: lo que PyTorch todavía no tenga en la GPU (MPS) corre en el procesador en vez de fallar.

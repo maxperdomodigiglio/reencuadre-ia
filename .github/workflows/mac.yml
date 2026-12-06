@@ -1,6 +1,6 @@
 name: App para Mac
 
-# Arma "Reencuadre IA.app" (chip Apple), la instala y la prueba en una Mac de GitHub, y con cada etiqueta vX.Y.Z
+# Arma "Retimorph.app" (chip Apple), la instala y la prueba en una Mac de GitHub, y con cada etiqueta vX.Y.Z
 # la publica en Releases junto al instalador de Windows. También a mano: Actions → App para Mac → Run workflow.
 on:
   push:
@@ -34,7 +34,7 @@ jobs:
           REENCUADRE_SIN_ABRIR: "1"
         run: |
           RAIZ="$HOME/Library/Application Support/Reencuadre IA"
-          RES="dist/mac/Reencuadre IA.app/Contents/Resources"
+          RES="dist/mac/Retimorph.app/Contents/Resources"
           mkdir -p "$RAIZ"
           cp -R "$RES/reencuadre/app" "$RAIZ/app"
           cp "$RES/reencuadre/requirements.txt" "$RES/instalar.command" "$RAIZ/"
@@ -48,7 +48,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ReencuadreIA-Mac-${{ env.VERSION }}
+          name: Retimorph-Mac-${{ env.VERSION }}
           path: |
             dist/*.dmg
             dist/*.zip

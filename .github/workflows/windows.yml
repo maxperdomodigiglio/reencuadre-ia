@@ -35,7 +35,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ReencuadreIA-Setup-${{ env.VERSION }}
+          name: Retimorph-Setup-${{ env.VERSION }}
           path: dist/*.exe
 
       - name: Publicar en Releases
@@ -43,12 +43,12 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*.exe
-          name: Reencuadre IA ${{ env.VERSION }}
+          name: Retimorph ${{ env.VERSION }}
           body: |
-            Instalador de Windows (10 u 11, 64 bits). Bajá **ReencuadreIA-Setup-${{ env.VERSION }}.exe** y ejecutalo.
+            Instalador de Windows (10 u 11, 64 bits). Bajá **Retimorph-Setup-${{ env.VERSION }}.exe** y ejecutalo.
             Durante la instalación se bajan Python, PyTorch (con CUDA si tenés placa NVIDIA) y los modelos: unos 4 GB la primera vez.
             Si Windows muestra "Windows protegió tu PC": "Más información" → "Ejecutar de todas formas" (el instalador no está firmado).
 
-            **Mac con chip Apple (M1 en adelante):** bajá **ReencuadreIA-Mac-${{ env.VERSION }}.dmg**, arrastrá la app a Aplicaciones y abrila.
+            **Mac con chip Apple (M1 en adelante):** bajá **Retimorph-Mac-${{ env.VERSION }}.dmg**, arrastrá la app a Aplicaciones y abrila.
             La primera vez macOS no la deja abrir porque no está firmada: Ajustes del Sistema → Privacidad y seguridad → "Abrir de todos modos".
             Después se abre la Terminal, baja Python, PyTorch y los modelos (unos 1,5 GB) y la app se abre sola.

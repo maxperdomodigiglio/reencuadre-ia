@@ -48,13 +48,17 @@ def es_mps(dev):
     return str(dev).startswith("mps")
 
 
-def media_precision(dev):
-    """float16 para las redes (RIFE, Real-ESRGAN): en CUDA siempre; en Mac (MPS) también, salvo
-    REENCUADRE_MPS_FP16=0 (la prueba en una Mac compara contra float32)."""
+def media_precision(dev, red="esrgan"):
+    """float16 para las redes en CUDA siempre. En Mac (MPS), según la prueba en una Mac contra float32: Real-ESRGAN
+    en float16 da lo mismo (dif. máx. 0,005); RIFE en float16 se aparta mucho en algunos píxeles (dif. máx. 0,9), así
+    que va en float32. REENCUADRE_MPS_FP16=0 / 1 fuerza float32 / float16 en las dos."""
     if es_cuda(dev):
         return True
     if es_mps(dev):
-        return os.environ.get("REENCUADRE_MPS_FP16", "1") != "0"
+        forzado = os.environ.get("REENCUADRE_MPS_FP16")
+        if forzado in ("0", "1"):
+            return forzado == "1"
+        return red != "rife"
     return False
 
 
@@ -88,11 +92,16 @@ def bloque_ia(dev):
 
 
 def decodificador_hw():
-    """Decodificación de video con la placa: NVDEC en NVIDIA, VideoToolbox en Mac (REENCUADRE_HWDEC=0 la apaga)."""
-    if os.environ.get("REENCUADRE_HWDEC", "1") == "0":
+    """Decodificación de video con la placa: NVDEC en NVIDIA (REENCUADRE_HWDEC=0 la apaga). En Mac, VideoToolbox
+    solo con REENCUADRE_HWDEC=1: en la prueba en una Mac no fue más rápido que el procesador (que ya decodifica por
+    adelantado en otro hilo) y los cuadros no salieron idénticos."""
+    hw = os.environ.get("REENCUADRE_HWDEC", "")
+    if hw == "0":
         return None
     d = dispositivo()
-    return "cuda" if es_cuda(d) else "videotoolbox" if es_mps(d) else None
+    if es_cuda(d):
+        return "cuda"
+    return "videotoolbox" if es_mps(d) and hw == "1" else None
 
 
 def vaciar():

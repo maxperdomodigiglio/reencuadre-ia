@@ -1,4 +1,4 @@
-# Reencuadre IA — dependencias (binarios precompilados para Windows, macOS y Linux, Python 3.11)
+# Retimorph — dependencias (binarios precompilados para Windows, macOS y Linux, Python 3.11)
 # PyTorch con CUDA lo instala torch.js (después de esto), según la placa.
 
 # Servidor local del editor

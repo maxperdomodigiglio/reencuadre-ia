@@ -1,0 +1,450 @@
+'use strict';
+/* Idioma de la interfaz: español (el original) o inglés.
+   La interfaz está escrita en español. En inglés, este archivo traduce en el lugar los textos y los atributos
+   (title, placeholder, aria-label, alt) del DOM, también los que la app agrega o cambia después (MutationObserver),
+   los avisos del servidor (progreso de los trabajos, errores) y los textos que se dibujan en los canvas (T()).
+   Volver a español restaura los textos originales. La elección se guarda en el servidor (preferencias.json), así que
+   vale también desde el iPad, y en el navegador para que la página arranque ya en el idioma elegido. */
+const I18N = (() => {
+  // ---------------------------------------------------------------- textos fijos (español normalizado -> inglés)
+  const D = {
+    // barra y diálogo del iPad
+    'Proyecto': 'Project', 'Proyectos': 'Projects', '— Proyectos —': '— Projects —',
+    'Borrar este proyecto (no borra tu video original)': 'Delete this project (your original video is not deleted)',
+    'Lente, giroscopio y relación de aspecto': 'Lens, gyro and aspect ratio',
+    '⚙ Corrección': '⚙ Correction', '+ Abrir video': '+ Open video',
+    'Abrir el programa desde el iPad o el celular, dentro de tu red': 'Open the app from an iPad or phone on your network',
+    'Idioma / Language': 'Language / Idioma',
+    'Abrir desde el iPad o el celular': 'Open from an iPad or phone',
+    'Mientras el programa esté abierto en esta PC, lo podés usar desde otro dispositivo conectado a la misma red (el mismo WiFi). Todo pasa dentro de tu red: desde internet no se puede entrar.':
+      'While the app is open on this computer, you can use it from another device on the same network (the same WiFi). Everything stays inside your network: it cannot be reached from the internet.',
+    'Permitir el acceso desde otros dispositivos de esta red': 'Allow access from other devices on this network',
+    'Código QR para abrir el programa': 'QR code to open the app',
+    'Escaneá el código con la': 'Scan the code with the', 'cámara del iPad': 'iPad camera',
+    'y tocá el enlace. Queda guardado: la próxima vez entrás directo con': 'and tap the link. It is remembered: next time go straight to',
+    'El código trae una clave: alguien más en tu WiFi sin el código no puede entrar.': 'The code carries a key: someone else on your WiFi without the code cannot get in.',
+    'Cambiar la clave': 'Change the key',
+    '(los dispositivos ya conectados tienen que escanear de nuevo).': '(devices already connected will have to scan again).',
+    '¿No carga? En Windows, cuando aparezca el aviso del Firewall para Python, tocá': "Doesn't load? On Windows, when the Firewall prompt for Python appears, choose",
+    'Permitir': 'Allow', '. Si tu WiFi figura como red': '. If your WiFi is set as a', 'pública': 'public',
+    ', cambiala a': ' network, change it to', 'privada': 'private',
+    '(Configuración → Red e Internet → WiFi → tu red).': '(Settings → Network & Internet → WiFi → your network).',
+    'Cerrar': 'Close', 'activo': 'on',
+    'Clave nueva: escaneá el código otra vez desde el iPad': 'New key: scan the code again from the iPad',
+
+    // inicio
+    'Optical flow, seguimiento, estabilización y color': 'Optical flow, tracking, stabilization and color',
+    'Abrí un video: si trae giroscopio (GoPro, DJI O4…) la app lo detecta para estabilizar; también podés sumar un blackbox. Corregís el lente, separa las tomas, reconoce a los sujetos, elegís a quién seguir, hacés el color y renderizás en 9:16 (o 4:5, 1:1) con cámaras lentas suaves, en 4K y hasta ProRes.':
+      'Open a video: if it carries gyro data (GoPro, DJI O4…) the app detects it to stabilize; you can also add a blackbox log. Correct the lens, the app splits the shots and recognizes the subjects, you pick who to follow, grade the color and render in 9:16 (or 4:5, 1:1) with smooth slow motion, in 4K and up to ProRes.',
+    'Videos en la carpeta': 'Videos in the folder',
+    'Copiá tus videos ahí (en Pinokio: menú': 'Copy your videos there (in Pinokio: menu', ') y aparecen acá.': ') and they show up here.',
+    'No hay videos en la carpeta de entrada.': 'There are no videos in the input folder.',
+    'O pegá la ruta del archivo': 'Or paste the file path', 'Ruta del video': 'Video path', 'Abrir': 'Open',
+    'O subilo desde el navegador': 'Or upload it from the browser',
+    'Soltá un video acá o tocá para elegir': 'Drop a video here or tap to choose',
+    'Falló la subida': 'Upload failed',
+
+    // corrección
+    'Vista previa de la corrección': 'Correction preview', 'Calculando…': 'Calculating…', 'Vista': 'View',
+    'Corregido': 'Corrected', 'Original': 'Original', 'Momento del video': 'Video position',
+    'Corrección aplicada en cada momento:': 'Correction applied over time:', 'cabeceo': 'pitch', 'guiñada': 'yaw',
+    'rollo': 'roll', '(línea punteada)': '(dotted line)', 'Cancelar': 'Cancel', 'Analizar video': 'Analyze video',
+    'Volver a analizar con esta corrección': 'Analyze again with this correction', 'Volver al editor': 'Back to the editor',
+    'Cambiaste la corrección desde el último análisis: para usarla hay que volver a analizar (la edición de tomas y recortes se mantiene).':
+      'You changed the correction since the last analysis: analyze again to use it (your shot and cut edits are kept).',
+    'El análisis aplica esta corrección, crea la vista previa, separa las tomas, detecta cuadros repetidos y reconoce a cada sujeto. Con GPU tarda más o menos lo que dura el video.':
+      'The analysis applies this correction, creates the preview, splits the shots, detects repeated frames and recognizes every subject. With a GPU it takes about as long as the video.',
+    'Giroscopio y estabilización': 'Gyro and stabilization', 'Subir archivo de giroscopio': 'Upload gyro file',
+    'Quitar archivo': 'Remove file',
+    'Blackbox (.bbl/.bfl), .gcsv, .csv o un video con giroscopio. Si tu cámara lo guarda dentro del MP4 (GoPro, DJI O4, Insta360) ya lo detecta solo.':
+      'Blackbox (.bbl/.bfl), .gcsv, .csv or a video with gyro data. If your camera stores it inside the MP4 (GoPro, DJI O4, Insta360) it is detected automatically.',
+    'Estabilizar con el giroscopio': 'Stabilize with the gyro', 'Sincronizar': 'Sync', 'Suavizado': 'Smoothing',
+    'Seguir giros rápidos': 'Follow fast turns', 'Bloqueo de horizonte': 'Horizon lock', 'Ajuste de rollo': 'Roll adjustment',
+    'Zoom máximo': 'Max zoom', 'Suavidad del zoom': 'Zoom smoothness', 'Zoom para que no se vean bordes': 'Zoom to hide the borders',
+    'Según el recuadro vertical (más estabilidad)': 'Based on the vertical crop (more stability)',
+    'Automático (cuadro completo)': 'Automatic (full frame)', 'Fijo (el máximo del clip)': 'Fixed (the clip maximum)',
+    'Sin zoom (pueden verse bordes)': 'No zoom (borders may show)', 'Rolling shutter (lectura del sensor, ms)': 'Rolling shutter (sensor readout, ms)',
+    'del perfil': 'from profile', 'sin dato (0 = no corrige)': 'no data (0 = no correction)',
+    'Lente': 'Lens', 'Perfil': 'Profile', 'Sin perfil': 'No profile', 'El que trae el video': 'The one in the video',
+    'El que trae el video (este no trae)': 'The one in the video (this one has none)',
+    'Base de perfiles (Gyroflow, 9800 lentes)': 'Profile database (Gyroflow, 9800 lenses)',
+    'Genérico (elegís el campo de visión)': 'Generic (you choose the field of view)',
+    'Buscar: GoPro HERO12 Wide, DJI O4, Caddx…': 'Search: GoPro HERO12 Wide, DJI O4, Caddx…', 'Buscar lente': 'Search lens',
+    'Tipo': 'Type', 'Ojo de pez': 'Fisheye', 'Rectilíneo (normal)': 'Rectilinear (normal)',
+    'Campo de visión horizontal': 'Horizontal field of view', 'Corregir ojo de pez': 'Fisheye correction', 'Zoom del lente': 'Lens zoom',
+    'Ajustar para que no queden bordes': 'Fit so no borders remain', 'Relación de aspecto': 'Aspect ratio', 'Estirar 4:3 a 16:9': 'Stretch 4:3 to 16:9',
+    'Estirado no lineal (centro sin deformar)': 'Non-linear stretch (undistorted center)', 'El video ya es 16:9 o más ancho.': 'The video is already 16:9 or wider.',
+    'Aberración cromática y viñeteo': 'Chromatic aberration and vignetting', 'Auto': 'Auto', 'Rojo': 'Red', 'Azul': 'Blue', 'Viñeteo': 'Vignetting',
+    'Sin perfil: el lente no se corrige.': 'No profile: the lens is not corrected.', 'oficial': 'official', '(oficial)': '(official)',
+    'No encontré perfiles con esa búsqueda.': 'No profiles match that search.',
+    'Giroscopio encontrado': 'Gyro data found', 'Orientación de la cámara encontrada (cuaterniones)': 'Camera orientation found (quaternions)',
+    '(dentro del video)': '(inside the video)', 'con la vertical de la cámara (horizonte real)': 'with the camera vertical (true horizon)',
+    'con acelerómetro (horizonte real)': 'with accelerometer (true horizon)',
+    'sin acelerómetro: el horizonte se nivela respecto del promedio': 'no accelerometer: the horizon is leveled against the average',
+    'Por eso la estabilización con el giroscopio viene apagada: sobre un video ya estabilizado, el giroscopio lo movería de más. Activala solo si grabaste sin la estabilización de la cámara.':
+      "That's why gyro stabilization starts off: on an already stabilized video the gyro would over-correct it. Turn it on only if you recorded without the camera's stabilization.",
+    'Modo del lente anotado por la cámara:': 'Lens mode recorded by the camera:',
+    'Este video no trae giroscopio.': 'This video has no gyro data.',
+    'Si tenés el blackbox o el archivo del giroscopio, subilo.': 'If you have the blackbox or gyro file, upload it.',
+    'Sin sincronizar (se hace solo al analizar)': 'Not synced (done automatically when analyzing)',
+    'Giroscopio cargado: tocá Sincronizar (o analizá directamente)': 'Gyro loaded: tap Sync (or just analyze)',
+    'Sincronizando: midiendo el movimiento del video…': 'Syncing: measuring the motion in the video…',
+    'Midiendo la aberración…': 'Measuring the aberration…',
+
+    // editor
+    'La corrección cambió desde el análisis: el render usa la del análisis.': 'The correction changed since the analysis: the render uses the analyzed one.',
+    'Ir a corrección': 'Go to correction',
+    'Video: tocá un sujeto para seguirlo desde ese momento, o arrastrá el recuadro para corregirlo': 'Video: tap a subject to follow it from that moment, or drag the crop to correct it',
+    'Inicio de la toma (Inicio)': 'Start of the shot (Home)', 'Cuadro anterior (←)': 'Previous frame (←)', 'Reproducir (espacio)': 'Play (space)',
+    'Cuadro siguiente (→)': 'Next frame (→)', 'Toma siguiente (Fin)': 'Next shot (End)', 'sujetos': 'subjects', 'sonido': 'sound', 'sin color': 'no color',
+    'Tocá a alguien = seguirlo desde acá · arrastrá el recuadro = corregir': 'Tap someone = follow from here · drag the crop = correct',
+    'Cortar en el cursor (S)': 'Split at the playhead (S)', '✂ Cortar en el cursor': '✂ Split at playhead',
+    'Pegar lo copiado en el cursor (Ctrl+V)': 'Paste at the playhead (Ctrl+V)', 'Pegar': 'Paste', 'Deshacer (Ctrl+Z)': 'Undo (Ctrl+Z)',
+    '↶ Deshacer': '↶ Undo', 'Rehacer (Ctrl+Shift+Z)': 'Redo (Ctrl+Shift+Z)',
+    'Zoom de la línea de tiempo (también Ctrl + rueda)': 'Timeline zoom (also Ctrl + wheel)', 'Zoom de la línea de tiempo': 'Timeline zoom',
+    'Ver todo el montaje': 'Show the whole edit', 'Ver todo': 'Fit all',
+    'Transición en cada unión del montaje (se ve completa en el render)': 'Transition at every cut of the edit (fully visible in the render)',
+    'Transición': 'Transition', 'Corte': 'Cut', 'Fundido cruzado': 'Cross dissolve', 'Fundido a negro': 'Dip to black',
+    'Fundido a blanco': 'Dip to white', 'Barrido': 'Wipe', 'Duración de la transición': 'Transition length', 'se ve en el render': 'shown in the render',
+    'Elegir un tramo del video original y agregarlo': 'Pick a range of the original video and add it', '+ Agregar del original': '+ Add from original',
+    'Volver al video original completo': 'Back to the full original video', 'Restaurar todo': 'Restore all',
+    'Original completo (en verde lo que ya está en el montaje). Arrastrá para elegir un tramo y tocá': 'Full original (green = already in the edit). Drag to pick a range and tap',
+    'Insertar': 'Insert', ': se agrega donde está el cursor.': ': it is added at the playhead.', 'Video original completo': 'Full original video',
+    'Insertar en el cursor': 'Insert at playhead',
+    'Tocá una toma o arrastrá sobre el montaje para seleccionar un tramo y borrarlo, duplicarlo o copiarlo.': 'Tap a shot or drag over the edit to select a range and delete, duplicate or copy it.',
+    'Montaje: regla de arriba = mover el cursor; abajo: clic = seleccionar la toma, arrastrar = seleccionar un tramo': 'Edit: top ruler = move the playhead; below: click = select the shot, drag = select a range',
+    'Borrar la selección (Supr)': 'Delete the selection (Del)', '🗑 Borrar': '🗑 Delete', 'Duplicar a continuación (Ctrl+D)': 'Duplicate right after (Ctrl+D)',
+    'Duplicar': 'Duplicate', 'Copiar (Ctrl+C)': 'Copy (Ctrl+C)', 'Copiar': 'Copy', 'Quitar la selección (Esc)': 'Clear the selection (Esc)',
+    'Vista general del montaje: arrastrá el recuadro para moverte, sus bordes para el zoom': 'Edit overview: drag the box to move, its edges to zoom',
+    'Velocidad': 'Speed',
+    'Tocá la línea para poner un punto y arrastralo: arriba más rápido, abajo cámara lenta (con optical flow). Doble clic borra el punto.':
+      'Tap the line to add a point and drag it: up = faster, down = slow motion (with optical flow). Double-click removes the point.',
+    'Forma de las rampas': 'Ramp shape', 'Rampas suaves': 'Smooth ramps', 'Rampas lineales': 'Linear ramps', 'Restablecer': 'Reset',
+    'Curva de velocidad': 'Speed curve', 'Velocidad normal en todo el video': 'Normal speed for the whole video',
+    '(con curva de velocidad se exporta sin audio)': '(with a speed curve the export has no audio)',
+    'Vista vertical': 'Vertical view', 'Este cuadro no está en el montaje': 'This frame is not in the edit', 'Formato': 'Format', 'Medidor': 'Scope',
+    'Sin medidor': 'No scope', 'Histograma': 'Histogram', 'Forma de onda': 'Waveform', 'Forma de onda de luminancia': 'Luma waveform',
+    'Filtros · tocá uno para aplicarlo (se ven sobre el espacio de la cámara elegido: D-Log, S-Log…)': 'Filters · tap one to apply it (previewed on the chosen camera space: D-Log, S-Log…)',
+    'Controles': 'Controls', 'Encuadre': 'Framing', 'Color': 'Color', 'Exportar': 'Export', 'Toma': 'Shot', 'Modo de encuadre': 'Framing mode',
+    'Automático': 'Automatic', 'Seguir sujeto': 'Follow subject', 'Centrado': 'Centered', 'Fijo': 'Fixed', 'Usar el recuadro de este momento': 'Use the crop at this moment',
+    'Sujetos en esta toma (tocá uno para seguirlo toda la toma):': 'Subjects in this shot (tap one to follow it the whole shot):', 'incluir vehículos': 'include vehicles',
+    'Tamaño del sujeto': 'Subject size', 'Altura en el cuadro': 'Height in frame', 'Suavidad': 'Smoothness', 'Cambios dentro de la toma:': 'Changes within the shot:',
+    'No se reconocieron sujetos en esta toma.': 'No subjects were recognized in this shot.', 'desde acá': 'from here',
+    'Seguir desde el momento actual': 'Follow from the current moment', 'Volver a automático': 'Back to automatic', 'Recuadro corregido a mano': 'Crop corrected by hand',
+    'Ninguno. Tocá a alguien en el video para seguirlo desde ese momento, o arrastrá el recuadro.': 'None. Tap someone in the video to follow them from that moment, or drag the crop.',
+    'Quitar': 'Remove', 'No hay sujetos reconocidos en esta toma': 'No recognized subjects in this shot', 'Ese sujeto es de otra toma': 'That subject belongs to another shot',
+    'Perspectiva del recuadro': 'Crop perspective', 'Que el sujeto no se deforme cuando va por el borde': 'Keep the subject undistorted near the edges',
+    'En un gran angular, lo que está cerca del borde sale estirado a lo ancho. Con esto, el recuadro se toma de una versión del cuadro "des-estirada": el sujeto conserva sus proporciones aunque vaya por el borde, sin zoom ni bordes negros. Las verticales y el horizonte siguen rectos.':
+      'With a wide-angle lens, whatever is near the edge looks stretched sideways. With this, the crop is taken from an "un-stretched" version of the frame: the subject keeps its proportions even at the edge, with no zoom and no black borders. Verticals and the horizon stay straight.',
+    'Intensidad': 'Strength', 'Campo de visión del video': 'Video field of view',
+    'Este video no trae los datos del lente (por ejemplo, porque ya viene estabilizado con Gyroflow). Ajustá el campo de visión hasta que el sujeto se vea natural en el borde: unos 100° para DJI O4 o GoPro ya estabilizados, unos 75° para un celular. Si tenés el video original de la cámara, abrilo a ese: trae el lente y el giroscopio.':
+      "This video has no lens data (for example, because it was already stabilized in Gyroflow). Adjust the field of view until the subject looks natural at the edge: about 100° for an already stabilized DJI O4 or GoPro, about 75° for a phone. If you have the camera's original video, open that one instead: it carries the lens and the gyro.",
+
+    // color
+    'Balance de blancos automático en este cuadro': 'Automatic white balance on this frame', 'Balance auto': 'Auto balance',
+    'Espacio de la cámara (entrada)': 'Camera space (input)', 'LUT de entrada': 'Input LUT', 'Subir LUT .cube': 'Upload .cube LUT',
+    'También podés copiarlos en la carpeta': 'You can also copy them into the folder', 'Qué tomas cambia': 'Which shots it changes',
+    'Todas las tomas': 'All shots', 'Solo esta toma': 'This shot only', 'LUT creativo': 'Creative LUT', 'Mezcla del LUT': 'LUT mix',
+    'Copiar el color de esta toma a todas': "Copy this shot's color to all", 'Ninguno': 'None', 'Cambia todas las tomas.': 'Changes all shots.',
+    'Exposición': 'Exposure', 'Temperatura': 'Temperature', 'Tinte (verde ↔ magenta)': 'Tint (green ↔ magenta)', 'Contraste': 'Contrast',
+    'Sombras': 'Shadows', 'Luces': 'Highlights', 'Saturación': 'Saturation', 'Lift (sombras)': 'Lift (shadows)', 'Gamma (medios)': 'Gamma (midtones)',
+    'Gain (luces)': 'Gain (highlights)', 'Arrastrá para teñir; doble clic = neutro': 'Drag to tint; double-click = neutral',
+    'Todas las tomas usan ahora este color': 'All shots now use this color',
+    'Natural': 'Natural', 'Vivo': 'Vivid', 'Cálido': 'Warm', 'Frío': 'Cool', 'Cine': 'Cinema', 'Hora dorada': 'Golden hour', 'Película': 'Film',
+    'Dramático': 'Dramatic', 'Suave': 'Soft', 'Desaturado': 'Desaturated', 'Blanco y negro': 'Black and white',
+    'Rec.709 (normal, sin log)': 'Rec.709 (normal, no log)', 'LUT de entrada (.cube)': 'Input LUT (.cube)',
+
+    // exportar y trabajos
+    'Resolución': 'Resolution', 'Upscale a 4K': 'Upscale to 4K', 'IA · Real-ESRGAN (más nítido)': 'AI · Real-ESRGAN (sharper)', 'Rápido · bicúbico': 'Fast · bicubic',
+    'Optical flow en cámaras lentas con cuadros repetidos': 'Optical flow on slow motion with repeated frames', '(no se detectaron)': '(none detected)',
+    'Cuadros por segundo': 'Frames per second', 'Igual que el original': 'Same as the original', 'Cámara lenta de todo el video': 'Slow motion for the whole video',
+    'No (solo la curva de velocidad)': 'No (speed curve only)', 'Encoder': 'Encoder', 'Calidad': 'Quality', 'Máxima': 'Maximum', 'Alta': 'High', 'Liviana': 'Light',
+    'Aplicar el color': 'Apply the color', 'Incluir audio original': 'Include original audio',
+    'Mide la temperatura de la placa: si se acerca a 80 °C baja el ritmo y, si sigue subiendo, hace una pausa para que se enfríe. Así la notebook no se recalienta ni se apaga.':
+      'Watches the GPU temperature: near 80 °C it slows down, and if it keeps rising it pauses to cool off, so the laptop does not overheat and shut down.',
+    'Cuidar la temperatura (frena si la GPU se recalienta)': 'Protect temperature (slows down if the GPU overheats)', 'Renderizar': 'Render',
+    'Trabajos': 'Jobs', 'Nada en curso.': 'Nothing running.', 'Videos exportados': 'Exported videos', 'Todavía no exportaste nada.': "You haven't exported anything yet.",
+    'Render en cola': 'Render queued', 'Análisis listo': 'Analysis done', 'Análisis': 'Analysis', 'Sincronizar giroscopio': 'Sync gyro',
+    'en cola': 'queued', 'corriendo': 'running', 'listo': 'done', 'cancelado': 'cancelled', 'error': 'error', 'en pausa': 'paused',
+    'Ver / descargar': 'View / download', 'Mostrar en carpeta': 'Show in folder', '▶ Seguir': '▶ Resume', '⏸ Pausar': '⏸ Pause',
+    'Sigue desde donde quedó': 'Continues where it left off',
+    'Frena el trabajo para que la PC descanse y se enfríe; no se pierde nada': 'Pauses the job so the computer can rest and cool down; nothing is lost',
+    'Retomar': 'Resume', 'Descartar': 'Discard', 'Retomando el render': 'Resuming the render',
+    'Cambiaste la edición después: si retomás, empieza de cero con la edición nueva.': 'You changed the edit afterwards: resuming starts over with the new edit.',
+    'Se cortó antes de terminar. Retomar sigue desde donde quedó.': 'It stopped before finishing. Resume continues where it left off.',
+    '¿Descartar lo que ya estaba renderizado? Se borra y el próximo render empieza de cero.': 'Discard what was already rendered? It is deleted and the next render starts from scratch.',
+    'Sin GPU (CPU, lento)': 'No GPU (CPU, slow)',
+    'PyTorch quedó instalado sin CUDA. Cerrá la app y corré el instalador nuevo (o «Reparar instalación» del menú Inicio).': 'PyTorch was installed without CUDA. Close the app and run the new installer (or "Repair installation" from the Start menu).',
+    'PyTorch quedó instalado sin CUDA. En Pinokio: Reset y después Install.': 'PyTorch was installed without CUDA. In Pinokio: Reset and then Install.',
+    'Python quedó instalado en versión Intel (Rosetta) y así no puede usar la GPU del chip Apple. Reinstalá la app.': 'Python was installed as the Intel (Rosetta) version, so it cannot use the Apple chip GPU. Reinstall the app.',
+    'PyTorch no puede usar la GPU del chip Apple (Metal). Actualizá macOS y reinstalá la app.': 'PyTorch cannot use the Apple chip GPU (Metal). Update macOS and reinstall the app.',
+    'Forzado a procesador (REENCUADRE_GPU=cpu).': 'Forced to CPU (REENCUADRE_GPU=cpu).',
+    'No encontré una GPU compatible: todo corre en el procesador.': 'No compatible GPU found: everything runs on the CPU.',
+    'La IA (seguimiento, optical flow, 4K) corre en la GPU del chip Apple con Metal; el video se exporta con VideoToolbox.': 'The AI (tracking, optical flow, 4K) runs on the Apple chip GPU with Metal; the video is exported with VideoToolbox.',
+    'NVENC H.265 (GPU)': 'NVENC H.265 (GPU)', 'VideoToolbox H.265 (chip de la Mac)': 'VideoToolbox H.265 (Mac chip)', 'VideoToolbox H.264 (chip de la Mac)': 'VideoToolbox H.264 (Mac chip)',
+    'x264 (CPU, máxima compatibilidad)': 'x264 (CPU, maximum compatibility)', 'con audio': 'with audio',
+
+    // avisos del montaje
+    'No se puede borrar todo el video': "You can't delete the whole video", 'El cursor ya está en un corte': 'The playhead is already on a cut',
+    'Primero seleccioná un tramo arrastrando sobre la línea de tiempo': 'First select a range by dragging on the timeline', 'No hay nada copiado': 'Nothing copied',
+    'Seleccioná el tramo a duplicar': 'Select the range to duplicate', 'Duplicado: la copia quedó seleccionada': 'Duplicated: the copy is selected',
+    'Seleccioná un tramo arrastrando sobre la línea de tiempo': 'Select a range by dragging on the timeline', 'Deshecho': 'Undone', 'Rehecho': 'Redone',
+    'Tramo del original agregado en el cursor (queda seleccionado)': 'Range from the original added at the playhead (it stays selected)',
+    'Montaje restaurado al video original completo (Ctrl+Z para volver)': 'Edit restored to the full original video (Ctrl+Z to go back)',
+    'Regla de arriba: mover el cursor': 'Top ruler: move the playhead', 'Clic en el video: seleccionar la toma': 'Click on the video: select the shot',
+    'Arrastrar: seleccionar un tramo': 'Drag: select a range', 'Ctrl + rueda: zoom': 'Ctrl + wheel: zoom', 'Rueda: desplazar': 'Wheel: scroll',
+
+    // servidor: progreso y errores
+    'Esperando turno…': 'Waiting in queue…', 'Preparando la corrección…': 'Preparing the correction…', 'Preparando modelos y corrección…': 'Preparing models and correction…',
+    'Listo': 'Done', 'Cancelado': 'Cancelled', 'En pausa: tocá Seguir para continuar': 'Paused: tap Resume to continue',
+    'Creando vista previa liviana…': 'Creating a light preview…', 'Terminando la vista previa…': 'Finishing the preview…',
+    'Calculando el zoom para que no se vean bordes…': 'Calculating the zoom to hide the borders…',
+    'Buscando el desfase entre el giroscopio y el video…': 'Finding the offset between the gyro and the video…', 'Ajustando la sincronización…': 'Refining the sync…',
+    'Uniendo las partes y el audio…': 'Joining the parts and the audio…', '⚠ a batería: enchufala para que vaya rápido': '⚠ on battery: plug it in to go fast',
+    'Proyecto inválido': 'Invalid project', 'No existe el proyecto': 'The project does not exist', 'El video todavía no está analizado': 'The video is not analyzed yet',
+    'Hay un render de este proyecto en curso': 'A render of this project is running', 'Todavía no hay vista previa': 'There is no preview yet',
+    'Este video no tiene giroscopio: subí el archivo primero': 'This video has no gyro data: upload the file first', 'No hay cuadro en ese tiempo': 'No frame at that time',
+    'Solo LUTs .cube': '.cube LUTs only', 'Primero analizá el video': 'Analyze the video first',
+    'El acceso desde la red se activa o se apaga solo desde la PC': 'Network access can only be turned on or off from the computer',
+    'Solo desde la PC': 'Only from the computer', 'El acceso desde la red está apagado': 'Network access is off',
+    'La carpeta se abre en la PC: usá «Ver / descargar» desde este dispositivo': 'The folder opens on the computer: use "View / download" from this device',
+    'Solo se aceptan LUTs 3D (.cube con LUT_3D_SIZE)': 'Only 3D LUTs are accepted (.cube with LUT_3D_SIZE)', 'No se pudo decodificar el video': "The video couldn't be decoded",
+    'Este proyecto no tiene datos de giroscopio': 'This project has no gyro data', 'El archivo no tiene video': 'The file has no video',
+    'No pude leer el tamaño del video': "Couldn't read the video size", 'Muy pocos datos de orientación': 'Too little orientation data',
+    'No encontré datos de giroscopio en el archivo': 'No gyro data found in the file',
+    'No pude medir el movimiento en el video (muy pocos detalles para seguir)': "Couldn't measure the motion in the video (too little detail to track)",
+    'El archivo de giroscopio no se superpone con el video': "The gyro file doesn't overlap the video", 'No pude sincronizar el giroscopio con el video': "Couldn't sync the gyro with the video",
+    'Este FFmpeg no tiene ProRes': 'This FFmpeg has no ProRes',
+    'No hay encoder H.265 de 10 bits disponible (ni NVENC, ni VideoToolbox, ni x265)': 'No 10-bit H.265 encoder available (no NVENC, VideoToolbox or x265)',
+    'No queda nada para renderizar (¿recortaste todo?)': 'Nothing left to render (did you cut everything?)',
+    'No encontré FFmpeg. Reinstalá la app (requirements incluye imageio-ffmpeg).': "FFmpeg not found. Reinstall the app (requirements include imageio-ffmpeg).",
+    'No encontré una red local: conectá la PC al WiFi o por cable.': 'No local network found: connect the computer to WiFi or a cable.',
+    'buena': 'good', 'regular': 'fair', 'mala': 'poor', 'normal': 'normal', 'elevada': 'raised', 'alta': 'high', 'crítica': 'critical',
+  };
+
+  // clases de sujetos (YOLO) que muestra el editor
+  const CLASES = { persona: 'person', bici: 'bike', auto: 'car', moto: 'motorbike', colectivo: 'bus', 'camión': 'truck', bote: 'boat',
+    perro: 'dog', caballo: 'horse', 'esquís': 'skis', snowboard: 'snowboard', pelota: 'ball', skate: 'skateboard', surf: 'surfboard',
+    objeto: 'object', sujeto: 'subject', tabla: 'board' };
+  Object.assign(D, CLASES);
+
+  // ---------------------------------------------------------------- textos con partes variables
+  const x = (s) => tr1(s);  // traduce un pedazo (o lo deja igual)
+  const P = [
+    [/^Toma (\d+) de (\d+)$/, (m, a, b) => `Shot ${a} of ${b}`],
+    [/^Toma (\d+) en automático$/, (m, a) => `Shot ${a} on automatic`],
+    [/^(\S+) (\d+)$/, (m, c, n) => (Object.prototype.hasOwnProperty.call(CLASES, c) ? CLASES[c] + ' ' + n : m)],
+    [/^Seguir a (.+) toda la toma$/, (m, s) => `Follow ${x(s)} for the whole shot`],
+    [/^Seguir a (.+)$/, (m, s) => `Follow ${x(s)}`],
+    [/^Siguiendo a (.+) desde (\S+)$/, (m, s, t) => `Following ${x(s)} from ${t}`],
+    [/^Recuadro corregido en (\S+)$/, (m, t) => `Crop corrected at ${t}`],
+    [/^Giroscopio sincronizado \((\S+)\)$/, (m, q) => `Gyro synced (${x(q)})`],
+    [/^Render listo: (.+)$/, (m, n) => `Render done: ${n}`],
+    [/^Render a medias (.*)$/, (m, r) => `Half-finished render ${r}`],
+    [/^(\d+) % hecho$/, (m, p) => `${p} % done`],
+    [/^(\d+) cuadros con optical flow$/, (m, n) => `${n} optical-flow frames`],
+    [/^\((\d+) cuadros repetidos\)$/, (m, n) => `(${n} repeated frames)`],
+    [/^(.+) \(sin analizar\)$/, (m, n) => `${n} (not analyzed)`],
+    [/^(.+) \(\.mp4, el más compatible\)$/, (m, n) => `${x(n)} (.mp4, most compatible)`],
+    [/^(.+) \(\.mov, para editar\)$/, (m, n) => `${x(n)} (.mov, for editing)`],
+    [/^(.+) \(\.mp4\)$/, (m, n) => `${x(n)} (.mp4)`],
+    [/^(H\.26[45]) (\d+) bits$/, (m, c, b) => `${c} ${b}-bit`],
+    [/^(\d+) bits$/, (m, b) => `${b}-bit`],
+    [/^Sin GPU: (.+) sin usar$/, (m, g) => `No GPU: ${g} not in use`],
+    [/^(.+?) no se está usando\. (.+)$/, (m, g, r) => `${g} is not being used. ${x(r)}`],
+    [/^(.+?) \[torch ([^\]]*)\]$/, (m, a, t) => `${x(a)} [torch ${t}]`],
+    [/^PyTorch tiene CUDA pero no ve la placa: actualizá el driver de NVIDIA \(hoy (.+)\) y reiniciá la PC\.$/,
+      (m, d) => `PyTorch has CUDA but cannot see the GPU: update the NVIDIA driver (currently ${d}) and restart the computer.`],
+    [/^No se pudo guardar: (.+)$/, (m, e) => `Couldn't save: ${x(e)}`],
+    [/^No hay conexión con el servidor: (.+)$/, (m, e) => `No connection to the server: ${e}`],
+    [/^No pude abrir el acceso desde la red: (.+)$/, (m, e) => `Couldn't open network access: ${x(e)}`],
+    [/^Error: (.+)$/, (m, e) => `Error: ${x(e)}`],
+    [/^Color: (.+)$/, (m, e) => `Color: ${x(e)}`],
+    // corrección
+    [/^\(archivo (.+)\)$/, (m, f) => `(file ${f})`],
+    [/^La cámara ya estabilizó este video \((.+)\)\.$/, (m, s) => `The camera already stabilized this video (${s === 'estabilización de la cámara' ? 'camera stabilization' : s}).`],
+    [/^Sincronizado: desfase (.+)$/, (m, v) => `Synced: offset ${v}`],
+    [/^deriva (.+)$/, (m, v) => `drift ${v}`],
+    [/^calidad (\S+)$/, (m, q) => `quality ${x(q)}`],
+    [/^del perfil: (.+)$/, (m, v) => `from profile: ${v}`],
+    [/^(.+) \(oficial\)$/, (m, n) => `${x(n)} (official)`],
+    [/^campo de visión (.+)$/, (m, v) => `field of view ${v}`],
+    [/^lectura (.+)$/, (m, v) => `readout ${v}`],
+    [/^Genérico (ojo de pez|rectilíneo) (.+)$/, (m, t, v) => `Generic ${t === 'ojo de pez' ? 'fisheye' : 'rectilinear'} ${v}`],
+    [/^El video es (\S+) \((\S+)\)\. Estirado queda en 16:9; con 100 % el centro conserva las proporciones y se estiran los bordes\.$/,
+      (m, r, a) => `The video is ${r} (${a}). Stretched it becomes 16:9; at 100 % the center keeps its proportions and the edges are stretched.`],
+    [/^zoom hasta (.+)$/, (m, v) => `zoom up to ${v}`],
+    [/^Leyendo (.+)…$/, (m, f) => `Reading ${f}…`],
+    [/^Aberración: rojo (.+) %, azul (.+) %$/, (m, r, b) => `Aberration: red ${r} %, blue ${b} %`],
+    // color
+    [/^La toma (\d+) tiene su propio color\.$/, (m, n) => `Shot ${n} has its own color.`],
+    [/^La toma (\d+) usa el color de todas; al cambiar algo pasa a tener el suyo\.$/, (m, n) => `Shot ${n} uses the shared color; changing anything gives it its own.`],
+    [/^(\d+) toma\(s\) tienen su propio color \(marcadas en violeta en la línea de tiempo\)\.$/, (m, n) => `${n} shot(s) have their own color (marked in purple on the timeline).`],
+    [/^Balance: temperatura (\S+), tinte (\S+)$/, (m, t, c) => `Balance: temperature ${t}, tint ${c}`],
+    [/^LUT agregado: (.+)$/, (m, n) => `LUT added: ${n}`],
+    [/^Filtro: (.+?)( \(solo esta toma\))?$/, (m, f, s) => `Filter: ${x(f)}${s ? ' (this shot only)' : ''}`],
+    [/^(.+) general$/, (m, n) => `${x(n)} master`],
+    [/^negros (.+)$/, (m, v) => `blacks ${v}`],
+    [/^blancos (.+)$/, (m, v) => `whites ${v}`],
+    // montaje y velocidad
+    [/^desde (\S+)$/, (m, t) => `from ${t}`],
+    [/^Montaje (\S+)$/, (m, t) => `Edit ${t}`],
+    [/^(\d+) tramos$/, (m, n) => `${n} clips`],
+    [/^selección (\S+) → (\S+)$/, (m, a, b) => `selection ${a} → ${b}`],
+    [/^copiado (\S+) s \(Pegar lo pone en el cursor\)$/, (m, v) => `copied ${v} s (Paste puts it at the playhead)`],
+    [/^Cortado en (\S+)$/, (m, t) => `Split at ${t}`],
+    [/^Copiado: (.+)$/, (m, v) => `Copied: ${v}`],
+    [/^Pegado en (\S+)$/, (m, t) => `Pasted at ${t}`],
+    [/^Borrado (.+)$/, (m, v) => `Deleted ${v}`],
+    [/^Duración final (\S+) \(original (\S+)\)$/, (m, a, b) => `Final length ${a} (original ${b})`],
+    [/^(\d+)% en (\S+)$/, (m, v, t) => `${v}% at ${t}`],
+    // servidor: progreso
+    [/^Buscando cortes y cuadros repetidos… (.+)$/, (m, v) => `Finding cuts and repeated frames… ${v}`],
+    [/^Reconociendo sujetos… (\S+) \((.+) cuadros\/s\)$/, (m, v, r) => `Recognizing subjects… ${v} (${r} frames/s)`],
+    [/^Midiendo el movimiento del video… (.+)$/, (m, v) => `Measuring the motion in the video… ${v}`],
+    [/^Cuadro (\S+)$/, (m, v) => `Frame ${v}`],
+    [/^(\S+) cuadros\/s$/, (m, v) => `${v} frames/s`],
+    [/^faltan ~(\d+) min$/, (m, v) => `~${v} min left`],
+    [/^retomado desde el (\d+) %$/, (m, v) => `resumed from ${v} %`],
+    [/^regulando al (\d+) %$/, (m, v) => `throttled to ${v} %`],
+    [/^(\d+) pausas? para enfriar$/, (m, v) => `${v} cooling pause${v === '1' ? '' : 's'}`],
+    [/^temperatura de la Mac (\S+)$/, (m, v) => `Mac temperature ${x(v)}`],
+    [/^Pausa para enfriar la (GPU|Mac): Mac (\S+)$/, (m, g, v) => `Cooling pause for the ${g}: Mac ${x(v)}`],
+    [/^Pausa para enfriar la (GPU|Mac): (.+)$/, (m, g, v) => `Cooling pause for the ${g}: ${v}`],
+    [/^En pausa: tocá Seguir para continuar$/, () => 'Paused: tap Resume to continue'],
+    // servidor: errores con detalle
+    [/^No encuentro ese archivo: (.+)$/, (m, v) => `Can't find that file: ${v}`],
+    [/^No pude leer el video: (.+)$/, (m, v) => `Couldn't read the video: ${v}`],
+    [/^No pude leer el giroscopio de ese archivo: (.+)$/, (m, v) => `Couldn't read the gyro from that file: ${x(v)}`],
+    [/^No pude armar la corrección: (.+)$/, (m, v) => `Couldn't build the correction: ${v}`],
+    [/^No pude medir la aberración: (.+)$/, (m, v) => `Couldn't measure the aberration: ${v}`],
+    [/^No encuentro el LUT (.+)$/, (m, v) => `Can't find the LUT ${v}`],
+    [/^No pude leer el cuadro (\d+) de la fuente$/, (m, v) => `Couldn't read frame ${v} of the source`],
+    [/^Faltan (\S+) GB libres en el disco para armar el video final\. Liberá espacio y tocá Retomar: lo ya renderizado no se vuelve a hacer\.$/,
+      (m, v) => `${v} GB more free disk space is needed to build the final video. Free some space and tap Resume: what is already rendered is not redone.`],
+    [/^No pude unir las partes: ([\s\S]+)$/, (m, v) => `Couldn't join the parts: ${v}`],
+    [/^El encoder falló: ([\s\S]+)$/, (m, v) => `The encoder failed: ${v}`],
+    [/^Pesos de RIFE incompletos: (.+)$/, (m, v) => `Incomplete RIFE weights: ${v}`],
+  ];
+
+  const LETRAS = /[A-Za-zÁÉÍÓÚáéíóúÑñ]{2}/;
+  const norm = (s) => s.replace(/\s+/g, ' ').trim();
+
+  function tr1(k) {
+    if (Object.prototype.hasOwnProperty.call(D, k)) return D[k];
+    for (const [re, f] of P) {
+      const m = k.match(re);
+      if (m) {
+        const r = f(...m);
+        if (r !== k) return r;
+      }
+    }
+    return k;
+  }
+  // texto completo: tal cual, con partes variables, o por pedazos separados por " · " o " — "
+  function tr(s) {
+    if (typeof s !== 'string') return s;
+    if (/^\s*\d+,\d+ s\s*$/.test(s)) return s.replace(',', '.');  // 0,5 s -> 0.5 s
+    if (!LETRAS.test(s)) return s;
+    const k = norm(s);
+    let r = tr1(k);
+    if (r === k && /( · | — | ·$)/.test(k)) {
+      const partes = k.split(/( · | — | ·$)/);
+      const tp = partes.map((p, i) => (i % 2 || !p ? p : tr1(p)));
+      if (tp.some((p, i) => p !== partes[i])) r = tp.join('');
+    }
+    if (r === k) return s;
+    const ini = s.match(/^\s*/)[0], fin = s.match(/\s*$/)[0];
+    return (ini ? ' ' : '') + r + (fin ? ' ' : '');
+  }
+
+  // ---------------------------------------------------------------- aplicar al DOM
+  const ATRS = ['title', 'placeholder', 'aria-label', 'alt'];
+  const NO = new Set(['SCRIPT', 'STYLE', 'CODE', 'TEXTAREA']);
+  const orig = new WeakMap();  // nodo de texto -> {es, en};  elemento -> {atributo: {es, en}}
+  let idioma = 'es';
+  try { idioma = localStorage.getItem('idioma') === 'en' ? 'en' : 'es'; } catch (e) { /* sin almacenamiento */ }
+
+  function saltear(el) {
+    for (let e = el; e && e !== document.body; e = e.parentElement) {
+      if (NO.has(e.tagName) || e.translate === false || e.classList.contains('mono')) return true;
+    }
+    return false;
+  }
+  function textoNodo(n) {
+    const v = n.nodeValue;
+    const reg = orig.get(n);
+    if (idioma === 'en') {
+      if (reg && v === reg.en) return;
+      const en = saltear(n.parentElement) ? v : tr(v);
+      orig.set(n, { es: v, en });
+      if (en !== v) n.nodeValue = en;
+    } else if (reg && v === reg.en && reg.en !== reg.es) {
+      n.nodeValue = reg.es;
+    }
+  }
+  function atributos(el) {
+    let reg = orig.get(el);
+    for (const a of ATRS) {
+      if (!el.hasAttribute(a)) continue;
+      const v = el.getAttribute(a);
+      const r = reg && reg[a];
+      if (idioma === 'en') {
+        if (r && v === r.en) continue;
+        const en = saltear(el) ? v : tr(v);
+        if (!reg) { reg = {}; orig.set(el, reg); }
+        reg[a] = { es: v, en };
+        if (en !== v) el.setAttribute(a, en);
+      } else if (r && v === r.en && r.en !== r.es) {
+        el.setAttribute(a, r.es);
+      }
+    }
+  }
+  function recorrer(raiz) {
+    if (raiz.nodeType === 3) { textoNodo(raiz); return; }
+    if (raiz.nodeType !== 1) return;
+    atributos(raiz);
+    const w = document.createTreeWalker(raiz, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      if (n.nodeType === 3) textoNodo(n); else atributos(n);
+    }
+  }
+  const obs = new MutationObserver((ms) => {
+    for (const m of ms) {
+      if (m.type === 'characterData') textoNodo(m.target);
+      else if (m.type === 'attributes') atributos(m.target);
+      else for (const n of m.addedNodes) recorrer(n);
+    }
+  });
+  const conf = { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATRS };
+
+  function aplicar() {
+    document.documentElement.lang = idioma;
+    obs.disconnect();
+    recorrer(document.body);
+    if (idioma === 'en') obs.observe(document.body, conf);
+    for (const b of document.querySelectorAll('#segIdioma button')) b.classList.toggle('on', b.dataset.v === idioma);
+    document.dispatchEvent(new CustomEvent('idioma', { detail: idioma }));
+  }
+  function elegir(l, guardar = true) {
+    l = l === 'en' ? 'en' : 'es';
+    if (l === idioma) return;
+    idioma = l;
+    try { localStorage.setItem('idioma', l); } catch (e) { /* nada */ }
+    aplicar();
+    if (guardar) fetch('/api/preferencias', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idioma: l }) }).catch(() => {});
+  }
+
+  // los cuadros de confirmación del navegador también
+  const confirmar = window.confirm.bind(window);
+  window.confirm = (m) => confirmar(idioma === 'en' ? tr(m) : m);
+
+  aplicar();
+  for (const b of document.querySelectorAll('#segIdioma button')) b.addEventListener('click', () => elegir(b.dataset.v));
+  // la elección guardada en el servidor manda (vale para la PC y el iPad)
+  fetch('/api/preferencias').then((r) => (r.ok ? r.json() : null)).then((p) => { if (p && p.idioma) elegir(p.idioma, false); }).catch(() => {});
+
+  return { tr, elegir, get idioma() { return idioma; } };
+})();
+// textos que se dibujan en los canvas
+function T(s) { return I18N.idioma === 'en' ? I18N.tr(s) : s; }

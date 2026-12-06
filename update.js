@@ -1,4 +1,4 @@
-// Reencuadre IA — actualizar: baja la última versión de GitHub, actualiza dependencias y vuelve a poner torch con CUDA
+// Retimorph — actualizar: baja la última versión de GitHub, actualiza dependencias y vuelve a poner torch con CUDA
 module.exports = {
   run: [
     {

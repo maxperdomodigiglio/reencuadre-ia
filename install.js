@@ -1,4 +1,4 @@
-// Reencuadre IA — instalación
+// Retimorph — instalación
 // 1) entorno Python 3.11 en la carpeta "env" con las dependencias
 // 2) PyTorch con CUDA 12.8 para la placa NVIDIA (torch.js)
 // 3) descarga de los modelos (YOLO, RIFE, Real-ESRGAN) a la carpeta "modelos"
@@ -58,7 +58,7 @@ module.exports = {
     },
     {
       method: "notify",
-      params: { html: "Reencuadre IA instalado. Tocá <b>Iniciar</b> y después <b>Abrir Reencuadre IA</b>." }
+      params: { html: "Retimorph instalado. Tocá <b>Iniciar</b> y después <b>Abrir Retimorph</b>." }
     }
   ]
 }

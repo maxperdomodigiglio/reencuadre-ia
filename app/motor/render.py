@@ -457,7 +457,8 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
     n = ana["cuadros"]
     dev = modelos.dispositivo()
     cuda = gpu.es_cuda(dev)
-    dt = torch.float16 if gpu.media_precision(dev) else torch.float32
+    dt = torch.float16 if gpu.media_precision(dev, "rife") else torch.float32  # entrada de RIFE
+    dt_esr = torch.float16 if gpu.media_precision(dev, "esrgan") else torch.float32
     geo, persp = geo_perspectiva(geo if (geo is not None and geo.activo) else None, inf, edicion)
     corrige = geo is not None and geo.activo
     inf_c = dict(inf, ancho=geo.Wc, alto=geo.Hc) if corrige else inf
@@ -633,7 +634,7 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
         if modo == "ia":
             if colorista is not None:
                 img = colorista(img, si)
-            img = esr_escalar(esr, img.clamp(0, 1).to(dt))
+            img = esr_escalar(esr, img.clamp(0, 1).to(dt_esr))
             while img.shape[2] >= 2 * oh and img.shape[3] >= 2 * ow:
                 img = F.avg_pool2d(img, 2)  # x4 -> x2 en media precisión: barato y sin perder nitidez
             img = gpu.interpolate(img.float(), size=(oh, ow), mode="bicubic", antialias=True, align_corners=False)

@@ -27,3 +27,5 @@ windows/uv.exe
 dist/
 red.json
 red.json.tmp
+preferencias.json
+preferencias.json.tmp

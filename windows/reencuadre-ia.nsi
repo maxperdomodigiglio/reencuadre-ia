@@ -1,6 +1,6 @@
-﻿; Instalador de Windows de Reencuadre IA (NSIS 3). Liviano: trae la app, uv y el lanzador.
+﻿; Instalador de Windows de Retimorph (antes Reencuadre IA) (NSIS 3). Liviano: trae la app, uv y el lanzador.
 ; Python 3.11, PyTorch (CUDA si hay placa NVIDIA) y los modelos se bajan al instalar con instalar.cmd.
-; Compilar (Linux o Windows):  makensis -DVERSION=1.5.1 -DUV=ruta\a\uv.exe windows/reencuadre-ia.nsi
+; Compilar (Linux o Windows):  makensis -DVERSION=1.6.0 -DUV=ruta\a\uv.exe windows/reencuadre-ia.nsi
 
 ; 64 bits: un instalador de 32 bits ve SysWOW64 en lugar de System32 y no encuentra nvidia-smi
 Target amd64-unicode
@@ -9,17 +9,20 @@ Target amd64-unicode
 !include "LogicLib.nsh"
 
 !ifndef VERSION
-  !define VERSION "1.5.1"
+  !define VERSION "1.6.0"
 !endif
 !ifndef UV
   !define UV "uv.exe"
 !endif
-!define NOMBRE "Reencuadre IA"
+!define NOMBRE "Retimorph"
+; nombre anterior: se usa para encontrar y limpiar lo que dejó una instalación vieja
+!define VIEJO "Reencuadre IA"
 !define CLAVE "Software\Microsoft\Windows\CurrentVersion\Uninstall\ReencuadreIA"
+Var DATOS  ; carpeta de videos (entrada, salidas, luts)
 
 Name "${NOMBRE}"
-OutFile "..\dist\ReencuadreIA-Setup-${VERSION}.exe"
-InstallDir "$LOCALAPPDATA\Programs\Reencuadre IA"
+OutFile "..\dist\Retimorph-Setup-${VERSION}.exe"
+InstallDir "$LOCALAPPDATA\Programs\Retimorph"
 InstallDirRegKey HKCU "${CLAVE}" "InstallLocation"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
@@ -35,9 +38,9 @@ VIAddVersionKey "LegalCopyright" "MIT - github.com/maxperdomodigiglio/reencuadre
 !define MUI_UNICON "icono.ico"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "Instalar ${NOMBRE} ${VERSION}"
-!define MUI_WELCOMEPAGE_TEXT "Optical flow, reencuadre vertical con seguimiento, estabilización con giroscopio, corrección de lente y color.$\r$\n$\r$\nDurante la instalación se bajan Python, PyTorch (con CUDA si tenés placa NVIDIA) y los modelos: unos 4 GB la primera vez. Se abre una ventana negra con el avance; no la cierres.$\r$\n$\r$\nTus videos van a quedar en Documentos\Reencuadre IA."
+!define MUI_WELCOMEPAGE_TEXT "Advanced video processing: reframe, reshape, retiming.$\r$\nOptical flow, reencuadre vertical con seguimiento, estabilización con giroscopio, corrección de lente y color.$\r$\n$\r$\nDurante la instalación se bajan Python, PyTorch (con CUDA si tenés placa NVIDIA) y los modelos: unos 4 GB la primera vez. Se abre una ventana negra con el avance; no la cierres.$\r$\n$\r$\nTus videos van a quedar en Documentos\Retimorph (si ya tenías Documentos\Reencuadre IA, se sigue usando esa)."
 !define MUI_FINISHPAGE_TITLE "${NOMBRE} quedó instalado"
-!define MUI_FINISHPAGE_TEXT "Lo encontrás en el menú Inicio y en el escritorio. Tus videos: Documentos\Reencuadre IA (carpetas entrada, salidas y luts).$\r$\n$\r$\nSi algo falla, usá $\"Reparar instalación$\" en el menú Inicio."
+!define MUI_FINISHPAGE_TEXT "Lo encontrás en el menú Inicio y en el escritorio. Tus videos: $DATOS (carpetas entrada, salidas y luts).$\r$\n$\r$\nSi algo falla, usá $\"Reparar instalación$\" en el menú Inicio."
 !define MUI_FINISHPAGE_RUN ""
 !define MUI_FINISHPAGE_RUN_FUNCTION AbrirApp
 !define MUI_FINISHPAGE_RUN_TEXT "Abrir ${NOMBRE}"
@@ -63,7 +66,7 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
-Section "Reencuadre IA" SecPrincipal
+Section "Retimorph" SecPrincipal
   SetOutPath "$INSTDIR\app"
   File /r /x "__pycache__" /x "*.pyc" "..\app\*.*"
   SetOutPath "$INSTDIR"
@@ -77,10 +80,23 @@ Section "Reencuadre IA" SecPrincipal
   CreateDirectory "$INSTDIR\modelos"
   CreateDirectory "$INSTDIR\proyectos"
   CreateDirectory "$INSTDIR\logs"
-  CreateDirectory "$DOCUMENTS\Reencuadre IA\entrada"
-  CreateDirectory "$DOCUMENTS\Reencuadre IA\salidas"
-  CreateDirectory "$DOCUMENTS\Reencuadre IA\luts"
-  WriteINIStr "$INSTDIR\config.ini" "rutas" "datos" "$DOCUMENTS\Reencuadre IA"
+  ; carpeta de videos: la que ya usaba esta instalación, la de antes del cambio de nombre o Documentos\Retimorph
+  ReadINIStr $DATOS "$INSTDIR\config.ini" "rutas" "datos"
+  ${If} $DATOS == ""
+    ${If} ${FileExists} "$DOCUMENTS\${VIEJO}\*.*"
+      StrCpy $DATOS "$DOCUMENTS\${VIEJO}"
+    ${Else}
+      StrCpy $DATOS "$DOCUMENTS\${NOMBRE}"
+    ${EndIf}
+  ${EndIf}
+  CreateDirectory "$DATOS\entrada"
+  CreateDirectory "$DATOS\salidas"
+  CreateDirectory "$DATOS\luts"
+  WriteINIStr "$INSTDIR\config.ini" "rutas" "datos" "$DATOS"
+
+  ; accesos directos con el nombre viejo
+  Delete "$DESKTOP\${VIEJO}.lnk"
+  RMDir /r "$SMPROGRAMS\${VIEJO}"
 
   WriteUninstaller "$INSTDIR\Desinstalar.exe"
   WriteRegStr HKCU "${CLAVE}" "DisplayName" "${NOMBRE}"
@@ -96,7 +112,7 @@ Section "Reencuadre IA" SecPrincipal
 
   CreateDirectory "$SMPROGRAMS\${NOMBRE}"
   CreateShortCut "$SMPROGRAMS\${NOMBRE}\${NOMBRE}.lnk" "$INSTDIR\env\Scripts\pythonw.exe" '"$INSTDIR\lanzador.pyw"' "$INSTDIR\icono.ico"
-  CreateShortCut "$SMPROGRAMS\${NOMBRE}\Videos de ${NOMBRE}.lnk" "$DOCUMENTS\Reencuadre IA"
+  CreateShortCut "$SMPROGRAMS\${NOMBRE}\Videos de ${NOMBRE}.lnk" "$DATOS"
   CreateShortCut "$SMPROGRAMS\${NOMBRE}\Reparar instalación.lnk" "$INSTDIR\instalar.cmd" "" "$INSTDIR\icono.ico"
   CreateShortCut "$SMPROGRAMS\${NOMBRE}\Desinstalar ${NOMBRE}.lnk" "$INSTDIR\Desinstalar.exe"
   CreateShortCut "$DESKTOP\${NOMBRE}.lnk" "$INSTDIR\env\Scripts\pythonw.exe" '"$INSTDIR\lanzador.pyw"' "$INSTDIR\icono.ico"
@@ -126,6 +142,8 @@ Section "Uninstall"
   Delete "$INSTDIR\lanzador.pyw"
   Delete "$INSTDIR\icono.ico"
   Delete "$INSTDIR\config.ini"
+  Delete "$INSTDIR\red.json"
+  Delete "$INSTDIR\preferencias.json"
   Delete "$INSTDIR\Desinstalar.exe"
   RMDir "$INSTDIR"
   Delete "$DESKTOP\${NOMBRE}.lnk"
