@@ -46,7 +46,7 @@ su propia ventana y al cerrarla se apaga. Tus videos van en **Documentos\Reencua
 Como el instalador no está firmado, Windows puede mostrar "Windows protegió tu PC": *Más información* → *Ejecutar de
 todas formas*. El instalador es NSIS (`windows/reencuadre-ia.nsi`): lo compila GitHub Actions al publicar una versión
 (`git tag vX.Y.Z`, o a mano en Actions → *Instalador de Windows* → *Run workflow*), o en Linux/Windows con
-`makensis -DVERSION=1.4.2 -DUV=ruta/a/uv.exe windows/reencuadre-ia.nsi`.
+`makensis -DVERSION=1.5.0 -DUV=ruta/a/uv.exe windows/reencuadre-ia.nsi`.
 
 ### Usarlo desde el iPad o el celular (misma red)
 
@@ -91,9 +91,17 @@ Sin Pinokio ni instalador: `python -m venv env`, activar, `pip install -r requir
    - **Aberración cromática y viñeteo**: rojo y azul por separado (o **Auto**) y viñeteo.
 3. **Analizar**: aplica la corrección, crea la vista previa, separa las tomas, detecta cuadros repetidos y
    reconoce los sujetos. Si después cambiás la corrección, la app te avisa que hay que volver a analizar.
-4. **Editar** (la vista vertical se actualiza en vivo y ya muestra el color):
+4. **Editar** (la vista vertical se actualiza en vivo y ya muestra el color). El panel de la derecha tiene tres
+   pestañas, **Encuadre**, **Color** y **Exportar**, y queda fijo al lado del video (no hace falta bajar para ver
+   la imagen mientras ajustás). En *Exportar* se ve cuánto falta del render aunque estés en otra pestaña.
    - **Modo por toma**: *Automático*, *Seguir sujeto*, *Centrado* o *Fijo*; ajustes de zoom, tamaño, altura y suavidad.
    - **Miniaturas / video**: tocá un sujeto para seguirlo (o *desde acá*); arrastrá el recuadro para corregirlo.
+   - **Perspectiva del recuadro**: en un gran angular, lo que está cerca del borde sale estirado a lo ancho; si el
+     recuadro sigue a alguien por el borde, lo deforma. Con *Que el sujeto no se deforme* el recuadro se toma de una
+     versión del cuadro "des-estirada" a lo ancho (proyección conforme en horizontal): el sujeto conserva sus
+     proporciones, las verticales y el horizonte siguen rectos, sin zoom ni bordes negros. Se activa solo cuando la
+     app conoce el lente; si el video ya viene corregido (p. ej. estabilizado con Gyroflow) activalo y ajustá el
+     *campo de visión* (~100° para DJI O4 o GoPro estabilizados, ~75° para un celular).
    - **Montaje** (la línea de tiempo es el video final):
      - **Regla de arriba** (con la manija blanca): clic o arrastrar = mover el cursor.
      - **Clic en una toma** = seleccionarla entera · **arrastrar** = seleccionar un tramo (los bordes se pegan a los
@@ -113,8 +121,16 @@ Sin Pinokio ni instalador: `python -m venv env`, activar, `pip install -r requir
    - **Color**: elegí el espacio de la cámara (o *LUT de entrada* con el `.cube` del fabricante), y corregí *Todas
      las tomas* o *Solo esta toma* (las tomas con color propio se marcan en violeta en la línea de tiempo).
      **Balance auto** neutraliza el color del cuadro actual. *sin color* compara con el original.
+     **Filtros**: en la pestaña Color, debajo de la vista vertical hay una tira de filtros (Vivo, Cálido, Frío, Cine,
+     Hora dorada, Película, Dramático, Suave, Desaturado, Blanco y negro, y tus LUTs creativos) con miniaturas en vivo
+     del cuadro actual, ya sobre el espacio de la cámara (D-Log, S-Log, LUT de entrada…): se prueba el look sin
+     renderizar. Cada filtro cambia solo lo creativo; tu exposición y tu balance se mantienen.
 5. **Exportar**: formato de archivo, resolución 1080 o 4K, optical flow, fps, cámara lenta, encoder y calidad →
-   **Renderizar**. Los videos quedan en **Videos exportados**.
+   **Renderizar**. Los videos quedan en **Videos exportados**. Un trabajo en curso se puede **Pausar** y **Seguir**
+   (la PC descansa y no se pierde nada). Con *Cuidar la temperatura*, si la placa llega a 6 °C sobre su objetivo
+   (unos 86 °C en una notebook) hace una **pausa para enfriar** hasta que baja unos 14 °C (como mucho 4 minutos) y
+   sigue más despacio; avisa si la notebook está a batería. Cada parte terminada queda anotada en el registro
+   (`logs/servidor.log`) con su velocidad y temperatura.
 
 **Atajos**: espacio = reproducir/pausar · ← → = cuadro a cuadro (Shift = de a 10) · Inicio/Fin = corte anterior/siguiente ·
 I / O = inicio/fin de la selección en el cursor · Supr = borrar · S = cortar · Ctrl+C / V / D = copiar / pegar / duplicar ·

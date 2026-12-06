@@ -56,7 +56,7 @@ _limpiar_salidas()
 
 EXT_VIDEO = (".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mts", ".m2ts", ".webm", ".lrv", ".insv")
 EXT_SALIDA = (".mp4", ".mov")
-VERSION = "1.4.2"
+VERSION = "1.5.0"
 DETECCION = 2  # versión de la detección de giroscopio/lente (al subirla se re-detecta en proyectos viejos)
 N_LUT = 41
 
@@ -770,6 +770,8 @@ def _nuevo_trabajo(tipo, pid, datos=None):
     j = {"id": uuid.uuid4().hex[:10], "tipo": tipo, "proyecto": pid, "estado": "en cola", "progreso": 0.0,
          "texto": "Esperando turno…", "creado": time.time(), "datos": datos or {}, "resultado": None, "error": None}
     j["_cancel"] = threading.Event()
+    j["_cancel"].pausa = threading.Event()  # pausa a mano (la atiende el regulador entre cuadro y cuadro)
+    j["pausado"] = False
     TRABAJOS[j["id"]] = j
     with _cola_cv:
         _cola.append(j["id"])
@@ -915,12 +917,30 @@ def trabajo(jid: str):
     return _publico(j)
 
 
+@app.post("/api/trabajos/{jid}/pausa")
+def pausar(jid: str, datos: dict):
+    """Pausa o sigue un trabajo (render o análisis). En pausa la GPU descansa; no se pierde nada."""
+    j = TRABAJOS.get(jid)
+    if not j:
+        raise HTTPException(404)
+    if datos.get("pausado"):
+        j["_cancel"].pausa.set()
+        j["pausado"] = True
+        if j["estado"] == "corriendo":
+            j["texto"] = "En pausa: tocá Seguir para continuar"
+    else:
+        j["_cancel"].pausa.clear()
+        j["pausado"] = False
+    return _publico(j)
+
+
 @app.post("/api/trabajos/{jid}/cancelar")
 def cancelar(jid: str):
     j = TRABAJOS.get(jid)
     if not j:
         raise HTTPException(404)
     j["_cancel"].set()
+    j["_cancel"].pausa.clear()
     if j["estado"] == "en cola":
         j["estado"] = "cancelado"
         j["texto"] = "Cancelado"

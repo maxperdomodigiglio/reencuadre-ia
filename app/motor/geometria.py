@@ -5,6 +5,14 @@ Espacio corregido (C, Wc x Hc) ──estirado 4:3→16:9──> espacio de la c�
   ──rotación de estabilización (por fila: rolling shutter)──> rayo de la cámara real ──lente real──> píxel de la fuente
 
 Las mismas fórmulas corren con numpy (planear zoom, validar recuadros) y con torch (render, análisis).
+
+Perspectiva al reencuadrar: en un gran angular rectilíneo, lo que está cerca del borde sale estirado a lo ancho
+(a 42° del centro, 1,35 veces más ancho de lo que es alto). Al seguir a un sujeto por el borde, un recorte plano lo
+muestra deformado. Con la perspectiva activada, el recuadro se toma de una versión del cuadro "des-estirada" a lo
+ancho: cada columna se comprime lo justo para que, en la franja del medio, el ancho y el alto queden en la misma
+escala (una proyección conforme en horizontal, x' = f·asinh(x/f) para un rectilíneo). Las verticales y el horizonte
+nivelado siguen rectos, el sujeto conserva sus proporciones, y como el cuadro des-estirado es más angosto que el
+original, el recuadro nunca se sale de la imagen: no hace falta zoom ni aparecen bordes negros.
 """
 import copy
 import math
@@ -72,9 +80,12 @@ class Geometria:
             rho = (1 - self.s) * lente.r_de_theta(tg) + self.s * np.tan(tg)
             self.v_thmax = float(tg[-1])
             self.v_rmax = float(rho[-1])
+            self.v_rho = rho
+            self.v_tpaso = self.v_thmax / (L.N_TABLA - 1)
             rg = np.linspace(0, self.v_rmax, L.N_TABLA)
             self.v_inv = np.interp(rg, rho, tg)
             self._vt = {}
+            self._vr = {}
             self.fv = float(lente.fx)
             if lc.get("ajustar", True) and self.s > 0:
                 self.fv = self._ajustar_focal()
@@ -100,6 +111,18 @@ class Geometria:
         else:
             tab = self.v_inv
         return interp_uniforme(rho, 0.0, self.v_rmax / (L.N_TABLA - 1), tab)
+
+    def _rho_virtual(self, th):
+        """θ (ángulo desde el eje) -> radio normalizado de la cámara virtual (inversa de _inv_virtual)."""
+        if es_torch(th):
+            import torch
+            key = (str(th.device), th.dtype)
+            if key not in self._vr:
+                self._vr[key] = torch.tensor(self.v_rho, device=th.device, dtype=th.dtype)
+            tab = self._vr[key]
+        else:
+            tab = self.v_rho
+        return interp_uniforme(th, 0.0, self.v_tpaso, tab)
 
     def _c_a_r(self, u, v):
         if not self.estirar:
@@ -166,16 +189,94 @@ class Geometria:
 
     def mapear(self, u, v, z=1.0, tabla=None, fidx=None):
         """Píxeles del espacio corregido -> píxeles de la fuente (x, y, válido)."""
-        xp = _xp(u)
         X, Y, ex = self._rayo_virtual(u, v, z)
         if ex is None:  # solo estirado
             x = X + self.W / 2.0
             y = Y + self.H / 2.0
             return x, y, (x >= 0) & (x <= self.W - 1) & (y >= 0) & (y <= self.H - 1)
         Z, dentro = ex
+        return self._desde_rayo(X, Y, Z, dentro, tabla, fidx)
+
+    # ------------------------------------------------------------ perspectiva al reencuadrar
+    def _tabla_persp(self):
+        """Centro de la cámara virtual hacia un costado (fila del medio): X = píxeles virtuales, G = la misma
+        posición "des-estirada" (escala horizontal = escala vertical). G = fv·∫ ρ(θ)/sen θ dθ."""
+        if getattr(self, "_tp", None) is None:
+            th = np.linspace(0.0, self.v_thmax, L.N_TABLA)
+            rho = self.v_rho
+            k = np.where(th > 1e-9, rho / np.maximum(np.sin(th), 1e-12), 1.0)
+            G = np.concatenate([[0.0], np.cumsum((k[1:] + k[:-1]) / 2 * np.diff(th))]) * self.fv
+            X = rho * self.fv
+            self._tp = (X, G)
+        return self._tp
+
+    def _kx0(self):
+        """Píxeles virtuales por píxel corregido en el centro (el estirado 4:3 -> 16:9 lo cambia)."""
+        if not self.estirar:
+            return 1.0
+        x1, _ = self._c_a_r(self.Wc / 2.0 + 0.5, 0.0)
+        x0, _ = self._c_a_r(self.Wc / 2.0 - 0.5, 0.0)
+        return float(x1 - x0)
+
+    def persp_a_remap(self, u, z, p):
+        """Columna del espacio corregido -> columna des-estirada (unidades: píxeles virtuales sin zoom)."""
+        X, G = self._tabla_persp()
+        xr, _ = self._c_a_r(u, 0.0 * u)
+        x = (xr - self.W / 2.0) / z
+        ax = np.abs(x)
+        g = np.interp(ax, X, G)
+        return np.sign(x) * ((1 - p) * ax + p * g)
+
+    def persp_de_remap(self, xg, z, p, xp=np):
+        """Columna des-estirada -> columna del espacio corregido (numpy o torch)."""
+        X, G = self._tabla_persp()
+        Gp = (1 - p) * X + p * G
+        if xp is np:
+            ax = np.abs(xg)
+            x = np.sign(xg) * np.interp(ax, Gp, X)
+        else:
+            import torch
+            key = ("tp", str(xg.device), xg.dtype, round(float(p), 4))
+            if key not in self._vt:
+                n = L.N_TABLA
+                gu = np.linspace(0.0, Gp[-1], n)
+                self._vt[key] = (torch.tensor(np.interp(gu, Gp, X), device=xg.device, dtype=xg.dtype), Gp[-1] / (n - 1))
+            tab, paso = self._vt[key]
+            x = torch.sign(xg) * interp_uniforme(xg.abs(), 0.0, paso, tab)
+        xr = self.W / 2.0 + x * z
+        u, _ = self._r_a_c(xr, 0.0 * xr)
+        return u
+
+    def recuadro_persp(self, cx, cw, z, p):
+        """Centro y ancho del recuadro en columnas des-estiradas, con el centro corrido lo justo para no salirse."""
+        cx, z = np.asarray(cx, float), np.asarray(z, float)
+        cg = self.persp_a_remap(cx, z, p)
+        wg = np.asarray(cw, float) * self._kx0() / z
+        g0 = self.persp_a_remap(np.zeros_like(cx) + 0.0, z, p)
+        g1 = self.persp_a_remap(np.zeros_like(cx) + float(self.Wc), z, p)
+        lo, hi = g0 + wg / 2, g1 - wg / 2
+        return np.where(lo <= hi, np.clip(cg, lo, np.maximum(lo, hi)), (g0 + g1) / 2), wg
+
+    def vista_perspectiva(self, p):
+        """Lo que necesita el editor para dibujar la vista previa con perspectiva sobre el video corregido."""
+        if self.lente is None or p <= 0:
+            return None
+        X, G = self._tabla_persp()
+        idx = np.linspace(0, L.N_TABLA - 1, 257).round().astype(int)
+        e = self.estab
+        z = None
+        if e is not None and "zoom" in e:
+            paso = max(1, e["n"] // 3000)
+            z = {"paso": paso, "z": np.round(e["zoom"][::paso], 4).tolist()}
+        return {"p": float(p), "W": self.W, "Wc": self.Wc, "a": float(self.a) if self.estirar else None,
+                "kx0": self._kx0(), "X": np.round(X[idx], 3).tolist(), "G": np.round(G[idx], 3).tolist(), "zoom": z}
+
+    def _desde_rayo(self, X, Y, Z, dentro, tabla=None, fidx=None):
+        """Rayo de la cámara virtual -> estabilización (por fila) -> píxel de la fuente."""
+        xp = _xp(X)
         if tabla is not None:
             nf = tabla.shape[-2]
-            mid = xp.full_like(u, 0.5) if es_torch(u) else np.full(np.shape(u), 0.5)
+            mid = xp.full_like(X, 0.5) if es_torch(X) else np.full(np.shape(X), 0.5)
             m = self._fila(tabla, mid, fidx)
             x, y, ok = self._proyectar(*self._rotar(m, X, Y, Z))
             if nf > 1 and self.estab is not None and abs(self.estab.get("lectura", 0.0)) > 1e-6:
@@ -331,10 +432,12 @@ class Geometria:
             lo = np.where(ok, lo, mid)
         return np.where(bien1, 1.0, hi)
 
-    def zoom_recuadros(self, taus, cx, cy, cw, ch, zmax=3.0):
-        """Zoom extra (>=1) para que cada recuadro (espacio corregido) no muestre bordes negros."""
+    def zoom_recuadros(self, taus, cx, cy, cw, ch, zmax=3.0, persp=0.0):
+        """Zoom extra (>=1) para que cada recuadro (espacio corregido) no muestre bordes negros.
+        Con perspectiva, las columnas del recuadro son las del cuadro des-estirado."""
         if self.estab is None and not self.activo:
             return np.ones(len(taus))
+        persp = float(persp) if self.lente is not None else 0.0
         taus = np.asarray(taus, float)
         F = len(taus)
         T = self.tablas(taus) if self.estab is not None else None
@@ -345,7 +448,11 @@ class Geometria:
         fidx = np.repeat(np.arange(F)[:, None], len(bu), 1)
 
         def ok_con(zx):
-            U = cx[:, None] + bu[None] * (cw / zx)[:, None]
+            if persp > 0:
+                cg, wg = self.recuadro_persp(cx, cw / zx, zs, persp)
+                U = self.persp_de_remap(cg[:, None] + bu[None] * wg[:, None], zs[:, None], persp)
+            else:
+                U = cx[:, None] + bu[None] * (cw / zx)[:, None]
             V = cy[:, None] + bv[None] * (ch / zx)[:, None]
             _, _, ok = self.mapear(U, V, zs[:, None], T, fidx if T is not None else None)
             return ok.all(1)
@@ -367,14 +474,20 @@ class Geometria:
             return 1.0, None
         return float(self.zoom_en([tau])[0]), self.tablas([tau])[0]
 
-    def grilla(self, u0, v0, du, dv, ow, oh, tau, dev):
-        """Coordenadas de la fuente (x, y) y máscara para una grilla ow x oh del espacio corregido."""
+    def grilla(self, u0, v0, du, dv, ow, oh, tau, dev, persp=0.0):
+        """Coordenadas de la fuente (x, y) y máscara para una grilla ow x oh del espacio corregido.
+        Con persp > 0 las columnas se toman del cuadro des-estirado a lo ancho (ver arriba)."""
         import torch
         dt = torch.float32
-        u = (u0 + (torch.arange(ow, device=dev, dtype=dt) + 0.5) * du)[None].expand(oh, ow)
-        v = (v0 + (torch.arange(oh, device=dev, dtype=dt) + 0.5) * dv)[:, None].expand(oh, ow)
         z, T = self.estado(tau)
         Tt = torch.tensor(T, device=dev, dtype=dt) if T is not None else None
+        v = (v0 + (torch.arange(oh, device=dev, dtype=dt) + 0.5) * dv)[:, None].expand(oh, ow)
+        if persp > 0 and self.lente is not None:
+            cg, wg = self.recuadro_persp(u0 + du * ow / 2.0, du * ow, z, persp)
+            xg = float(cg) + ((torch.arange(ow, device=dev, dtype=dt) + 0.5) / ow - 0.5) * float(wg)
+            u = self.persp_de_remap(xg, z, persp, torch)[None].expand(oh, ow)
+            return self.mapear(u.contiguous(), v.contiguous(), z, Tt)
+        u = (u0 + (torch.arange(ow, device=dev, dtype=dt) + 0.5) * du)[None].expand(oh, ow)
         return self.mapear(u.contiguous(), v.contiguous(), z, Tt)
 
     def cuadros(self, src, inf, aw, ah, inicio_cuadro=0, cantidad=None, dev="cpu", lado_fuente=None):
@@ -401,3 +514,34 @@ class Geometria:
         return {"ancho": self.Wc, "alto": self.Hc, "activo": self.activo, "estab": self.estab is not None,
                 "fv": round(getattr(self, "fv", 0.0), 2), "estirar": self.estirar,
                 "lente": self.lente.resumen() if self.lente is not None else None}
+
+
+def geo_perspectiva(geo, inf, edicion):
+    """(geometría, intensidad) para reencuadrar con perspectiva según la edición.
+    Si el análisis conoce el lente, se usa esa geometría. Si el video no tiene corrección (p. ej. ya viene
+    estabilizado y sin ojo de pez por Gyroflow), se arma un lente rectilíneo con el campo de visión elegido, que
+    deja la imagen igual (el espacio corregido es la fuente) pero permite girar la cámara virtual."""
+    pe = (edicion or {}).get("perspectiva") or {}
+    activo = pe.get("activo")
+    if activo is None:  # automático: sí cuando se conoce el lente (corrección, perfil del video o giroscopio)
+        activo = geo is not None and geo.lente is not None
+    if not activo:
+        return geo, 0.0
+    k = float(np.clip(pe.get("intensidad", 1.0), 0.0, 1.0))
+    if k <= 0:
+        return geo, 0.0
+    if geo is not None:
+        return geo, (k if geo.lente is not None else 0.0)
+    fov = float(np.clip(pe.get("fov", 100.0), 40.0, 150.0))
+    clave = (int(inf["ancho"]), int(inf["alto"]), round(fov, 2))
+    g = _GEO_RECT.get(clave)
+    if g is None:
+        le = L.generico(inf["ancho"], inf["alto"], fov, "rectilineo")
+        g = Geometria(inf, {"lente": {"fuente": "generico", "generico": "rectilineo", "fov": fov, "intensidad": 1.0,
+                                      "ajustar": False}}, le)
+        _GEO_RECT.clear()
+        _GEO_RECT[clave] = g
+    return g, k
+
+
+_GEO_RECT = {}

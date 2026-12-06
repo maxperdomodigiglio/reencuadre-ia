@@ -250,3 +250,116 @@ $('#inpLut').onchange = async (e) => {
   } catch (er) { toast(er.message, true); }
   e.target.value = '';
 };
+
+// ---------------------------------------------------------------- filtros (looks) con miniaturas en vivo
+// Cada filtro cambia solo la parte "creativa" (contraste, saturación, tonos, ruedas, LUT); la exposición y el balance
+// que hayas hecho se mantienen (salvo Cálido/Frío, que mueven la temperatura). Se ven sobre el espacio de la cámara
+// elegido (D-Log, S-Log, LUT de entrada…), así que se puede probar el look sin renderizar.
+const CREATIVOS = { contraste: 1, sombras: 0, luces: 0, saturacion: 1, lift: [0, 0, 0], gamma: [0, 0, 0], gain: [0, 0, 0],
+  lift_m: 0, gamma_m: 0, gain_m: 0, lut: '', mezcla: 1 };
+const LOOKS = [
+  ['natural', 'Natural', {}],
+  ['vivo', 'Vivo', { contraste: 1.12, saturacion: 1.28, sombras: -6, luces: -8 }],
+  ['calido', 'Cálido', { temperatura: 28, tinte: 4, saturacion: 1.08, gain: [0.03, 0.01, -0.02] }],
+  ['frio', 'Frío', { temperatura: -24, saturacion: 0.95, gain: [-0.01, 0.0, 0.03] }],
+  ['cine', 'Cine', { contraste: 1.1, saturacion: 1.05, luces: -12, lift: [-0.02, 0.006, 0.03], gain: [0.045, 0.012, -0.035] }],
+  ['dorado', 'Hora dorada', { temperatura: 34, tinte: 8, contraste: 1.06, saturacion: 1.14, gain: [0.05, 0.02, -0.04], sombras: 6 }],
+  ['pelicula', 'Película', { contraste: 0.88, lift_m: 0.07, saturacion: 0.82, luces: -16, gain: [0.025, 0.012, -0.02] }],
+  ['drama', 'Dramático', { contraste: 1.32, sombras: -22, luces: -24, saturacion: 0.86, gamma_m: -0.08 }],
+  ['suave', 'Suave', { contraste: 0.9, sombras: 14, luces: -10, saturacion: 0.94, lift_m: 0.03 }],
+  ['desat', 'Desaturado', { saturacion: 0.62, contraste: 1.05 }],
+  ['bn', 'Blanco y negro', { saturacion: 0, contraste: 1.22, luces: -8 }],
+];
+const KF = { lista: [], luts: new Map(), base: null, ult: 0, clave: '', gl: null, armada: '' };
+
+function filtrosDisponibles() {
+  const l = LOOKS.map(([id, nom, p]) => ({ id, nom, p }));
+  for (const n of KC.luts || []) l.push({ id: 'lut:' + n, nom: n.replace(/\.cube$/i, ''), p: { lut: n, mezcla: 1 } });
+  return l;
+}
+function paramsFiltro(f, base) {
+  const p = Object.assign({}, NEUTRO_C, base, CREATIVOS, f.p);
+  if (!('temperatura' in f.p)) { p.temperatura = base.temperatura; p.tinte = base.tinte; }
+  return p;
+}
+function filtroActivo(base) {
+  for (const f of KF.lista) {
+    const p = paramsFiltro(f, base);
+    if (Object.keys(CREATIVOS).concat(['temperatura', 'tinte']).every((k) => JSON.stringify(p[k]) === JSON.stringify(base[k] ?? NEUTRO_C[k]))) return f.id;
+  }
+  return null;
+}
+function armarFiltros() {
+  KF.lista = filtrosDisponibles();
+  const clave = KF.lista.map((f) => f.id).join('|');
+  if (clave === KF.armada) return;
+  KF.armada = clave;
+  const tira = $('#tiraFiltros');
+  tira.innerHTML = KF.lista.map((f) => `<button class="filtro" data-f="${esc(f.id)}" title="${esc(f.nom)}"><canvas></canvas><span>${esc(f.nom)}</span></button>`).join('');
+  KF.ult = 0;
+}
+async function lutFiltro(c, p) {
+  if (esNeutro(c, p)) return null;
+  const clave = JSON.stringify([c.entrada, c.lut_entrada, p]);
+  if (KF.luts.has(clave)) return KF.luts.get(clave);
+  const r = await fetch('/api/proyectos/' + S.p.id + '/lut', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ color: { entrada: c.entrada, lut_entrada: c.lut_entrada }, parametros: p }) });
+  if (!r.ok) return null;
+  const x = { n: Number(r.headers.get('X-Lut-N')), d: new Uint16Array(await r.arrayBuffer()) };
+  KF.luts.set(clave, x);
+  if (KF.luts.size > 60) KF.luts.delete(KF.luts.keys().next().value);
+  return x;
+}
+let filtrosOcupado = false;
+async function actualizarFiltros(r) {
+  if ($('#filtros').hidden || !S.p || !S.ed || filtrosOcupado || !video.videoWidth) return;
+  const ahora = performance.now();
+  const c = colorProy(), si = tomaActual(), base = paramsDe(si);
+  const clave = JSON.stringify([c.entrada, c.lut_entrada, base, Math.round(video.currentTime * 10), r.cx | 0, r.cw | 0]);
+  if (clave === KF.clave || (!video.paused && ahora - KF.ult < 500)) return;
+  KF.clave = clave;
+  KF.ult = ahora;
+  filtrosOcupado = true;
+  try {
+    armarFiltros();
+    if (!KF.gl) { const cv = document.createElement('canvas'); cv.width = 112; cv.height = 200; KF.gl = new VistaGL(cv); }
+    const g = KF.gl;
+    const act = filtroActivo(base);
+    const pts = window.mallaPersp ? mallaPersp(r, video.currentTime * S.fps) : null;
+    const botones = $('#tiraFiltros').children;
+    for (let i = 0; i < KF.lista.length; i++) {
+      const f = KF.lista[i], b = botones[i];
+      if (!b) break;
+      b.classList.toggle('on', f.id === act);
+      const lut = await lutFiltro(c, paramsFiltro(f, base));
+      if (lut) g.setLut(lut.d, lut.n); else g.setLut(null);
+      if (pts) {
+        const uv = new Float32Array(pts.length);
+        for (let k = 0; k < pts.length; k += 2) { uv[k] = pts[k] / S.W; uv[k + 1] = pts[k + 1] / S.H; }
+        g.dibujarMalla(video, uv, MALLA_NX, MALLA_NY, true);
+      } else {
+        const kx = video.videoWidth / S.W, ky = video.videoHeight / S.H;
+        g.dibujar(video, (r.cx - r.cw / 2) * kx, (r.cy - r.ch / 2) * ky, r.cw * kx, r.ch * ky, true);
+      }
+      const cv = b.querySelector('canvas');
+      if (cv.width !== 112) { cv.width = 112; cv.height = 200; }
+      cv.getContext('2d').drawImage(g.c, 0, 0, 112, 200);
+    }
+  } catch (e) { /* las miniaturas son opcionales */ } finally { filtrosOcupado = false; }
+}
+$('#tiraFiltros').addEventListener('click', (e) => {
+  const b = e.target.closest('.filtro');
+  if (!b) return;
+  const f = KF.lista.find((x) => x.id === b.dataset.f);
+  if (!f) return;
+  const c = colorProy(), si = tomaActual();
+  const nueva = KC.ambito === 'toma' && !c.tomas[si];
+  const p = paramsParaEditar();
+  Object.assign(p, paramsFiltro(f, Object.assign({}, NEUTRO_C, p)));
+  pintarColor();
+  guardar();
+  pedirLut();
+  if (nueva || KC.ambito === 'global') actualizarAmbito();
+  KF.clave = '';
+  toast('Filtro: ' + f.nom + (KC.ambito === 'toma' ? ' (solo esta toma)' : ''));
+});

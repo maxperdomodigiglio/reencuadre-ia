@@ -24,6 +24,7 @@ import torch.nn.functional as F
 
 from . import color as C
 from . import encuadre, ffm, modelos, tiempo
+from .geometria import geo_perspectiva
 from .regulador import Regulador
 from . import gpu
 
@@ -405,6 +406,7 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
     dev = modelos.dispositivo()
     cuda = gpu.es_cuda(dev)
     dt = torch.float16 if gpu.media_precision(dev) else torch.float32
+    geo, persp = geo_perspectiva(geo if (geo is not None and geo.activo) else None, inf, edicion)
     corrige = geo is not None and geo.activo
     inf_c = dict(inf, ancho=geo.Wc, alto=geo.Hc) if corrige else inf
     ed = dict(edicion)
@@ -518,11 +520,14 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
 
     def grilla(cx, cy, cw, ch, gw, gh, tau):
         if corrige:
-            return geo.grilla(cx - cw / 2, cy - ch / 2, cw / gw, ch / gh, gw, gh, tau, dev)
+            return geo.grilla(cx - cw / 2, cy - ch / 2, cw / gw, ch / gh, gw, gh, tau, dev, persp)
         return _grilla_afin(cx, cy, cw, ch, gw, gh, dev)
 
     t0 = time.time()
-    reg = Regulador(bool(op.get("regular", True)))
+    ult = {"f": 0.0}
+    reg = Regulador(bool(op.get("regular", True)), cancel, lambda txt: progreso(ult["f"], txt))
+    t_parte = time.time()
+    k_parte = k0
     encp = None
     tmp_parte = None
     logf = open(log_path, "a", encoding="utf-8", errors="replace")
@@ -594,6 +599,12 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
                     raise RuntimeError("El encoder falló: " + open(log_path, encoding="utf-8", errors="ignore").read()[-600:])
                 os.replace(tmp_parte, _parte(partes, j_parte, ext))
                 tmp_parte = None
+                # registro por parte: si un render se frena, acá queda por qué (velocidad, temperatura, batería)
+                dtp = time.time() - t_parte
+                print("Render %s: parte %d de %d en %d s (%.2f cuadros/s)%s" % (
+                    os.path.basename(salida), j_parte + 1, est["partes"], dtp, (k + 1 - k_parte) / max(dtp, 1e-6),
+                    (" · " + reg.texto()) if reg.texto() else ""), flush=True)
+                t_parte, k_parte = time.time(), k + 1
             reg.paso()
             if k % 10 == 0:
                 if cancel.is_set():
@@ -605,7 +616,8 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
                     txt += " · retomado desde el %d %%" % round(100 * k0 / total)
                 if reg.texto():
                     txt += " · " + reg.texto()
-                progreso(0.985 * k / total, txt)
+                ult["f"] = 0.985 * k / total
+                progreso(ult["f"], txt)
         logf.close()
         progreso(0.99, "Uniendo las partes y el audio…")
         unir()

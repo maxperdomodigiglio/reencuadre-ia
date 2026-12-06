@@ -90,11 +90,104 @@ function recuadro(f) {
   return { cx: lerp(tr.cx[i0], tr.cx[i1], u) * S.W, cy: lerp(tr.cy[i0], tr.cy[i1], u) * S.H, cw, ch: cw / tr.asp,
     k: clamp(Math.round(p), ka, kb - 1), si };
 }
+// ------------------------------------------------------------------ perspectiva al reencuadrar (misma cuenta que geometria.py)
+// El recuadro se toma del cuadro "des-estirado" a lo ancho: cada columna del recuadro viene de una columna del video
+// corregido (las filas no cambian). Devuelve los vértices de una malla en píxeles del espacio corregido (S.W x S.H).
+const MALLA_NX = 24, MALLA_NY = 1;
+function interpTabla(xs, ys, x) {  // xs creciente
+  const n = xs.length - 1;
+  if (x <= xs[0]) return ys[0];
+  if (x >= xs[n]) return ys[n] + (x - xs[n]) * (ys[n] - ys[n - 1]) / Math.max(xs[n] - xs[n - 1], 1e-9);
+  let lo = 0, hi = n;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (xs[m] <= x) lo = m; else hi = m; }
+  const w = (x - xs[lo]) / Math.max(xs[hi] - xs[lo], 1e-9);
+  return ys[lo] * (1 - w) + ys[hi] * w;
+}
+function mallaPersp(r, f) {
+  const P = S.tray && S.tray.persp;
+  if (!P) return null;
+  let z = 1;
+  if (P.zoom) { const q = f / P.zoom.paso, i = Math.min(Math.max(Math.floor(q), 0), P.zoom.z.length - 1), j = Math.min(i + 1, P.zoom.z.length - 1), w = Math.min(Math.max(q - i, 0), 1); z = P.zoom.z[i] * (1 - w) + P.zoom.z[j] * w; }
+  const W = P.W, Wc = P.Wc, a = P.a, p = P.p;
+  const Gp = P.G.map((g, i) => (1 - p) * P.X[i] + p * g);
+  const cAr = (u) => {  // corregido -> virtual (deshace el estirado 4:3 -> 16:9)
+    if (a == null) return u;
+    const y = (u - Wc / 2) / (Wc / 2);
+    let x = y;
+    for (let k = 0; k < 6; k++) x -= (x * (a + (1 - a) * x * x) - y) / (a + 3 * (1 - a) * x * x);
+    return W / 2 + x * W / 2;
+  };
+  const rAc = (xr) => { if (a == null) return xr; const x = (xr - W / 2) / (W / 2); return Wc / 2 + x * (a + (1 - a) * x * x) * Wc / 2; };
+  const aRemap = (u) => { const x = (cAr(u) - W / 2) / z; return Math.sign(x) * interpTabla(P.X, Gp, Math.abs(x)); };
+  const deRemap = (g) => rAc(W / 2 + Math.sign(g) * interpTabla(Gp, P.X, Math.abs(g)) * z);
+  const wg = r.cw * P.kx0 / z;
+  const g0 = aRemap(0), g1 = aRemap(Wc);
+  let cg = aRemap(r.cx);
+  cg = g1 - g0 > wg ? Math.min(Math.max(cg, g0 + wg / 2), g1 - wg / 2) : (g0 + g1) / 2;
+  const pts = new Float64Array((MALLA_NX + 1) * (MALLA_NY + 1) * 2);
+  for (let i = 0; i <= MALLA_NX; i++) {
+    const u = deRemap(cg + (i / MALLA_NX - 0.5) * wg);
+    for (let j = 0; j <= MALLA_NY; j++) {
+      const k = (j * (MALLA_NX + 1) + i) * 2;
+      pts[k] = u;
+      pts[k + 1] = r.cy + (j / MALLA_NY - 0.5) * r.ch;
+    }
+  }
+  return pts;
+}
+
 function cfgToma(si) { return Object.assign({}, DEF, (S.ed.tomas || {})[si] || {}); }
 function setCfgToma(si, cambios) {
   S.ed.tomas = S.ed.tomas || {};
   S.ed.tomas[si] = Object.assign({}, (S.ed.tomas[si] || {}), cambios);
   guardar();
+}
+
+// ------------------------------------------------------------------ perspectiva del recuadro
+function perspActual() {
+  const pe = S.ed.perspectiva || {};
+  return { activo: pe.activo == null ? !!(S.tray && S.tray.lente) : !!pe.activo, intensidad: pe.intensidad == null ? 1 : +pe.intensidad,
+    fov: pe.fov == null ? 100 : +pe.fov };
+}
+function mostrarPersp() {
+  const pe = perspActual();
+  const conLente = !!(S.tray && S.tray.lente);
+  $('#chkPersp').checked = pe.activo;
+  $('#boxPersp').hidden = !pe.activo;
+  $('#rngPersp').value = pe.intensidad;
+  $('#oPersp').textContent = Math.round(pe.intensidad * 100) + ' %';
+  $('#rngFov').value = pe.fov;
+  $('#oFov').textContent = Math.round(pe.fov) + '°';
+  $('#lblFov').hidden = conLente;
+  $('#txtFov').hidden = conLente || !pe.activo;
+}
+function cambiarPersp(cambios) {
+  S.ed.perspectiva = Object.assign(perspActual(), cambios);
+  mostrarPersp();
+  guardar();
+}
+$('#chkPersp').onchange = (e) => cambiarPersp({ activo: e.target.checked });
+$('#rngPersp').oninput = (e) => cambiarPersp({ intensidad: +e.target.value });
+$('#rngFov').oninput = (e) => cambiarPersp({ fov: +e.target.value });
+
+// ------------------------------------------------------------------ pestañas del panel (Encuadre · Color · Exportar)
+function pestana(p) {
+  for (const b of document.querySelectorAll('#pestanas button')) b.classList.toggle('on', b.dataset.p === p);
+  for (const el of document.querySelectorAll('#panelEditor [data-pestana]')) el.hidden = el.dataset.pestana !== p;
+  document.body.classList.toggle('pest-color', p === 'color');
+  $('#filtros').hidden = p !== 'color';
+  try { localStorage.setItem('reencuadre.pestana', p); } catch (e) { /* sin almacenamiento */ }
+  if (S.ed) ajustarVertical();
+  $('#panelEditor').scrollTop = 0;
+}
+$('#pestanas').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) pestana(b.dataset.p); });
+(function () { let p = 'encuadre'; try { p = localStorage.getItem('reencuadre.pestana') || p; } catch (e) { /* */ } pestana(p); })();
+// en la pestaña Exportar se ve cuánto falta del render aunque estés en otra
+function marcarPestanaExportar() {
+  const j = S.trabajos.find((x) => x.tipo === 'render' && (x.estado === 'corriendo' || x.estado === 'en cola'));
+  const b = $('#badgeExp');
+  b.hidden = !j;
+  if (j) b.textContent = j.pausado ? '⏸' : Math.round(100 * j.progreso) + ' %';
 }
 
 // ------------------------------------------------------------------ guardar edición (con espera corta)
@@ -229,6 +322,7 @@ async function abrir(id, forzarCorreccion) {
   if (!S.ed.velocidad) S.ed.velocidad = { puntos: [], curva: 'suave' };
   S.muestras = await api('/api/proyectos/' + id + '/muestras');
   S.tray = await api('/api/proyectos/' + id + '/trayectoria');
+  mostrarPersp();
   $('#cajaOrig').style.aspectRatio = S.W + ' / ' + S.H;
   video.src = '/api/proyectos/' + id + '/proxy.mp4';
   S.tomaVista = -1;
@@ -260,7 +354,8 @@ function ajustarCanvas(c) {
 }
 function ajustarVertical() {
   const asp = ASP[S.ed ? S.ed.aspecto : '9:16'] || 9 / 16;
-  const hmax = Math.min(window.innerHeight * 0.72, 680);
+  const enColor = document.body.classList.contains('pest-color');
+  const hmax = Math.min(window.innerHeight * (enColor ? 0.58 : 0.72), enColor ? 560 : 680);
   const w = Math.min(hmax * asp, 440);
   vert.style.width = Math.round(w) + 'px';
   vert.style.height = Math.round(w / asp) + 'px';
@@ -283,7 +378,8 @@ function dibujarOverlay(r) {
   c.fillStyle = 'rgba(0,0,0,0.5)';
   c.beginPath();
   c.rect(0, 0, ov.width, ov.height);
-  c.rect((r.cx - r.cw / 2) * s, (r.cy - r.ch / 2) * s, r.cw * s, r.ch * s);
+  const contorno = contornoPersp(r);
+  if (contorno) { trazar(c, contorno, s); } else c.rect((r.cx - r.cw / 2) * s, (r.cy - r.ch / 2) * s, r.cw * s, r.ch * s);
   c.fill('evenodd');
   c.restore();
   if ($('#chkSujetos').checked && S.muestras[r.k]) {
@@ -309,8 +405,24 @@ function dibujarOverlay(r) {
   c.lineWidth = 2 * (window.devicePixelRatio || 1);
   c.strokeStyle = '#45c8ff';
   if (S.drag && S.drag.activo) c.setLineDash([8, 6]);
-  c.strokeRect((r.cx - r.cw / 2) * s, (r.cy - r.ch / 2) * s, r.cw * s, r.ch * s);
+  if (contorno) { c.beginPath(); trazar(c, contorno, s); c.stroke(); } else c.strokeRect((r.cx - r.cw / 2) * s, (r.cy - r.ch / 2) * s, r.cw * s, r.ch * s);
   c.setLineDash([]);
+}
+// borde del recuadro con perspectiva (en el original se ve curvo: es lo que ve la cámara girada)
+function contornoPersp(r) {
+  const pts = mallaPersp(r, video.currentTime * S.fps);
+  if (!pts) return null;
+  const nx = MALLA_NX + 1, out = [];
+  const pt = (i, j) => out.push([pts[(j * nx + i) * 2], pts[(j * nx + i) * 2 + 1]]);
+  for (let i = 0; i <= MALLA_NX; i++) pt(i, 0);
+  for (let j = 1; j <= MALLA_NY; j++) pt(MALLA_NX, j);
+  for (let i = MALLA_NX - 1; i >= 0; i--) pt(i, MALLA_NY);
+  for (let j = MALLA_NY - 1; j > 0; j--) pt(0, j);
+  return out;
+}
+function trazar(c, puntos, s) {
+  puntos.forEach(([x, y], i) => (i ? c.lineTo(x * s, y * s) : c.moveTo(x * s, y * s)));
+  c.closePath();
 }
 
 let ultimoScope = 0;
@@ -319,7 +431,14 @@ function dibujarVertical(r) {
   if (!video.videoWidth) return;
   const conColor = !$('#chkSinColor').checked;
   const kx = video.videoWidth / S.W, ky = video.videoHeight / S.H;
-  glV.dibujar(video, (r.cx - r.cw / 2) * kx, (r.cy - r.ch / 2) * ky, r.cw * kx, r.ch * ky, conColor);
+  const pts = mallaPersp(r, video.currentTime * S.fps);
+  if (pts) {
+    const uv = new Float32Array(pts.length);
+    for (let i = 0; i < pts.length; i += 2) { uv[i] = pts[i] / S.W; uv[i + 1] = pts[i + 1] / S.H; }
+    glV.dibujarMalla(video, uv, MALLA_NX, MALLA_NY, conColor);
+  } else {
+    glV.dibujar(video, (r.cx - r.cw / 2) * kx, (r.cy - r.ch / 2) * ky, r.cw * kx, r.ch * ky, conColor);
+  }
   if (glO.ok) {
     const go = $('#glOrig');
     ajustarCanvas(go);
@@ -339,6 +458,7 @@ function loop() {
     const r = recuadroVisible();
     dibujarOverlay(r);
     dibujarVertical(r);
+    if (window.actualizarFiltros) actualizarFiltros(r);
     if (t !== ultimoT) {
       ultimoT = t;
       $('#lblTiempo').textContent = (window.progActual ? fmt(progActual() / S.fps) : fmt(t)) + '  ·  #' + cuadroActual();
@@ -598,6 +718,7 @@ async function pollTrabajos() {
     const antes = Object.fromEntries(S.trabajos.map((j) => [j.id, j.estado]));
     S.trabajos = await api('/api/trabajos');
     activos = S.trabajos.some((j) => j.estado === 'corriendo' || j.estado === 'en cola');
+    marcarPestanaExportar();
     for (const j of S.trabajos) {
       if (antes[j.id] && antes[j.id] !== j.estado && j.estado === 'listo') {
         if (j.tipo === 'analizar' && S.p && j.proyecto === S.p.id) { toast('Análisis listo'); await cargarProyectos(); await abrir(S.p.id); }
@@ -658,7 +779,10 @@ function renderTrabajos() {
       extra = `<div class="sub">${r.tam[0]}x${r.tam[1]} · ${r.fps.toFixed(2)} fps · ${esc(r.formato || '')} · ${r.intermedios} cuadros con optical flow · ${r.encoder} · ${Math.round(r.segundos)} s</div>` +
         `<div class="fila"><a href="/salidas/${encodeURIComponent(r.nombre)}" target="_blank">Ver / descargar</a><button class="chico" data-mostrar="${esc(r.nombre)}">Mostrar en carpeta</button></div>`;
     }
-    d.innerHTML = `<div class="fila"><b>${tit}</b><span class="sub">${j.estado}</span>${activo ? '<button class="chico" data-cancel="' + j.id + '">Cancelar</button>' : ''}</div>` +
+    const corre = j.estado === 'corriendo';
+    const botones = (corre ? `<button class="chico" data-pausa="${j.id}" data-v="${j.pausado ? 0 : 1}" title="${j.pausado ? 'Sigue desde donde quedó' : 'Frena el trabajo para que la PC descanse y se enfríe; no se pierde nada'}">${j.pausado ? '▶ Seguir' : '⏸ Pausar'}</button>` : '') +
+      (activo ? '<button class="chico" data-cancel="' + j.id + '">Cancelar</button>' : '');
+    d.innerHTML = `<div class="fila"><b>${tit}</b><span class="sub">${j.pausado && corre ? 'en pausa' : j.estado}</span><span class="acciones">${botones}</span></div>` +
       (activo ? `<div class="prog-barra"><i style="width:${(100 * j.progreso).toFixed(1)}%"></i></div>` : '') +
       `<div class="sub">${esc(j.texto || '')}</div>` + extra;
     box.appendChild(d);
@@ -677,8 +801,10 @@ function renderTrabajos() {
   }
 }
 $('#listaTrabajos').addEventListener('click', (e) => {
-  const c = e.target.dataset.cancel, m = e.target.dataset.mostrar;
+  const c = e.target.dataset.cancel, m = e.target.dataset.mostrar, pz = e.target.dataset.pausa;
   if (c) api('/api/trabajos/' + c + '/cancelar', { method: 'POST' }).then(pollTrabajos);
+  if (pz) api('/api/trabajos/' + pz + '/pausa', { method: 'POST', body: { pausado: e.target.dataset.v === '1' } }).then(pollTrabajos)
+    .catch((er) => toast(er.message, true));
   if (e.target.dataset.retomar && S.p && S.p.render_pendiente) {
     // mismas opciones y misma edición guardada: sigue desde la última parte terminada
     api('/api/proyectos/' + S.p.id + '/render', { method: 'POST', body: S.p.render_pendiente.op })

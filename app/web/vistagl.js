@@ -23,21 +23,54 @@ class VistaGL {
       }`;
     const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s);
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
-    const pr = gl.createProgram();
-    gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs));
-    gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs));
-    gl.linkProgram(pr);
-    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { this.ok = false; return; }
+    const prog = (v) => {
+      const pr = gl.createProgram();
+      gl.attachShader(pr, sh(gl.VERTEX_SHADER, v));
+      gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(pr);
+      return gl.getProgramParameter(pr, gl.LINK_STATUS) ? pr : null;
+    };
+    const unis = (pr) => ({ src: gl.getUniformLocation(pr, 'u_src'), img: gl.getUniformLocation(pr, 'u_img'),
+      lut: gl.getUniformLocation(pr, 'u_lut'), n: gl.getUniformLocation(pr, 'u_n'), usar: gl.getUniformLocation(pr, 'u_usar') });
+    const pr = prog(vs);
+    if (!pr) { this.ok = false; return; }
     this.pr = pr;
-    gl.useProgram(pr);
+    this.u = unis(pr);
+    // recuadro plano: un rectángulo de la textura
+    this.vaoPlano = gl.createVertexArray();
+    gl.bindVertexArray(this.vaoPlano);
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     const loc = gl.getAttribLocation(pr, 'p');
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    this.u = { src: gl.getUniformLocation(pr, 'u_src'), img: gl.getUniformLocation(pr, 'u_img'), lut: gl.getUniformLocation(pr, 'u_lut'),
-      n: gl.getUniformLocation(pr, 'u_n'), usar: gl.getUniformLocation(pr, 'u_usar') };
+    // malla: cada vértice trae su coordenada de textura (cámara virtual girada hacia el sujeto)
+    const vs2 = `#version 300 es
+      in vec2 p; in vec2 t; out vec2 uv;
+      void main() { uv = t; gl_Position = vec4(p, 0.0, 1.0); }`;
+    this.pr2 = prog(vs2);
+    if (this.pr2) {
+      this.u2 = unis(this.pr2);
+      this.vaoMalla = gl.createVertexArray();
+      gl.bindVertexArray(this.vaoMalla);
+      this.bufPos = gl.createBuffer();
+      this.bufUv = gl.createBuffer();
+      this.bufIdx = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.bufPos);
+      const lp = gl.getAttribLocation(this.pr2, 'p');
+      gl.enableVertexAttribArray(lp);
+      gl.vertexAttribPointer(lp, 2, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.bufUv);
+      const lt = gl.getAttribLocation(this.pr2, 't');
+      gl.enableVertexAttribArray(lt);
+      gl.vertexAttribPointer(lt, 2, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.bufIdx);
+      this.mallaNx = 0;
+      this.mallaNy = 0;
+    }
+    gl.bindVertexArray(null);
+    gl.useProgram(pr);
     this.tex = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
@@ -53,6 +86,12 @@ class VistaGL {
     gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.uniform1i(this.u.img, 0);
     gl.uniform1i(this.u.lut, 1);
+    if (this.pr2) {
+      gl.useProgram(this.pr2);
+      gl.uniform1i(this.u2.img, 0);
+      gl.uniform1i(this.u2.lut, 1);
+      gl.useProgram(pr);
+    }
   }
 
   setLut(datos, n) {
@@ -87,10 +126,54 @@ class VistaGL {
     try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, fuente); } catch (e) { return; }
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_3D, this.lut);
+    gl.bindVertexArray(this.vaoPlano);
     gl.uniform4f(this.u.src, sx / vw, sy / vh, sw / vw, sh / vh);
     gl.uniform1f(this.u.n, this.n || 2);
     gl.uniform1f(this.u.usar, (conColor && this.usar) ? 1 : 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindVertexArray(null);
+  }
+
+  /* Malla (nx x ny celdas): uvs = Float32Array((nx+1)*(ny+1)*2) con la coordenada (0..1) del video para cada
+     vértice, de arriba a la izquierda, por filas. Si no hay WebGL2, se dibuja el rectángulo que la contiene. */
+  dibujarMalla(fuente, uvs, nx, ny, conColor) {
+    if (!this.ok || !this.pr2) {
+      let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
+      for (let i = 0; i < uvs.length; i += 2) { x0 = Math.min(x0, uvs[i]); x1 = Math.max(x1, uvs[i]); y0 = Math.min(y0, uvs[i + 1]); y1 = Math.max(y1, uvs[i + 1]); }
+      const vw = fuente.videoWidth, vh = fuente.videoHeight;
+      return this.dibujar(fuente, x0 * vw, y0 * vh, (x1 - x0) * vw, (y1 - y0) * vh, conColor);
+    }
+    const vw = fuente.videoWidth;
+    if (!vw) return;
+    const gl = this.gl;
+    gl.viewport(0, 0, this.c.width, this.c.height);
+    gl.useProgram(this.pr2);
+    gl.bindVertexArray(this.vaoMalla);
+    if (nx !== this.mallaNx || ny !== this.mallaNy) {
+      const pos = new Float32Array((nx + 1) * (ny + 1) * 2);
+      for (let j = 0, k = 0; j <= ny; j++) for (let i = 0; i <= nx; i++, k += 2) { pos[k] = -1 + 2 * i / nx; pos[k + 1] = 1 - 2 * j / ny; }
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.bufPos);
+      gl.bufferData(gl.ARRAY_BUFFER, pos, gl.STATIC_DRAW);
+      const idx = new Uint16Array(nx * ny * 6);
+      for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+        const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1;
+        idx.set([a, c, b, b, c, d], k); k += 6;
+      }
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.bufIdx);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+      this.mallaNx = nx; this.mallaNy = ny;
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.bufUv);
+    gl.bufferData(gl.ARRAY_BUFFER, uvs, gl.DYNAMIC_DRAW);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, fuente); } catch (e) { gl.bindVertexArray(null); return; }
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_3D, this.lut);
+    gl.uniform1f(this.u2.n, this.n || 2);
+    gl.uniform1f(this.u2.usar, (conColor && this.usar) ? 1 : 0);
+    gl.drawElements(gl.TRIANGLES, nx * ny * 6, gl.UNSIGNED_SHORT, 0);
+    gl.bindVertexArray(null);
   }
 }
 

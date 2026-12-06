@@ -145,7 +145,15 @@ def main():
     url = "http://127.0.0.1:%d" % port
     env = dict(os.environ, PORT=str(port), REENCUADRE_DATOS=carpeta_datos(), PYTHONUTF8="1", PYTHONIOENCODING="utf-8",
                PYTHONUNBUFFERED="1")
-    log = open(os.path.join(LOGS, "servidor.log"), "w", encoding="utf-8", errors="replace")
+    ruta_log = os.path.join(LOGS, "servidor.log")
+    try:  # se agrega al registro anterior (sirve para ver por qué se frenó un render); si es muy grande, se rota
+        if os.path.getsize(ruta_log) > 5_000_000:
+            os.replace(ruta_log, os.path.join(LOGS, "servidor.anterior.log"))
+    except OSError:
+        pass
+    log = open(ruta_log, "a", encoding="utf-8", errors="replace")
+    log.write("\n==== %s\n" % time.strftime("%Y-%m-%d %H:%M:%S"))
+    log.flush()
     srv = subprocess.Popen([PY, os.path.join(APP_DIR, "app", "server.py")], cwd=APP_DIR, env=env, stdout=log,
                            stderr=subprocess.STDOUT, creationflags=SIN_CONSOLA)
     try:

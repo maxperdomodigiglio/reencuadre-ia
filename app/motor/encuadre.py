@@ -8,6 +8,7 @@ Modos por toma:
 Además:
   cambios  [{t, sujeto}]  desde el segundo t sigue a ese sujeto (sujeto None = volver a automático)
   anclas   [{t, cx, cy}]  corrección manual del centro del recuadro en ese momento (0..1)
+  perspectiva {activo, intensidad, fov}  el recuadro se toma del cuadro des-estirado a lo ancho (ver geometria)
 """
 import math
 
@@ -111,6 +112,9 @@ def _smooth(x, sig):
 
 def calcular(inf, ana, muestras, edicion, cache=None, geo=None):
     """inf: tamaño del espacio donde se analizó (el corregido si hubo corrección). geo: Geometria para evitar bordes."""
+    from .geometria import geo_perspectiva
+    lente_conocido = geo is not None and geo.lente is not None
+    geo, persp = geo_perspectiva(geo, inf, edicion)
     W, H = float(inf["ancho"]), float(inf["alto"])
     fps = inf["fps"]
     paso = ana["paso"]
@@ -261,10 +265,10 @@ def calcular(inf, ana, muestras, edicion, cache=None, geo=None):
         CY[ka:kb] = np.clip(cy, ch / 2, H - ch / 2)
         CW[ka:kb] = cw
         SEL[ka:kb] = [s["gid"] if s is not None else -1 for s in sel]
-    if geo is not None and getattr(geo, "puede_bordes", False) and ns:
+    if geo is not None and (getattr(geo, "puede_bordes", False) or persp > 0) and ns:
         # zoom extra donde el recuadro vería bordes negros (corrección/estabilización), suave dentro de cada toma
         taus = np.arange(ns) * paso / fps
-        z = geo.zoom_recuadros(taus, CX, CY, CW, CW / asp)
+        z = geo.zoom_recuadros(taus, CX, CY, CW, CW / asp, persp=persp)
         for ka, kb in tramos_muestras(ana["cortes"], paso, ns):
             if ka >= ns or kb <= ka:
                 continue
@@ -275,14 +279,16 @@ def calcular(inf, ana, muestras, edicion, cache=None, geo=None):
         CW = CW / z
         CX = np.clip(CX, CW / 2, W - CW / 2)
         CY = np.clip(CY, CW / asp / 2, H - CW / asp / 2)
-    return {"cx": CX, "cy": CY, "cw": CW, "sel": SEL, "asp": asp, "paso": paso}
+    return {"cx": CX, "cy": CY, "cw": CW, "sel": SEL, "asp": asp, "paso": paso, "persp": persp, "lente": lente_conocido,
+            "vista_persp": geo.vista_perspectiva(persp) if (geo is not None and persp > 0) else None}
 
 
 def para_cliente(inf, tray):
     W, H = float(inf["ancho"]), float(inf["alto"])
     return {"paso": tray["paso"], "asp": tray["asp"],
             "cx": np.round(tray["cx"] / W, 5).tolist(), "cy": np.round(tray["cy"] / H, 5).tolist(),
-            "cw": np.round(tray["cw"] / W, 5).tolist(), "sel": tray["sel"].tolist()}
+            "cw": np.round(tray["cw"] / W, 5).tolist(), "sel": tray["sel"].tolist(), "persp": tray.get("vista_persp"),
+            "lente": bool(tray.get("lente"))}
 
 
 class Evaluador:

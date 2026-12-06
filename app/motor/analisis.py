@@ -124,7 +124,8 @@ def seguimiento(src, inf, n, cortes, modelos, dispositivo, carpeta, progreso, ca
     pistas = {}
     toma_actual = -1
     cuda = dispositivo.startswith("cuda")
-    reg = Regulador()  # frena si la GPU se recalienta o se satura
+    ult = {"f": 0.0}
+    reg = Regulador(True, cancel, lambda t: progreso(ult["f"], t))  # frena o pausa si la GPU se recalienta; pausa a mano
     t0 = time.time()
     fuente = cuadros if cuadros is not None else enumerate(ffm.leer(src, aw, ah, "bgr24"))
     for i, b in fuente:
@@ -184,7 +185,8 @@ def seguimiento(src, inf, n, cortes, modelos, dispositivo, carpeta, progreso, ca
             tot = max(1, n // paso)
             vel = k / max(1e-6, time.time() - t0)
             rt = reg.texto()
-            progreso(0.2 + 0.78 * min(1.0, k / tot), "Reconociendo sujetos… %d/%d (%.0f cuadros/s)%s" % (k, tot, vel,
+            ult["f"] = 0.2 + 0.78 * min(1.0, k / tot)
+            progreso(ult["f"], "Reconociendo sujetos… %d/%d (%.0f cuadros/s)%s" % (k, tot, vel,
                                                                                                     " · " + rt if rt else ""))
     os.makedirs(os.path.join(carpeta, "miniaturas"), exist_ok=True)
     for gid, (_, img) in mejores.items():

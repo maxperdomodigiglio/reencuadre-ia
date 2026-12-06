@@ -186,3 +186,24 @@ label.boton:hover { border-color: #3a4250; }
 .mono { font-family: ui-monospace, Consolas, monospace; color: var(--acento); word-break: break-all; }
 .dlg .aviso { color: var(--amarillo); font-size: 13px; }
 body.remoto [data-mostrar] { display: none; }
+
+/* pestañas del panel del editor: los controles quedan a la vista junto al video */
+.pestanas { display: flex; gap: 4px; position: sticky; top: 0; z-index: 3; background: var(--bg); padding-bottom: 4px; }
+.pestanas button { flex: 1; padding: 7px 6px; font-weight: 600; }
+.pestanas button.on { background: var(--acento); color: #06110c; border-color: var(--acento); }
+.badge { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 99px; background: var(--amarillo); color: #1a1405; font-size: 11px; }
+.pestanas button.on .badge { background: #06110c; color: var(--acento); }
+@media (min-width: 1251px) {
+  .editor > aside.panel { position: sticky; top: 64px; max-height: calc(100vh - 76px); overflow-y: auto; padding-right: 4px; }
+  .editor > .col-vert { position: sticky; top: 64px; }
+}
+@media (max-width: 1250px) { .pestanas { grid-column: 1 / -1; } }
+body.pest-color #vertical { height: min(58vh, 560px); }
+/* filtros de color debajo de la vista vertical */
+.filtros { width: 100%; max-width: 440px; }
+.tira-filtros { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0 6px; scrollbar-width: thin; }
+.filtro { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 3px; background: none; border: 0; padding: 0; cursor: pointer; }
+.filtro canvas { width: 56px; height: 100px; border-radius: 6px; border: 2px solid transparent; background: #000; }
+.filtro.on canvas { border-color: var(--acento); }
+.filtro span { font-size: 11px; color: var(--sub); max-width: 64px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.filtro.on span { color: var(--acento); font-weight: 600; }

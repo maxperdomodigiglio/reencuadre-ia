@@ -260,10 +260,17 @@
         </div>
         <label class="check"><input type="checkbox" id="chkScope"> forma de onda</label>
         <canvas id="scope" hidden aria-label="Forma de onda de luminancia"></canvas>
+        <div id="filtros" class="filtros" hidden>
+          <div class="titulo-col">Filtros · tocá uno para aplicarlo (se ven sobre el espacio de la cámara elegido: D-Log, S-Log…)</div>
+          <div class="tira-filtros" id="tiraFiltros"></div>
+        </div>
       </div>
 
-      <aside class="panel">
-        <div class="bloque" id="panelToma">
+      <aside class="panel" id="panelEditor">
+        <div class="pestanas" id="pestanas" role="tablist" aria-label="Controles">
+          <button data-p="encuadre" role="tab" class="on">Encuadre</button><button data-p="color" role="tab">Color</button><button data-p="exportar" role="tab">Exportar <span id="badgeExp" class="badge" hidden></span></button>
+        </div>
+        <div class="bloque" id="panelToma" data-pestana="encuadre">
           <div class="bloque-tit"><span id="lblToma">Toma</span><button class="chico" id="btnResetToma">Restablecer</button></div>
           <div class="seg modos" id="segModo" role="radiogroup" aria-label="Modo de encuadre">
             <button data-v="auto">Automático</button><button data-v="sujeto">Seguir sujeto</button><button data-v="centro">Centrado</button><button data-v="fijo">Fijo</button>
@@ -284,7 +291,22 @@
           <div id="listaClaves" class="lista-claves"></div>
         </div>
 
-        <div class="bloque" id="panelColor">
+        <div class="bloque" id="panelPersp" data-pestana="encuadre">
+          <div class="bloque-tit">Perspectiva del recuadro</div>
+          <label class="check"><input type="checkbox" id="chkPersp"> Que el sujeto no se deforme cuando va por el borde</label>
+          <div class="sub mini">En un gran angular, lo que está cerca del borde sale estirado a lo ancho. Con esto, el recuadro
+            se toma de una versión del cuadro "des-estirada": el sujeto conserva sus proporciones aunque vaya por el borde, sin
+            zoom ni bordes negros. Las verticales y el horizonte siguen rectos.</div>
+          <div class="deslizadores" id="boxPersp">
+            <label>Intensidad <output id="oPersp">100 %</output><input type="range" id="rngPersp" min="0.1" max="1" step="0.05" value="1"></label>
+            <label id="lblFov">Campo de visión del video <output id="oFov">100°</output><input type="range" id="rngFov" min="60" max="140" step="1" value="100"></label>
+          </div>
+          <div class="sub mini" id="txtFov">Este video no trae los datos del lente (por ejemplo, porque ya viene estabilizado con
+            Gyroflow). Ajustá el campo de visión hasta que el sujeto se vea natural en el borde: unos 100° para DJI O4 o GoPro
+            ya estabilizados, unos 75° para un celular. Si tenés el video original de la cámara, abrilo a ese: trae el lente y el giroscopio.</div>
+        </div>
+
+        <div class="bloque" id="panelColor" data-pestana="color">
           <div class="bloque-tit">Color <span class="acciones"><button class="chico" id="btnBalance" title="Balance de blancos automático en este cuadro">Balance auto</button><button class="chico" id="btnResetColor">Restablecer</button></span></div>
           <label>Espacio de la cámara (entrada)
             <select id="selEntrada"></select></label>
@@ -308,7 +330,7 @@
           <button class="chico" id="btnCopiarColor" hidden>Copiar el color de esta toma a todas</button>
         </div>
 
-        <div class="bloque" id="panelRender">
+        <div class="bloque" id="panelRender" data-pestana="exportar">
           <div class="bloque-tit">Exportar</div>
           <label>Formato <select id="selFormato"></select></label>
           <label>Resolución
@@ -329,11 +351,11 @@
           <button id="btnRender" class="primario grande">Renderizar</button>
         </div>
 
-        <div class="bloque">
+        <div class="bloque" data-pestana="exportar">
           <div class="bloque-tit">Trabajos</div>
           <div id="listaTrabajos" class="lista-trab"><p class="vacio">Nada en curso.</p></div>
         </div>
-        <div class="bloque">
+        <div class="bloque" data-pestana="exportar">
           <div class="bloque-tit">Videos exportados</div>
           <div id="listaSalidas" class="lista-trab"><p class="vacio">Todavía no exportaste nada.</p></div>
         </div>
