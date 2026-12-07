@@ -1,13 +1,13 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/maxperdomodigiglio/reencuadre-ia/contador/tablero-oscuro.svg?v=202612070557">
-  <img alt="Tablero del contador" src="https://raw.githubusercontent.com/maxperdomodigiglio/reencuadre-ia/contador/tablero-claro.svg?v=202612070557" width="600">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/maxperdomodigiglio/reencuadre-ia/contador/tablero-oscuro.svg?v=202612071305">
+  <img alt="Tablero del contador" src="https://raw.githubusercontent.com/maxperdomodigiglio/reencuadre-ia/contador/tablero-claro.svg?v=202612071305" width="600">
 </picture>
 
 **[Actualizar ahora](https://github.com/maxperdomodigiglio/reencuadre-ia/actions/workflows/contador.yml)** → botón *Run workflow* → *Run workflow*. También se actualiza solo con cada cambio que subís a la app.
 
 # Contador — maxperdomodigiglio/reencuadre-ia
 
-Actualizado: 07/12/2026 05:57 (hora Argentina)
+Actualizado: 07/12/2026 13:05 (hora Argentina)
 
 ## Instalaciones y descargas
 
