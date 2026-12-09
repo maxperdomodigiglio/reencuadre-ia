@@ -26,7 +26,7 @@ from fastapi.staticfiles import StaticFiles  # noqa: E402
 
 import numpy as np  # noqa: E402
 
-from motor import analisis, color, correccion, encuadre, ffm, geometria, giro, gpu, lente, modelos, render  # noqa: E402
+from motor import analisis, color, correccion, encuadre, ffm, geometria, giro, gpu, lente, modelos, render, secuencia, tiempo  # noqa: E402
 
 # Windows: sin ventana propia (app instalada) Windows nos pasaría a "modo eficiencia" y todo iría más lento
 ffm.sin_ahorro()
@@ -34,10 +34,11 @@ ffm.sin_ahorro()
 # carpetas del usuario: junto a la app (Pinokio) o donde diga REENCUADRE_DATOS (instalador de Windows: Documentos)
 DATOS = os.environ.get("REENCUADRE_DATOS") or RAIZ
 PROY = os.path.join(RAIZ, "proyectos")
+SECS = os.path.join(RAIZ, "secuencias")  # varios proyectos unidos en un video final
 SALIDAS = os.path.join(DATOS, "salidas")
 ENTRADA = os.path.join(DATOS, "entrada")
 LUTS = os.path.join(DATOS, "luts")
-for d in (PROY, SALIDAS, ENTRADA, LUTS):
+for d in (PROY, SECS, SALIDAS, ENTRADA, LUTS):
     os.makedirs(d, exist_ok=True)
 
 
@@ -56,7 +57,7 @@ _limpiar_salidas()
 
 EXT_VIDEO = (".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mts", ".m2ts", ".webm", ".lrv", ".insv")
 EXT_SALIDA = (".mp4", ".mov")
-VERSION = "1.6.0"
+VERSION = "1.7.0"
 DETECCION = 2  # versión de la detección de giroscopio/lente (al subirla se re-detecta en proyectos viejos)
 N_LUT = 41
 
@@ -832,6 +833,9 @@ def _ejecutar(j):
         j["progreso"] = round(float(f), 4)
         j["texto"] = txt
 
+    if j["tipo"] == "secuencia":
+        j["resultado"] = _render_secuencia(pid[4:], j["datos"], prog, j["_cancel"])
+        return
     p = _leer(pid)
     if j["tipo"] == "sincronizar":
         sc = correccion.sincronizar(p, _pdir(pid), prog, j["_cancel"])
@@ -944,6 +948,266 @@ async def renderizar(pid: str, req: Request):
     if p["estado"] != "listo":
         raise HTTPException(409, "Primero analizá el video")
     return _publico(_nuevo_trabajo("render", pid, op))
+
+
+# ------------------------------------------------------------------ secuencias (varios clips -> un video final)
+TRANS_SEC = ("corte", "fundido", "negro", "blanco", "barrido")
+
+
+def _sfile(sid):
+    if not re.fullmatch(r"[a-z0-9]{8,32}", sid or ""):
+        raise HTTPException(404, "Secuencia inválida")
+    return os.path.join(SECS, sid + ".json")
+
+
+def _sdir(sid):
+    _sfile(sid)
+    return os.path.join(SECS, sid)
+
+
+def _leer_sec(sid):
+    f = _sfile(sid)
+    if not os.path.exists(f):
+        raise HTTPException(404, "No existe la secuencia")
+    with open(f, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def _guardar_sec(s):
+    f = _sfile(s["id"])
+    with _guardar_lock:
+        with open(f + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump(s, fh, ensure_ascii=False, indent=1)
+        os.replace(f + ".tmp", f)
+
+
+def _trans_ok(t):
+    if not isinstance(t, dict) or t.get("tipo") not in TRANS_SEC:
+        return None
+    return {"tipo": t["tipo"], "dur": round(min(3.0, max(0.1, float(t.get("dur") or 0.5))), 3)}
+
+
+def _limpiar_sec(datos, previa=None):
+    s = dict(previa or {})
+    if "nombre" in datos:
+        s["nombre"] = (str(datos.get("nombre") or "").strip() or "Secuencia")[:80]
+    if "clips" in datos:
+        clips = []
+        for c in datos.get("clips") or []:
+            pid = c.get("pid") if isinstance(c, dict) else c
+            if not isinstance(pid, str) or not re.fullmatch(r"[a-z0-9]{8,32}", pid):
+                continue
+            x = {"pid": pid}
+            t = _trans_ok(c.get("trans")) if isinstance(c, dict) else None
+            if t:
+                x["trans"] = t
+            clips.append(x)
+        s["clips"] = clips[:60]
+    if "trans" in datos:
+        s["trans"] = _trans_ok(datos.get("trans")) or {"tipo": "corte", "dur": 0.5}
+    if isinstance(datos.get("op"), dict):
+        s["op"] = datos["op"]
+    s.setdefault("nombre", "Secuencia")
+    s.setdefault("clips", [])
+    s.setdefault("trans", {"tipo": "fundido", "dur": 0.5})
+    s.setdefault("op", {})
+    return s
+
+
+def _duracion_final(p, lenta=1):
+    """Segundos que dura el video renderizado de un proyecto (montaje, reversa, curva de velocidad, cámara lenta)."""
+    inf = p["info"]
+    fps = ffm.fps_frac(inf)
+    n = int(inf.get("cuadros") or round(inf["duracion"] * float(fps)))
+    ed = p.get("edicion") or {}
+    try:
+        info = tiempo.montaje_info(ed, n, fps)
+        segs = [(x["a"], x["b"]) for x in info]
+        pos = tiempo.posiciones(n, fps, fps, max(1, int(lenta or 1)), ed.get("velocidad"), segs, ed.get("transiciones"),
+                                info=info)
+        return len(pos) / float(fps), info
+    except Exception:
+        return float(inf["duracion"]), [{"a": 0, "b": n, "rev": False}]
+
+
+def _uniones(s):
+    """Transición de cada unión: la propia del clip que entra o la general de la secuencia."""
+    g = s.get("trans") or {"tipo": "corte", "dur": 0.5}
+    return [c.get("trans") or g for c in s["clips"][1:]]
+
+
+def _sec_publica(s):
+    lenta = int((s.get("op") or {}).get("lenta") or 1)
+    clips = []
+    for c in s["clips"]:
+        x = dict(c)
+        try:
+            p = _leer(c["pid"])
+        except HTTPException:
+            x.update(falta=True, nombre="(proyecto borrado)", duracion=0.0, estado="falta")
+            clips.append(x)
+            continue
+        dur, info = _duracion_final(p, lenta)
+        fps = p["info"]["fps"]
+        a = info[0] if info else {"a": 0, "b": 1}
+        t0 = ((a["b"] - 1) if a.get("rev") else a["a"]) / fps
+        x.update(nombre=p["nombre"], estado=p["estado"], duracion=round(dur, 3), t0=round(t0 + 0.05, 3),
+                 aspecto=(p.get("edicion") or {}).get("aspecto", "9:16"), fps=fps)
+        clips.append(x)
+    ok = [c for c in clips if not c.get("falta")]
+    durs = [max(0.05, c["duracion"]) for c in ok]
+    un = _uniones({"clips": ok, "trans": s.get("trans")})
+    tr = secuencia.duraciones_union(durs, un) if len(ok) > 1 else []
+    out = dict(s, clips=clips)
+    out["uniones"] = [{"tipo": t, "dur": round(d, 3)} for t, d in tr]
+    out["duracion"] = round(sum(durs) - sum(d for _, d in tr), 3)
+    out["trabajo"] = next((_publico(j) for j in sorted(TRABAJOS.values(), key=lambda j: -j["creado"])
+                           if j["proyecto"] == "sec:" + s["id"]), None)
+    return out
+
+
+@app.get("/api/secuencias")
+def listar_secuencias():
+    out = []
+    for f in os.listdir(SECS):
+        if f.endswith(".json"):
+            try:
+                with open(os.path.join(SECS, f), encoding="utf-8") as fh:
+                    s = json.load(fh)
+                out.append({"id": s["id"], "nombre": s.get("nombre", "Secuencia"), "creado": s.get("creado", 0),
+                            "clips": len(s.get("clips") or [])})
+            except Exception:
+                pass
+    return sorted(out, key=lambda x: -x["creado"])
+
+
+@app.post("/api/secuencias")
+def crear_secuencia(datos: dict = Body(default={})):
+    s = _limpiar_sec(datos)
+    s["id"] = uuid.uuid4().hex[:12]
+    s["creado"] = time.time()
+    if not datos.get("nombre"):
+        s["nombre"] = ("Sequence " if _idioma() == "en" else "Secuencia ") + time.strftime("%d-%m %H:%M")
+    _guardar_sec(s)
+    return _sec_publica(s)
+
+
+@app.get("/api/secuencias/{sid}")
+def ver_secuencia(sid: str):
+    return _sec_publica(_leer_sec(sid))
+
+
+@app.put("/api/secuencias/{sid}")
+def editar_secuencia(sid: str, datos: dict = Body(...)):
+    previa = _leer_sec(sid)
+    s = _limpiar_sec(datos, previa)
+    _guardar_sec(s)
+    # clips que ya no están: sus renders guardados sobran
+    quedan = {c["pid"] for c in s["clips"]}
+    cdir = os.path.join(_sdir(sid), "clips")
+    if os.path.isdir(cdir):
+        for f in os.listdir(cdir):
+            if f.split("_", 1)[0] not in quedan:
+                try:
+                    os.remove(os.path.join(cdir, f))
+                except OSError:
+                    pass
+    return _sec_publica(s)
+
+
+@app.delete("/api/secuencias/{sid}")
+def borrar_secuencia(sid: str):
+    _leer_sec(sid)
+    if any(j["proyecto"] == "sec:" + sid and j["estado"] in ("en cola", "corriendo") for j in TRABAJOS.values()):
+        raise HTTPException(409, "La secuencia se está renderizando: cancelá el trabajo primero")
+    os.remove(_sfile(sid))
+    shutil.rmtree(_sdir(sid), ignore_errors=True)
+    return {"ok": True}
+
+
+@app.post("/api/secuencias/{sid}/render")
+def renderizar_secuencia(sid: str, op: dict = Body(...)):
+    s = _leer_sec(sid)
+    s["op"] = op
+    _guardar_sec(s)
+    if len(s["clips"]) < 1:
+        raise HTTPException(409, "La secuencia no tiene clips")
+    faltan, sin = [], []
+    for c in s["clips"]:
+        try:
+            p = _leer(c["pid"])
+            if p["estado"] != "listo":
+                sin.append(p["nombre"])
+        except HTTPException:
+            faltan.append(c["pid"])
+    if faltan:
+        raise HTTPException(409, "Hay clips de proyectos que se borraron: sacalos de la secuencia")
+    if sin:
+        raise HTTPException(409, "Primero analizá: " + ", ".join(sin))
+    for j in TRABAJOS.values():
+        if j["proyecto"] == "sec:" + sid and j["estado"] in ("en cola", "corriendo"):
+            return _publico(j)
+    return _publico(_nuevo_trabajo("secuencia", "sec:" + sid, op))
+
+
+def _render_secuencia(sid, op, prog, cancel):
+    """Renderiza cada clip con las opciones de la secuencia (lo que no cambió se reusa) y después los une."""
+    s = _leer_sec(sid)
+    if not s["clips"]:
+        raise RuntimeError("La secuencia no tiene clips")
+    proys = []
+    for c in s["clips"]:
+        try:
+            proys.append(_leer(c["pid"]))
+        except HTTPException:
+            raise RuntimeError("Falta un clip: se borró su proyecto")
+    un = _uniones(s)
+    fmt = op.get("formato", "h264")
+    ext = render.FORMATOS.get(fmt, render.FORMATOS["h264"])["ext"]
+    op_clip = dict(op)
+    if secuencia.necesita_recodificar(un):
+        op_clip["calidad"] = "maxima"  # se vuelven a codificar al unir: los intermedios van con calidad máxima
+    lenta = int(op.get("lenta") or 1)
+    pesos = [max(0.5, _duracion_final(p, lenta)[0]) for p in proys]
+    tot = sum(pesos) * 1.06
+    cdir = os.path.join(_sdir(sid), "clips")
+    os.makedirs(cdir, exist_ok=True)
+    hechos, acum = [], 0.0
+    for i, (p, w) in enumerate(zip(proys, pesos)):
+        pid = p["id"]
+        fa = os.path.join(_pdir(pid), "analisis.json")
+        h = _huella({"ed": p["edicion"], "op": op_clip, "v": VERSION, "f": p["fuente"], "corr": p.get("correccion"),
+                     "giro": p.get("giro_sinc"), "ana": os.path.getmtime(fa) if os.path.exists(fa) else 0})
+        archivo = os.path.join(cdir, "%s_%s%s" % (pid, h, ext))
+        nombre = os.path.splitext(p["nombre"])[0][:40]
+        if not os.path.exists(archivo):
+            for f in os.listdir(cdir):  # versión vieja de este clip
+                if f.startswith(pid + "_"):
+                    try:
+                        os.remove(os.path.join(cdir, f))
+                    except OSError:
+                        pass
+            base = acum
+
+            def sub(f, txt, base=base, w=w, i=i, nombre=nombre):
+                prog((base + f * w) / tot, "Clip %d de %d (%s) · %s" % (i + 1, len(proys), nombre, txt))
+
+            ana, mu, cache = _analisis(pid)
+            geo = _geo_analisis(pid, p, ana)
+            render.renderizar(p["fuente"], p["info"], ana, mu, p["edicion"], op_clip, archivo, sub, cancel, cache, geo,
+                              LUTS, partes=os.path.join(_sdir(sid), "partes", pid), firma_extra=VERSION + h)
+        hechos.append(secuencia.sondear(archivo))
+        acum += w
+        prog(acum / tot, "Clip %d de %d listo" % (i + 1, len(proys)))
+        if cancel.is_set():
+            raise render.Cancelado()
+    base = re.sub(r"[^\w\-]+", "_", s.get("nombre") or "secuencia")[:60]
+    nom = "%s_%s_%s_%s%s" % (base, op.get("aspecto", "9:16").replace(":", "x"), op.get("res", "1080"),
+                             time.strftime("%Y%m%d-%H%M%S"), ext)
+    salida = os.path.join(SALIDAS, nom)
+    r = secuencia.unir(hechos, un, op, salida, lambda f, txt: prog((acum + f * (tot - acum)) / tot, txt), cancel)
+    r["clips"] = len(hechos)
+    return r
 
 
 @app.get("/api/trabajos")

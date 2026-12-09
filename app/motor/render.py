@@ -474,9 +474,11 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
         if cand > fps * Fraction(101, 100):
             fps_out = cand
     vel = edicion.get("velocidad") if op.get("velocidad", True) else None
-    segs = tiempo.montaje_de(edicion, n, fps)
+    info = tiempo.montaje_info(edicion, n, fps)
+    segs = [(x["a"], x["b"]) for x in info]
     plan, fps_out, n_rep = tiempo.plan(n, fps, ana["cortes"], ana.get("repetidos", []), bool(op.get("arreglar", True)),
-                                       fps_out, int(op.get("lenta", 1)), segs, velocidad=vel, transiciones=edicion.get("transiciones"))
+                                       fps_out, int(op.get("lenta", 1)), segs, velocidad=vel, transiciones=edicion.get("transiciones"),
+                                       info=info)
     if not plan:
         raise ValueError("No queda nada para renderizar (¿recortaste todo?)")
     ow, oh = tam_salida(tray["asp"], op.get("res", "1080"))
@@ -534,11 +536,12 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
         if con_audio:
             args += ["-i", src]
             tramos = [(a / float(fps), b / float(fps)) for a, b in segs]
-            if segs != [(0, n)]:
-                # con transiciones, el audio baja y sube en cada unión (sin solaparse: no cambia la duración)
-                vent = tiempo.ventanas_transicion(segs, fps, edicion.get("transiciones"))
-                fades = [""] * len(tramos)
-                for j, (_, h) in enumerate(vent):
+            if segs != [(0, n)] or any(x["rev"] for x in info):
+                # con transiciones, el audio baja y sube en cada unión (sin solaparse: no cambia la duración);
+                # los tramos al revés llevan el sonido al revés
+                vent = tiempo.ventanas_transicion(segs, fps, edicion.get("transiciones"), info)
+                fades = [",areverse" if x["rev"] else "" for x in info]
+                for j, (_, h, _t) in enumerate(vent):
                     d = h / float(fps)
                     if d > 0.01:
                         la = tramos[j][1] - tramos[j][0]

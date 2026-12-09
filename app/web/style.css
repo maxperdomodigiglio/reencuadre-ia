@@ -223,3 +223,90 @@ body.pest-color #vertical { height: min(58vh, 560px); }
 .trans-tl select { padding: 2px 4px; font-size: 12px; }
 #velo { position: absolute; inset: 0; border-radius: 10px; pointer-events: none; }
 #marcaTrans { position: absolute; left: 8px; bottom: 8px; background: rgba(0,0,0,.65); color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 99px; pointer-events: none; }
+
+/* cuadro de transiciones */
+.cuadro-trans { position: absolute; bottom: calc(100% + 6px); z-index: 20; width: 380px; background: var(--bg2, #141821);
+  border: 1px solid var(--borde); border-radius: 12px; padding: 10px 12px 12px; box-shadow: 0 12px 30px rgba(0,0,0,.5); }
+.ct-tit { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.ct-grilla { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.ct-grilla button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 6px 2px 7px; font-size: 11px;
+  line-height: 1.15; background: var(--bg3, #1c212b); border: 1px solid var(--borde); border-radius: 8px; color: var(--txt); cursor: pointer; }
+.ct-grilla button.on { border-color: var(--acento); box-shadow: 0 0 0 1px var(--acento) inset; }
+.ct-ico { position: relative; display: block; width: 54px; height: 30px; border-radius: 4px; overflow: hidden;
+  background: linear-gradient(135deg, #2b6cb0, #45c8ff); }
+.ct-ico b { position: absolute; inset: 0; background: linear-gradient(135deg, #2f855a, #3ddc97); }
+.ct-corte b { animation: ctCorte 2s steps(1) infinite; }
+.ct-fundido b { animation: ctFundido 2s ease-in-out infinite; }
+.ct-barrido b { animation: ctBarrido 2s ease-in-out infinite; }
+.ct-negro::after, .ct-blanco::after { content: ''; position: absolute; inset: 0; animation: ctVelo 2s ease-in-out infinite; }
+.ct-negro::after { background: #000; } .ct-blanco::after { background: #fff; }
+.ct-negro b, .ct-blanco b { animation: ctCorte 2s steps(1) infinite; }
+@keyframes ctCorte { 0% { opacity: 0; } 50% { opacity: 1; } }
+@keyframes ctFundido { 0%, 15% { opacity: 0; } 50%, 65% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes ctBarrido { 0%, 15% { clip-path: inset(0 0 0 100%); } 50%, 65% { clip-path: inset(0 0 0 0); } 100% { clip-path: inset(0 0 0 100%); } }
+@keyframes ctVelo { 0% { opacity: 0; } 25% { opacity: 1; } 50% { opacity: 0; } 75% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ct-ico b, .ct-ico::after { animation: none; } }
+.ct-dur { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; }
+.ct-dur input { flex: 1; }
+.ct-acc { display: flex; gap: 6px; margin-top: 8px; }
+
+/* ---------------------------------------------------------------- secuencia: varios clips en un video final */
+.secuencia { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; align-items: start; max-width: 1500px; margin: 0 auto; }
+@media (max-width: 980px) { .secuencia { grid-template-columns: 1fr; } }
+.sec-principal, .sec-lado { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.sec-cab { gap: 10px; flex-wrap: wrap; }
+.sec-nombre { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 200px; font-size: 17px; }
+.sec-nombre input { flex: 1; font-weight: 600; font-size: 15px; }
+#selSec { max-width: 220px; }
+.sec-principal .fila { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.sec-principal a { color: var(--cian); }
+.sec-tira { display: flex; align-items: stretch; gap: 0; overflow-x: auto; padding: 4px 2px 10px; scroll-snap-type: x proximity; }
+.sec-clip { flex: 0 0 172px; background: var(--bg3); border: 1px solid var(--borde); border-radius: 10px; overflow: hidden;
+  display: flex; flex-direction: column; cursor: grab; scroll-snap-align: start; position: relative; transition: transform .12s, opacity .12s; }
+.sec-clip.arrastrando { opacity: .35; }
+.sec-clip.destino-izq { box-shadow: -4px 0 0 var(--acento); }
+.sec-clip.destino-der { box-shadow: 4px 0 0 var(--acento); }
+.sec-clip.falta { border-color: #5a2a2a; }
+.sec-mini { position: relative; aspect-ratio: 16 / 9; background: #000 center / cover no-repeat; }
+.sec-num { position: absolute; left: 6px; top: 6px; background: rgba(0, 0, 0, .7); border-radius: 99px; padding: 0 7px; font-size: 11px; font-weight: 700; }
+.sec-dur { position: absolute; right: 6px; bottom: 6px; background: rgba(0, 0, 0, .7); border-radius: 5px; padding: 0 5px; font-size: 11px; font-variant-numeric: tabular-nums; }
+.sec-info { padding: 7px 8px 4px; display: grid; gap: 2px; }
+.sec-info b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sec-info .aviso { color: var(--amarillo); font-size: 11px; }
+.sec-btns { display: flex; gap: 3px; padding: 4px 6px 7px; flex-wrap: wrap; }
+.sec-btns button { padding: 2px 6px; font-size: 11px; }
+.sec-union { flex: 0 0 64px; display: flex; align-items: center; justify-content: center; position: relative; }
+.sec-union::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px dashed var(--borde); }
+.sec-union button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 5px;
+  font-size: 10px; line-height: 1.15; border-radius: 8px; max-width: 60px; }
+.sec-union button .ct-ico { width: 34px; height: 20px; }
+.sec-union button.propia { border-color: var(--amarillo); }
+.sec-mas { flex: 0 0 120px; margin-left: 12px; border: 2px dashed var(--borde); border-radius: 10px; background: transparent;
+  color: var(--sub); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 13px; }
+.sec-mas b { font-size: 26px; line-height: 1; }
+.sec-tl { position: relative; height: 74px; background: var(--bg3); border-radius: 8px; overflow: hidden; user-select: none; }
+.sec-regla { position: absolute; left: 0; right: 0; top: 0; height: 18px; border-bottom: 1px solid var(--borde); }
+.sec-regla span { position: absolute; top: 2px; font-size: 10px; color: var(--sub); transform: translateX(3px); font-variant-numeric: tabular-nums; }
+.sec-regla i { position: absolute; bottom: 0; width: 1px; height: 6px; background: var(--borde); }
+.sec-regla i.may { height: 18px; background: #343b48; }
+.sec-bloq { position: absolute; height: 22px; border-radius: 5px; padding: 3px 6px; font-size: 11px; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; color: #06110c; font-weight: 600; cursor: pointer; }
+.sec-bloq.fila0 { top: 24px; } .sec-bloq.fila1 { top: 48px; }
+.sec-solape { position: absolute; top: 22px; height: 50px; border-radius: 4px; pointer-events: none;
+  background: repeating-linear-gradient(135deg, rgba(255,255,255,.18) 0 4px, transparent 4px 8px); border: 1px solid rgba(255,255,255,.35); }
+.sec-pop { position: fixed; bottom: auto; z-index: 60; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
+#secVideo { width: 100%; max-height: 60vh; background: #000; border-radius: 8px; }
+.lista-agregar { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; max-height: 60vh; overflow: auto; margin: 10px 0; }
+.lista-agregar button { display: flex; flex-direction: column; gap: 4px; padding: 0; overflow: hidden; text-align: left; }
+.lista-agregar .sec-mini { width: 100%; }
+.lista-agregar span { padding: 0 8px 6px; font-size: 12px; }
+.lista-agregar .sub { padding-top: 0; }
+#dlgAgregar { max-width: 760px; }
+#listaSecuencias { margin-bottom: 8px; }
+.bloque label.ct-dur { flex-direction: row; align-items: center; color: var(--txt); }
+.sec-lado .ct-grilla button { font-size: 10px; padding: 5px 1px 6px; }
+.sec-lado .ct-ico { width: 46px; }
+.barra button { white-space: nowrap; }
+@media (max-width: 1000px) { .barra { flex-wrap: wrap; row-gap: 6px; } .barra .espacio { flex-basis: 0; } }
+.sec-lado label.check { flex-wrap: nowrap; align-items: flex-start; gap: 6px; }
+.sec-lado label.check input { margin-top: 3px; }

@@ -184,6 +184,61 @@ const I18N = (() => {
     'NVENC H.265 (GPU)': 'NVENC H.265 (GPU)', 'VideoToolbox H.265 (chip de la Mac)': 'VideoToolbox H.265 (Mac chip)', 'VideoToolbox H.264 (chip de la Mac)': 'VideoToolbox H.264 (Mac chip)',
     'x264 (CPU, máxima compatibilidad)': 'x264 (CPU, maximum compatibility)', 'con audio': 'with audio',
 
+    // reversa y cuadro de transiciones
+    'Reproducir en reversa (J)': 'Play in reverse (J)', 'Reproducir (espacio o L)': 'Play (space or L)',
+    'Dar vuelta: la selección (o todo el clip si no hay nada seleccionado) se reproduce al revés (R)':
+      'Reverse: the selection (or the whole clip if nothing is selected) plays backwards (R)',
+    '⇄ Reversa': '⇄ Reverse', 'Dar vuelta la selección (R)': 'Reverse the selection (R)',
+    'Cuadro de transiciones: elegí la transición general o tocá el rombo de una unión para darle la suya':
+      "Transitions panel: pick the general transition, or tap a cut's diamond to give it its own",
+    // secuencia: varios clips en un video final
+    'Unir varios clips en un solo video final, con transiciones': 'Join several clips into one final video, with transitions',
+    '🎞 Secuencia': '🎞 Sequence', 'Secuencia': 'Sequence', 'Secuencias': 'Sequences',
+    '🎞 Secuencias: varios clips en un solo video': '🎞 Sequences: several clips in one video',
+    'Juntá proyectos ya editados uno detrás de otro, con cortes o transiciones, y exportalos como un único video.':
+      'Line up edited projects one after another, with cuts or transitions, and export them as a single video.',
+    '+ Nueva secuencia': '+ New sequence', '+ Nueva': '+ New', 'Todavía no armaste ninguna secuencia.': "You haven't made a sequence yet.",
+    'Nombre de la secuencia': 'Sequence name',
+    'Borrar esta secuencia (no borra los proyectos ni los videos)': 'Delete this sequence (projects and videos are kept)',
+    'Cada clip sale con su propia edición (encuadre, montaje, color, velocidad). Arrastrá las tarjetas para cambiar el orden y tocá el botón entre dos clips para elegir la transición.':
+      'Each clip keeps its own edit (framing, montage, color, speed). Drag the cards to reorder them and tap the button between two clips to choose the transition.',
+    'Línea de tiempo': 'Timeline',
+    'Las transiciones solapan los clips: el final de uno se mezcla con el comienzo del siguiente.':
+      'Transitions overlap the clips: the end of one blends into the start of the next.',
+    'Último render': 'Last render', 'Transición general': 'Default transition',
+    'Vale para todas las uniones que no tengan una propia.': 'Applies to every junction that has none of its own.',
+    'Duración de la transición general': 'Length of the default transition', 'Duración de la transición': 'Transition length',
+    'Fundido': 'Dissolve', 'Negro': 'Black', 'Blanco': 'White',
+    'Exportar secuencia': 'Export sequence', 'Formato de la secuencia': 'Sequence format',
+    'Mide la temperatura de la placa: si se acerca a 80 °C baja el ritmo y, si sigue subiendo, hace una pausa para que se enfríe.':
+      'Watches the graphics card temperature: near 80 °C it slows down and, if it keeps rising, pauses to cool off.',
+    'Renderizar secuencia': 'Render sequence',
+    'Los clips que no cambiaron desde el último render de la secuencia no se vuelven a renderizar.':
+      'Clips that did not change since the last sequence render are not rendered again.',
+    'Agregar clips a la secuencia': 'Add clips to the sequence', 'Agregar clips': 'Add clips',
+    'Tocá un proyecto para sumarlo al final. Podés sumar el mismo más de una vez.': 'Tap a project to add it at the end. You can add the same one more than once.',
+    'No hay proyectos: abrí un video primero.': 'No projects: open a video first.',
+    'Se borró el proyecto': 'The project was deleted', '(proyecto borrado)': '(deleted project)', 'Sin analizar': 'Not analyzed',
+    'Mover a la izquierda': 'Move left', 'Mover a la derecha': 'Move right', 'Analizar': 'Analyze', '✎ Editar': '✎ Edit',
+    'Abrir este clip en el editor': 'Open this clip in the editor',
+    'Sacar de la secuencia (no borra el proyecto)': 'Remove from the sequence (the project is kept)',
+    'Agregá clips para armar la secuencia.': 'Add clips to build the sequence.', 'Agregá clips a la secuencia': 'Add clips to the sequence',
+    'Misma transición en todas las uniones': 'Same transition on every junction', 'Secuencia en cola': 'Sequence queued',
+    'Análisis en cola': 'Analysis queued',
+    '¿Borrar esta secuencia? Los proyectos y los videos ya exportados no se borran.': 'Delete this sequence? Projects and exported videos are kept.',
+    'La secuencia no tiene clips': 'The sequence has no clips',
+    'Hay clips de proyectos que se borraron: sacalos de la secuencia': 'Some clips come from deleted projects: remove them from the sequence',
+    'La secuencia se está renderizando: cancelá el trabajo primero': 'The sequence is rendering: cancel the job first',
+    'Falta un clip: se borró su proyecto': 'A clip is missing: its project was deleted',
+    'No existe la secuencia': "The sequence doesn't exist", 'Secuencia inválida': 'Invalid sequence',
+    '▦ Transiciones': '▦ Transitions', 'Duración': 'Length', 'Aplicar a todas las uniones': 'Apply to all cuts',
+    'Usar la general': 'Use the general one', 'general (todas las uniones)': 'general (all cuts)',
+    'Propia de esta unión': 'Specific to this cut', 'Usa la general': 'Uses the general one',
+    'Transición de esta unión: tocá para elegirla': 'Transition at this cut: tap to choose it',
+    'Transición aplicada a todas las uniones': 'Transition applied to all cuts',
+    'Todo el clip va al revés (tocá de nuevo para volver)': 'The whole clip plays backwards (tap again to undo)',
+    'La selección va al revés': 'The selection plays backwards',
+
     // avisos del montaje
     'No se puede borrar todo el video': "You can't delete the whole video", 'El cursor ya está en un corte': 'The playhead is already on a cut',
     'Primero seleccioná un tramo arrastrando sobre la línea de tiempo': 'First select a range by dragging on the timeline', 'No hay nada copiado': 'Nothing copied',
@@ -231,6 +286,20 @@ const I18N = (() => {
   // ---------------------------------------------------------------- textos con partes variables
   const x = (s) => tr1(s);  // traduce un pedazo (o lo deja igual)
   const P = [
+    // secuencia
+    [/^Secuencia (\S+) (\S+)$/, (m, a, r) => `Sequence ${a} ${r}`],
+    [/^Clip (\d+) de (\d+) \((.+)\)$/, (m, a, b, n) => `Clip ${a} of ${b} (${n})`],
+    [/^Clip (\d+) de (\d+) listo$/, (m, a, b) => `Clip ${a} of ${b} done`],
+    [/^Uniendo los clips: (\d+) de (\d+) s$/, (m, a, b) => `Joining the clips: ${a} of ${b} s`],
+    [/^Primero analizá: (.+)$/, (m, v) => `Analyze first: ${v}`],
+    [/^FFmpeg no pudo unir la secuencia: ([\s\S]+)$/, (m, v) => `FFmpeg couldn't join the sequence: ${v}`],
+    [/^Sumado: (.+)$/, (m, v) => `Added: ${v}`],
+    [/^Editando (.+): volvé con 🎞 Secuencia$/, (m, v) => `Editing ${v}: go back with 🎞 Sequence`],
+    [/^(\S+) en el editor$/, (m, v) => `${v} in the editor`],
+    [/^(\S+ s) \(de (\S+ s) a (\S+ s)\)$/, (m, d, a, b) => `${d} (from ${a} to ${b})`],
+    [/^(\S+ s) \(entra (\S+ s): el clip es corto\)$/, (m, d, e) => `${d} (fits ${e}: the clip is short)`],
+    [/^Transición entre (\d+) y (\d+): (.+) \((propia|general)\)$/, (m, a, b, t, p) => `Transition between ${a} and ${b}: ${tr1(t)} (${p === 'propia' ? 'own' : 'default'})`],
+    [/^unión (\d+)$/, (m, v) => `junction ${v}`],
     [/^Toma (\d+) de (\d+)$/, (m, a, b) => `Shot ${a} of ${b}`],
     [/^Toma (\d+) en automático$/, (m, a) => `Shot ${a} on automatic`],
     [/^(\S+) (\d+)$/, (m, c, n) => (Object.prototype.hasOwnProperty.call(CLASES, c) ? CLASES[c] + ' ' + n : m)],
@@ -293,6 +362,7 @@ const I18N = (() => {
     [/^selección (\S+) → (\S+)$/, (m, a, b) => `selection ${a} → ${b}`],
     [/^copiado (\S+) s \(Pegar lo pone en el cursor\)$/, (m, v) => `copied ${v} s (Paste puts it at the playhead)`],
     [/^Cortado en (\S+)$/, (m, t) => `Split at ${t}`],
+    [/^unión (\d+) · (\S+)$/, (m, j, t) => `cut ${j} · ${t}`],
     [/^Copiado: (.+)$/, (m, v) => `Copied: ${v}`],
     [/^Pegado en (\S+)$/, (m, t) => `Pasted at ${t}`],
     [/^Borrado (.+)$/, (m, v) => `Deleted ${v}`],

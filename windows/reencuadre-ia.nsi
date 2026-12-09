@@ -1,6 +1,6 @@
 ﻿; Instalador de Windows de Retimorph (antes Reencuadre IA) (NSIS 3). Liviano: trae la app, uv y el lanzador.
 ; Python 3.11, PyTorch (CUDA si hay placa NVIDIA) y los modelos se bajan al instalar con instalar.cmd.
-; Compilar (Linux o Windows):  makensis -DVERSION=1.6.0 -DUV=ruta\a\uv.exe windows/reencuadre-ia.nsi
+; Compilar (Linux o Windows):  makensis -DVERSION=1.7.0 -DUV=ruta\a\uv.exe windows/reencuadre-ia.nsi
 
 ; 64 bits: un instalador de 32 bits ve SysWOW64 en lugar de System32 y no encuentra nvidia-smi
 Target amd64-unicode
@@ -9,7 +9,7 @@ Target amd64-unicode
 !include "LogicLib.nsh"
 
 !ifndef VERSION
-  !define VERSION "1.6.0"
+  !define VERSION "1.7.0"
 !endif
 !ifndef UV
   !define UV "uv.exe"
@@ -132,6 +132,7 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\cache"
   RMDir /r "$INSTDIR\modelos"
   RMDir /r "$INSTDIR\proyectos"
+  RMDir /r "$INSTDIR\secuencias"
   RMDir /r "$INSTDIR\logs"
   RMDir /r "$INSTDIR\perfil-ventana"
   Delete "$INSTDIR\requirements.txt"

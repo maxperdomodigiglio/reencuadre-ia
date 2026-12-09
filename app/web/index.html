@@ -15,6 +15,7 @@
     <button id="btnBorrar" class="chico" title="Borrar este proyecto (no borra tu video original)" hidden>🗑</button>
     <button id="btnCorreccion" class="chico" title="Lente, giroscopio y relación de aspecto" hidden>⚙ Corrección</button>
     <button id="btnNuevo" class="primario">+ Abrir video</button>
+    <button id="btnSecuencia" title="Unir varios clips en un solo video final, con transiciones">🎞 Secuencia</button>
     <div class="espacio"></div>
     <button id="btnRed" class="chico" title="Abrir el programa desde el iPad o el celular, dentro de tu red" hidden>📱 iPad</button>
     <div class="seg idioma" id="segIdioma" role="radiogroup" title="Idioma / Language" translate="no">
@@ -70,6 +71,12 @@
             <span>Soltá un video acá o tocá para elegir</span>
             <progress id="progSubida" max="1" value="0" hidden></progress>
           </label>
+        </div>
+        <div class="abrir">
+          <h2>🎞 Secuencias: varios clips en un solo video</h2>
+          <p class="sub">Juntá proyectos ya editados uno detrás de otro, con cortes o transiciones, y exportalos como un único video.</p>
+          <div id="listaSecuencias" class="lista-entrada"></div>
+          <button id="btnNuevaSec" class="chico">+ Nueva secuencia</button>
         </div>
       </div>
     </section>
@@ -201,8 +208,9 @@
         </div>
         <div class="controles">
           <button id="btnInicio" title="Inicio de la toma (Inicio)">⏮</button>
-          <button id="btnAtras" title="Cuadro anterior (←)">◀︎</button>
-          <button id="btnPlay" class="primario" title="Reproducir (espacio)">▶︎</button>
+          <button id="btnAtras" title="Cuadro anterior (←)">|◀︎</button>
+          <button id="btnReversa" title="Reproducir en reversa (J)">◀︎</button>
+          <button id="btnPlay" class="primario" title="Reproducir (espacio o L)">▶︎</button>
           <button id="btnAdelante" title="Cuadro siguiente (→)">▶︎|</button>
           <button id="btnFin" title="Toma siguiente (Fin)">⏭</button>
           <span id="lblTiempo" class="tiempo">0:00.00</span>
@@ -218,6 +226,7 @@
             <button class="chico" id="btnPegar" title="Pegar lo copiado en el cursor (Ctrl+V)">Pegar</button>
             <button class="chico" id="btnDeshacer" title="Deshacer (Ctrl+Z)">↶ Deshacer</button>
             <button class="chico" id="btnRehacer" title="Rehacer (Ctrl+Shift+Z)">↷</button>
+            <button class="chico" id="btnDarVuelta" title="Dar vuelta: la selección (o todo el clip si no hay nada seleccionado) se reproduce al revés (R)">⇄ Reversa</button>
             <span class="sep"></span>
             <label class="zoom-tl" title="Zoom de la línea de tiempo (también Ctrl + rueda)">🔍
               <input type="range" id="rngZoomTl" min="0" max="100" step="1" value="0" aria-label="Zoom de la línea de tiempo"></label>
@@ -228,6 +237,7 @@
                 <option value="negro">Fundido a negro</option><option value="blanco">Fundido a blanco</option><option value="barrido">Barrido</option></select>
               <select id="selTransDur" aria-label="Duración de la transición"><option value="0.25">0,25 s</option><option value="0.5">0,5 s</option>
                 <option value="1">1 s</option><option value="1.5">1,5 s</option><option value="2">2 s</option></select></label>
+            <button class="chico" id="btnCuadroTrans" title="Cuadro de transiciones: elegí la transición general o tocá el rombo de una unión para darle la suya">▦ Transiciones</button>
             <span class="espacio"></span>
             <button class="chico" id="btnMostrarOriginal" title="Elegir un tramo del video original y agregarlo">+ Agregar del original</button>
             <button class="chico" id="btnRestaurar" title="Volver al video original completo">Restaurar todo</button>
@@ -244,11 +254,27 @@
           <div class="caja-tl" id="cajaTl">
             <span id="pistaSel" class="pista-sel">Tocá una toma o arrastrá sobre el montaje para seleccionar un tramo y borrarlo, duplicarlo o copiarlo.</span>
             <canvas id="timeline" aria-label="Montaje: regla de arriba = mover el cursor; abajo: clic = seleccionar la toma, arrastrar = seleccionar un tramo"></canvas>
+            <div id="cuadroTrans" class="cuadro-trans" hidden>
+              <div class="ct-tit"><b>Transición</b> <span id="ctUnion" class="sub mini"></span><span class="espacio"></span>
+                <span id="ctPropia" class="sub mini"></span><button class="chico" id="ctCerrar" title="Cerrar">✕</button></div>
+              <div class="ct-grilla">
+                <button data-t="corte"><i class="ct-ico ct-corte"><b></b></i>Corte</button>
+                <button data-t="fundido"><i class="ct-ico ct-fundido"><b></b></i>Fundido cruzado</button>
+                <button data-t="negro"><i class="ct-ico ct-negro"><b></b></i>Fundido a negro</button>
+                <button data-t="blanco"><i class="ct-ico ct-blanco"><b></b></i>Fundido a blanco</button>
+                <button data-t="barrido"><i class="ct-ico ct-barrido"><b></b></i>Barrido</button>
+              </div>
+              <label class="ct-dur">Duración <output id="ctDurO"></output>
+                <input type="range" id="ctDur" min="0.25" max="2" step="0.05" value="0.5" aria-label="Duración de la transición"></label>
+              <div class="ct-acc"><button class="chico" id="ctTodas">Aplicar a todas las uniones</button>
+                <button class="chico" id="ctGeneral">Usar la general</button></div>
+            </div>
             <div id="accionesSel" class="acciones-sel" hidden>
               <span id="lblSelMini"></span>
               <button class="chico peligro" id="btnBorrarSel" title="Borrar la selección (Supr)">🗑 Borrar</button>
               <button class="chico" id="btnDuplicar" title="Duplicar a continuación (Ctrl+D)">Duplicar</button>
               <button class="chico" id="btnCopiar" title="Copiar (Ctrl+C)">Copiar</button>
+              <button class="chico" id="btnReversaSel" title="Dar vuelta la selección (R)">⇄ Reversa</button>
               <button class="chico" id="btnQuitarSel" title="Quitar la selección (Esc)">✕</button>
             </div>
           </div>
@@ -378,6 +404,91 @@
         </div>
       </aside>
     </section>
+
+    <!-- Secuencia: varios proyectos unidos en un video final -->
+    <section id="vistaSecuencia" class="vista" hidden>
+      <div class="secuencia">
+        <div class="sec-principal">
+          <div class="bloque">
+            <div class="bloque-tit sec-cab">
+              <span class="sec-nombre">🎞 <input id="secNombre" type="text" aria-label="Nombre de la secuencia" maxlength="80"></span>
+              <span class="acciones">
+                <label class="sr" for="selSec">Secuencias</label><select id="selSec" title="Secuencias"></select>
+                <button class="chico" id="btnSecNueva">+ Nueva</button>
+                <button class="chico peligro" id="btnSecBorrar" title="Borrar esta secuencia (no borra los proyectos ni los videos)">🗑</button>
+              </span>
+            </div>
+            <p class="sub mini">Cada clip sale con su propia edición (encuadre, montaje, color, velocidad). Arrastrá las tarjetas
+              para cambiar el orden y tocá el botón entre dos clips para elegir la transición.</p>
+            <div id="secTira" class="sec-tira"></div>
+          </div>
+          <div class="bloque">
+            <div class="bloque-tit">Línea de tiempo <span class="sub" id="secTotal"></span></div>
+            <div id="secTl" class="sec-tl"></div>
+            <p class="sub mini">Las transiciones solapan los clips: el final de uno se mezcla con el comienzo del siguiente.</p>
+          </div>
+          <div class="bloque" id="secResultado" hidden>
+            <div class="bloque-tit">Último render <span class="sub" id="secResInfo"></span></div>
+            <video id="secVideo" controls playsinline preload="metadata"></video>
+            <div class="fila"><a id="secLink" target="_blank">Ver / descargar</a><button class="chico" id="secMostrar">Mostrar en carpeta</button></div>
+          </div>
+        </div>
+        <aside class="sec-lado">
+          <div class="bloque">
+            <div class="bloque-tit">Transición general</div>
+            <p class="sub mini">Vale para todas las uniones que no tengan una propia.</p>
+            <div class="ct-grilla" id="secTransGen">
+                <button data-t="corte"><i class="ct-ico ct-corte"><b></b></i>Corte</button>
+                <button data-t="fundido"><i class="ct-ico ct-fundido"><b></b></i>Fundido cruzado</button>
+                <button data-t="negro"><i class="ct-ico ct-negro"><b></b></i>Fundido a negro</button>
+                <button data-t="blanco"><i class="ct-ico ct-blanco"><b></b></i>Fundido a blanco</button>
+                <button data-t="barrido"><i class="ct-ico ct-barrido"><b></b></i>Barrido</button>
+            </div>
+            <label class="ct-dur">Duración <output id="secDurO"></output>
+              <input type="range" id="secDur" min="0.25" max="2" step="0.05" value="0.5" aria-label="Duración de la transición general"></label>
+          </div>
+          <div class="bloque">
+            <div class="bloque-tit">Exportar secuencia</div>
+            <div class="seg" id="secAspecto" role="radiogroup" aria-label="Formato de la secuencia">
+              <button data-v="9:16" class="on">9:16</button><button data-v="4:5">4:5</button><button data-v="1:1">1:1</button><button data-v="16:9">16:9</button>
+            </div>
+            <label>Formato <select id="secFormato"></select></label>
+            <label>Resolución <select id="secRes"><option value="1080">1080</option><option value="4k">4K</option></select></label>
+            <label>Cuadros por segundo
+              <select id="secFps"><option value="">Igual que el original</option><option value="60">60 fps (optical flow)</option><option value="120">120 fps (optical flow)</option></select></label>
+            <label>Calidad
+              <select id="secCal"><option value="maxima">Máxima</option><option value="alta" selected>Alta</option><option value="liviana">Liviana</option></select></label>
+            <label class="check"><input type="checkbox" id="secColor" checked> Aplicar el color</label>
+            <label class="check"><input type="checkbox" id="secAudio" checked> Incluir audio original</label>
+            <label class="check" title="Mide la temperatura de la placa: si se acerca a 80 °C baja el ritmo y, si sigue subiendo, hace una pausa para que se enfríe."><input type="checkbox" id="secRegular" checked> Cuidar la temperatura (frena si la GPU se recalienta)</label>
+            <button id="btnSecRender" class="primario grande">Renderizar secuencia</button>
+            <p class="sub mini">Los clips que no cambiaron desde el último render de la secuencia no se vuelven a renderizar.</p>
+            <div id="secTrab" class="lista-trab"></div>
+          </div>
+        </aside>
+      </div>
+      <div id="secPop" class="cuadro-trans sec-pop" hidden>
+        <div class="ct-tit"><b>Transición</b> <span id="secPopUnion" class="sub mini"></span><span class="espacio"></span>
+          <span id="secPopPropia" class="sub mini"></span><button class="chico" id="secPopCerrar" title="Cerrar">✕</button></div>
+        <div class="ct-grilla" id="secPopGrilla">
+                <button data-t="corte"><i class="ct-ico ct-corte"><b></b></i>Corte</button>
+                <button data-t="fundido"><i class="ct-ico ct-fundido"><b></b></i>Fundido cruzado</button>
+                <button data-t="negro"><i class="ct-ico ct-negro"><b></b></i>Fundido a negro</button>
+                <button data-t="blanco"><i class="ct-ico ct-blanco"><b></b></i>Fundido a blanco</button>
+                <button data-t="barrido"><i class="ct-ico ct-barrido"><b></b></i>Barrido</button>
+        </div>
+        <label class="ct-dur">Duración <output id="secPopDurO"></output>
+          <input type="range" id="secPopDur" min="0.25" max="2" step="0.05" value="0.5" aria-label="Duración de la transición"></label>
+        <div class="ct-acc"><button class="chico" id="secPopTodas">Aplicar a todas las uniones</button>
+          <button class="chico" id="secPopGeneral">Usar la general</button></div>
+      </div>
+      <dialog id="dlgAgregar" class="dlg">
+        <h3>Agregar clips a la secuencia</h3>
+        <p class="sub">Tocá un proyecto para sumarlo al final. Podés sumar el mismo más de una vez.</p>
+        <div id="listaAgregar" class="lista-agregar"></div>
+        <div class="fila" style="justify-content:flex-end"><button id="btnAgregarCerrar">Listo</button></div>
+      </dialog>
+    </section>
   </main>
 
   <div id="toast" role="status" aria-live="polite"></div>
@@ -389,5 +500,6 @@
   <script src="velocidad.js"></script>
   <script src="montaje.js"></script>
   <script src="red.js"></script>
+  <script src="secuencia.js"></script>
 </body>
 </html>

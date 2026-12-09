@@ -10,6 +10,7 @@ Cada cuadro de salida es (a, b, t, s):
 - fps_salida: convierte a más cuadros por segundo (por ejemplo 30 → 60) generando los intermedios.
 - lenta: cámara lenta x2 / x4 con cuadros intermedios (todo el video).
 - montaje: lista de tramos de la fuente [a, b) (en cuadros) en el orden del video final: borrar, repetir y reordenar.
+  Un tramo con "rev" se reproduce al revés; con "trans" tiene su propia transición de entrada (si no, la general).
 - velocidad: curva de velocidad dibujada sobre el montaje (puntos t en segundos del montaje, v): rampas de cámara
   lenta o rápida solo donde las marcás; los cuadros intermedios se generan con optical flow en esos tramos.
 """
@@ -43,6 +44,21 @@ def velocidad_en(vel, t):
     if (vel or {}).get("curva", "suave") == "suave":
         u = u * u * (3 - 2 * u)
     return np.exp(vs[i] + (vs[i + 1] - vs[i]) * u)
+
+
+def montaje_info(edicion, n, fps):
+    """Tramos del montaje con sus opciones: [{a, b, rev, trans}] (trans = transición de entrada propia o None)."""
+    m = (edicion or {}).get("montaje")
+    if not m:
+        return [{"a": a, "b": b, "rev": False, "trans": None} for a, b in montaje_de(edicion, n, fps)]
+    out = []
+    for x in m:
+        a, b = int(round(float(x["a"]))), int(round(float(x["b"])))
+        a, b = max(0, min(a, n)), max(0, min(b, n))
+        if b > a:
+            t = x.get("trans")
+            out.append({"a": a, "b": b, "rev": bool(x.get("rev")), "trans": t if isinstance(t, dict) else None})
+    return out
 
 
 def montaje_de(edicion, n, fps):
@@ -82,23 +98,37 @@ def transicion_de(trans):
     return {"tipo": tipo, "dur": min(dur, 3.0)}
 
 
-def ventanas_transicion(segs, fps, trans):
-    """Para cada unión del montaje: (posición de la unión, medio ancho) en cuadros del montaje. El ancho se achica si
-    alguno de los dos tramos es más corto que la transición."""
-    tr = transicion_de(trans)
-    if tr is None or len(segs) < 2:
+def transicion_union(trans, info, j):
+    """Transición de la unión j (entre el tramo j y el j+1): la propia del tramo que entra o la general."""
+    if info is not None and j + 1 < len(info) and info[j + 1].get("trans"):
+        return transicion_de(info[j + 1]["trans"])
+    return transicion_de(trans)
+
+
+def ventanas_transicion(segs, fps, trans, info=None):
+    """Para cada unión del montaje: (posición de la unión, medio ancho, tipo) en cuadros del montaje. El ancho se
+    achica si alguno de los dos tramos es más corto que la transición; en un corte seco es 0."""
+    if len(segs) < 2:
         return []
     largos = [b - a for a, b in segs]
     P = np.r_[0.0, np.cumsum(largos)]
-    half = tr["dur"] * float(fps) / 2.0
-    return [(float(P[j + 1]), min(half, largos[j] / 2.0, largos[j + 1] / 2.0)) for j in range(len(segs) - 1)]
+    out = []
+    for j in range(len(segs) - 1):
+        tr = transicion_union(trans, info, j)
+        if tr is None:
+            out.append((float(P[j + 1]), 0.0, "corte"))
+        else:
+            half = tr["dur"] * float(fps) / 2.0
+            out.append((float(P[j + 1]), min(half, largos[j] / 2.0, largos[j + 1] / 2.0), tr["tipo"]))
+    return out
 
 
-def posiciones(n, fps, out_fps, lenta=1, vel=None, segs=None, trans=None, detalle=False):
+def posiciones(n, fps, out_fps, lenta=1, vel=None, segs=None, trans=None, detalle=False, info=None):
     """Posición en la fuente (en cuadros, fraccional) de cada cuadro de salida, recorriendo el montaje.
     Con detalle=True devuelve además, para los cuadros dentro de una transición: (alfa, posición del otro tramo,
     lado) — alfa va de 0 (todo el tramo que termina) a 1 (todo el que empieza); el otro tramo se toma de lo que sigue
-    o precede al corte en la fuente (los "márgenes"), así el video no cambia de duración."""
+    o precede al corte en la fuente (los "márgenes"), así el video no cambia de duración. Los tramos con rev (de info)
+    se recorren al revés, y sus márgenes también."""
     fps, out_fps = float(fps), float(out_fps)
     segs = segs if segs is not None else [(0, n)]
     if not segs:
@@ -119,23 +149,31 @@ def posiciones(n, fps, out_fps, lenta=1, vel=None, segs=None, trans=None, detall
     i = np.clip(np.searchsorted(P, p, side="right") - 1, 0, len(segs) - 1)
     A = np.array([a for a, _ in segs], float)
     B = np.array([b for _, b in segs], float)
-    src = np.minimum(A[i] + (p - P[i]), B[i] - 1)
+    R = np.array([bool(x.get("rev")) for x in info], bool) if info is not None and len(info) == len(segs) \
+        else np.zeros(len(segs), bool)
+    src = np.where(R[i], np.maximum(B[i] - 1 - (p - P[i]), A[i]), np.minimum(A[i] + (p - P[i]), B[i] - 1))
     if not detalle:
         return src
     alfa = np.full(len(p), np.nan)
     otro = np.full(len(p), np.nan)
-    for j, (c, h) in enumerate(ventanas_transicion(segs, fps, trans)):
+    tipo = [None] * len(p)
+    for j, (c, h, tp) in enumerate(ventanas_transicion(segs, fps, trans, info)):
         if h < 0.5:
             continue
         en = (p >= c - h) & (p < c + h)
         if not en.any():
             continue
         alfa[en] = (p[en] - (c - h)) / (2 * h)
+        for k in np.nonzero(en)[0]:
+            tipo[k] = tp
         antes = en & (p < c)
         despues = en & (p >= c)
-        otro[antes] = np.clip(A[j + 1] + (p[antes] - c), 0, n - 1)       # lo que hay antes del tramo que empieza
-        otro[despues] = np.clip(B[j] - 1 + (p[despues] - c) + 1, 0, n - 1)  # lo que sigue al tramo que termina
-    return src, alfa, otro
+        d_antes, d_desp = p[antes] - c, p[despues] - c
+        # lo que hay antes del tramo que empieza (al revés: lo que sigue a su final en la fuente)
+        otro[antes] = np.clip(B[j + 1] - 1 - d_antes if R[j + 1] else A[j + 1] + d_antes, 0, n - 1)
+        # lo que sigue al tramo que termina (al revés: lo que precede a su comienzo en la fuente)
+        otro[despues] = np.clip(A[j] - 1 - d_desp if R[j] else B[j] + d_desp, 0, n - 1)
+    return src, alfa, otro, tipo
 
 
 def duracion_montaje(segs):
@@ -143,7 +181,7 @@ def duracion_montaje(segs):
 
 
 def plan(n, fps, cortes, repetidos, arreglar=True, fps_salida=None, lenta=1, montaje=None, max_rep=4, velocidad=None,
-         transiciones=None):
+         transiciones=None, info=None):
     fps = Fraction(fps)
     rep = np.zeros(n, bool)
     if arreglar and len(repetidos):
@@ -180,8 +218,7 @@ def plan(n, fps, cortes, repetidos, arreglar=True, fps_salida=None, lenta=1, mon
         U.append(u)
         TAU.append(tau)
     out_fps = Fraction(fps_salida) if fps_salida else fps
-    pos, alfa, otro = posiciones(n, fps, out_fps, lenta, velocidad, montaje, transiciones, detalle=True)
-    tr = transicion_de(transiciones)
+    pos, alfa, otro, tipos = posiciones(n, fps, out_fps, lenta, velocidad, montaje, transiciones, detalle=True, info=info)
     cortes_a = np.array(cortes)
     plan_ = []
 
@@ -205,10 +242,10 @@ def plan(n, fps, cortes, repetidos, arreglar=True, fps_salida=None, lenta=1, mon
 
     for k, s in enumerate(pos.tolist()):
         item = fuente_de(s)
-        if tr is not None and not np.isnan(alfa[k]):
-            x = {"tipo": tr["tipo"], "alfa": round(float(alfa[k]), 4), "lado": "A" if alfa[k] < 0.5 else "B"}
+        if tipos[k] is not None and not np.isnan(alfa[k]):
+            x = {"tipo": tipos[k], "alfa": round(float(alfa[k]), 4), "lado": "A" if alfa[k] < 0.5 else "B"}
             # el lado sale de la posición respecto del corte: antes del corte, el tramo que termina es el principal
-            if tr["tipo"] in ("fundido", "barrido") and not np.isnan(otro[k]):
+            if tipos[k] in ("fundido", "barrido") and not np.isnan(otro[k]):
                 x["otro"] = fuente_de(float(otro[k]))
             item = item + (x,)
         plan_.append(item)

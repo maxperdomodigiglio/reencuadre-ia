@@ -23,7 +23,10 @@ Pensada para tomas de acción (skate, FPV, deportes), donde el sujeto se mueve p
   justo donde querés), arreglo de rampas hechas repitiendo cuadros, 60/120 fps y cámara lenta x2/x4.
 - 🔍 **Upscale a 4K (Real-ESRGAN)** y exportación en **H.264**, **H.265 10 bits**, **ProRes 422 HQ** o **ProRes 4444**.
   Todo se procesa en coma flotante; las fuentes de 10/12 bits se leen en 16 bits.
-- 🎬 **Transiciones** entre las partes del montaje: corte, fundido cruzado, a negro, a blanco y barrido.
+- 🎬 **Transiciones** entre las partes del montaje (corte, fundido cruzado, a negro, a blanco y barrido), una general
+  o una distinta en cada unión, desde el cuadro de transiciones.
+- ⏪ **Reversa**: reproducir hacia atrás (J / K / L) y dar vuelta una parte o el clip entero para que el render salga al revés.
+- 🎞 **Secuencias**: varios proyectos uno detrás de otro, con cortes o transiciones, exportados como un solo video.
 - 🌐 **Español o inglés**: el selector **ES / EN** de arriba cambia toda la interfaz (también desde el iPad).
 - ⚡ Corre en tu compu con la placa NVIDIA (CUDA + NVENC) o en una Mac con chip Apple. No se sube nada a ningún servidor.
 
@@ -51,7 +54,7 @@ su propia ventana y al cerrarla se apaga. Tus videos van en **Documentos\Retimor
 Como el instalador no está firmado, Windows puede mostrar "Windows protegió tu PC": *Más información* → *Ejecutar de
 todas formas*. El instalador es NSIS (`windows/reencuadre-ia.nsi`): lo compila GitHub Actions al publicar una versión
 (`git tag vX.Y.Z`, o a mano en Actions → *Instalador de Windows* → *Run workflow*), o en Linux/Windows con
-`makensis -DVERSION=1.6.0 -DUV=ruta/a/uv.exe windows/reencuadre-ia.nsi`.
+`makensis -DVERSION=1.7.0 -DUV=ruta/a/uv.exe windows/reencuadre-ia.nsi`.
 
 ### Usarlo desde el iPad o el celular (misma red)
 
@@ -118,10 +121,17 @@ Sin Pinokio ni instalador: `python -m venv env`, activar, `pip install -r requir
      - **+ Agregar del original**: abre la tira con el video original completo (en verde lo usado); arrastrás para
        elegir un tramo y **Insertar en el cursor** (para recuperar algo borrado o repetir un truco).
      - **Restaurar todo** vuelve al video entero.
-     - **Transición**: en la barra del montaje elegís *Corte*, *Fundido cruzado*, *Fundido a negro*, *Fundido a
-       blanco* o *Barrido* y su duración (0,25 a 2 s). Se aplica en cada unión entre partes: usa un poco del video que
-       quedó afuera de cada parte, así el montaje no se acorta, y el audio también hace fundido. En el editor se ve una
-       marca al pasar por la unión; la transición completa se ve en el render.
+     - **Regla en segundos**: la regla marca el tiempo del video final (12 s, 1:05…), cada parte muestra cuánto dura
+       y arriba del video está el tiempo del cursor y el total.
+     - **Transiciones**: **▦ Transiciones** abre el cuadro con *Corte*, *Fundido cruzado*, *Fundido a negro*,
+       *Fundido a blanco* y *Barrido* (con vista animada) y la duración (0,25 a 2 s): eso es la transición general.
+       Tocá el **rombo** de una unión para darle una propia (el rombo queda amarillo); *Usar la general* la saca y
+       *Aplicar a todas las uniones* la copia a todas. Usa un poco del video que quedó afuera de cada parte, así el
+       montaje no se acorta, y el audio también hace fundido. Los fundidos a negro y a blanco se ven en el editor;
+       el cruzado y el barrido se ven en el render.
+     - **Reversa**: **⇄ Reversa** en la barra de la selección (o la tecla R) da vuelta esa parte; **⇄ Reversa** en la
+       barra del montaje da vuelta el clip entero. Las partes al revés se ven rayadas en naranja con ⇄, se reproducen
+       al revés en el editor y salen al revés en el render (el audio también).
    - **Velocidad**: debajo de la línea de tiempo está la curva de velocidad (sigue al montaje: una toma duplicada
      puede ir en cámara lenta y la original a velocidad normal). Tocá la línea para poner un punto y
      arrastralo: abajo es cámara lenta (hasta 10 %), arriba más rápido (hasta 400 %). La app agrega anclas al 100 %
@@ -140,8 +150,16 @@ Sin Pinokio ni instalador: `python -m venv env`, activar, `pip install -r requir
    (unos 86 °C en una notebook) hace una **pausa para enfriar** hasta que baja unos 14 °C (como mucho 4 minutos) y
    sigue más despacio; avisa si la notebook está a batería. Cada parte terminada queda anotada en el registro
    (`logs/servidor.log`) con su velocidad y temperatura.
+6. **Secuencia** (varios clips en un video): **🎞 Secuencia** arriba (o *+ Nueva secuencia* en el inicio).
+   **Agregar clips** suma proyectos al final (el mismo puede ir más de una vez); arrastrá las tarjetas o usá ◀ ▶ para
+   ordenarlas, **✎ Editar** abre el clip en el editor y ✕ lo saca. Entre dos clips hay un botón con la transición:
+   tocalo para elegir una propia; si no, vale la **Transición general** de la derecha. Las transiciones solapan los
+   clips (como en cualquier editor) y la **línea de tiempo** muestra cuánto dura cada uno y el total. **Renderizar
+   secuencia** renderiza cada clip con su propia edición y las opciones de la secuencia (formato, 9:16 / 4:5 / 1:1 /
+   16:9, 1080 o 4K, fps, calidad) y los une; los clips que no cambiaron desde el último render no se vuelven a
+   hacer. Si son todos cortes y los clips coinciden en fps, se unen sin recodificar.
 
-**Atajos**: espacio = reproducir/pausar · ← → = cuadro a cuadro (Shift = de a 10) · Inicio/Fin = corte anterior/siguiente ·
+**Atajos**: espacio = reproducir/pausar · J / K / L = reproducir al revés / parar / reproducir · R = dar vuelta la selección · ← → = cuadro a cuadro (Shift = de a 10) · Inicio/Fin = corte anterior/siguiente ·
 I / O = inicio/fin de la selección en el cursor · Supr = borrar · S = cortar · Ctrl+C / V / D = copiar / pegar / duplicar ·
 Ctrl+Z = deshacer · + / − o Ctrl + rueda = zoom · Esc = quitar la selección. Doble clic en un deslizador de color o una rueda = volver a neutro.
 
@@ -196,12 +214,13 @@ reencuadre-ia/
 ├── app/
 │   ├── server.py              ← servidor local (FastAPI) y trabajos en segundo plano
 │   ├── datos/lentes.json.gz   ← base de perfiles de lentes (CC0)
-│   ├── motor/                 ← análisis, encuadre, tiempo, RIFE, Real-ESRGAN, render,
+│   ├── motor/                 ← análisis, encuadre, tiempo, RIFE, Real-ESRGAN, render, secuencia,
 │   │                            giro (sincronización y estabilización), lente, geometria, color
 │   └── web/                   ← editor (HTML + JS + WebGL, sin dependencias)
 ├── entrada/      ← poné acá tus videos            (no se sube a GitHub)
 ├── salidas/      ← videos exportados              (no se sube a GitHub)
 ├── proyectos/    ← análisis y ediciones           (no se sube a GitHub)
+├── secuencias/   ← secuencias y sus clips ya renderizados (no se sube a GitHub)
 ├── luts/         ← tus LUTs .cube                 (no se sube a GitHub)
 └── modelos/      ← YOLO, RIFE y Real-ESRGAN       (no se sube a GitHub)
 ```

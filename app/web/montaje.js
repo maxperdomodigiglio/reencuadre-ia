@@ -1,6 +1,7 @@
 'use strict';
 /* Montaje: el video final es una lista de tramos del original [a, b) en cuadros, en orden (se pueden borrar,
-   repetir y agregar). La línea de tiempo muestra el montaje con zoom; arriba, la tira del original completo. */
+   repetir, agregar y dar vuelta). Un tramo puede tener "rev" (se ve al revés) y "trans" (su transición de entrada;
+   si no tiene, usa la general). La línea de tiempo muestra el montaje con zoom; arriba, la tira del original. */
 const REGLA = 18;  // alto (px) de la regla de tiempo arriba del montaje
 const MJ = { v0: 0, v1: 1, sel: null, selF: null, porta: null, hist: [], fut: [], seg: 0, drag: null, dragF: null, ultimoP: 0 };
 const tiraF = $('#tiraFuente');
@@ -14,9 +15,13 @@ function progAFuente(p) {
   p = clamp(p, 0, Math.max(0, L - 1e-6));
   let i = 0;
   while (i < segs().length - 1 && P[i + 1] <= p) i++;
-  return { i, f: segs()[i].a + (p - P[i]) };
+  const s = segs()[i], d = p - P[i];
+  return { i, f: s.rev ? Math.max(s.a, s.b - 1 - d) : s.a + d };
 }
+// posición en el montaje de un cuadro de la fuente dentro del tramo i (los tramos al revés van de b hacia a)
+function progDeFuente(i, f) { const s = segs()[i], P0 = inicios()[i]; return s.rev ? P0 + (s.b - 1 - f) : P0 + (f - s.a); }
 function progActual() {
+  if (RP.activo) return RP.p;
   if (!segs().length) return cuadroActual();
   const f = video.currentTime * S.fps, P = inicios();
   const dentro = (k) => k >= 0 && k < segs().length && f >= segs()[k].a - 0.5 && f < segs()[k].b + 0.5;
@@ -27,22 +32,24 @@ function progActual() {
     MJ.seg = i;
   }
   const s = segs()[i];
-  MJ.ultimoP = P[i] + clamp(f - s.a, 0, s.b - s.a - 1e-3);
+  // al revés: +0.6 compensa el 0.3 de cuadro con que se posiciona el video (así el cuadro entero no cambia)
+  MJ.ultimoP = P[i] + clamp(s.rev ? s.b - 1 - f + 0.6 : f - s.a, 0, s.b - s.a - 1e-3);
   return MJ.ultimoP;
 }
 function fueraDelMontaje() { const f = video.currentTime * S.fps; return segs().length > 0 && !segs().some((x) => f >= x.a - 0.5 && f < x.b + 0.5); }
 function irAProg(p) {
   if (!segs().length) return;
+  if (RP.activo) { RP.activo = false; botonesPlay(); }
   const r = progAFuente(p);
   MJ.seg = r.i;
-  MJ.ultimoP = Math.floor(r.f) - segs()[r.i].a + inicios()[r.i];
+  MJ.ultimoP = clamp(Math.floor(p), 0, Math.max(0, largoProg() - 1));
   video.currentTime = (Math.floor(r.f) + 0.3) / S.fps;
   asegurarVisible(MJ.ultimoP);
 }
 function pasoProg(d) { irAProg(clamp(Math.floor(progActual()) + d, 0, largoProg() - 1)); }
 function limitesProg() {
   const out = new Set([0]), P = inicios();
-  segs().forEach((s, i) => { out.add(P[i]); for (const c of S.cortes) if (c > s.a && c < s.b) out.add(P[i] + c - s.a); });
+  segs().forEach((s, i) => { out.add(P[i]); for (const c of S.cortes) if (c > s.a && c < s.b) out.add(s.rev ? P[i] + s.b - c : P[i] + c - s.a); });
   out.add(largoProg());
   return [...out].sort((a, b) => a - b);
 }
@@ -58,22 +65,86 @@ function tramoEn(p) {
   return { p0: a, p1: b };
 }
 
-/* Reproducción: salta de un tramo al siguiente y aplica la curva de velocidad. */
+/* Reproducción: hacia adelante el video corre solo y salta de un tramo al siguiente con la curva de velocidad.
+   Hacia atrás, y en los tramos al revés, se avanza "a mano": cada cuadro de pantalla se pide el cuadro que toca. */
+const RP = { activo: false, dir: 1, p: 0, t: 0 };
+function reproduciendo() { return !video.paused || RP.activo; }
+function botonesPlay() {
+  const adelante = !video.paused || (RP.activo && RP.dir > 0), atras = RP.activo && RP.dir < 0;
+  $('#btnPlay').textContent = adelante ? '⏸' : '▶︎';
+  $('#btnReversa').textContent = atras ? '⏸' : '◀︎';
+}
+function reproducir(dir) {
+  if (!segs().length) { if (dir > 0) video.play(); return; }
+  let p = progActual();
+  const L = largoProg();
+  if (dir > 0 && p >= L - 1.5) p = 0;            // al final: vuelve a empezar
+  if (dir < 0 && p <= 0.5) p = L - 1;            // al principio: arranca desde el final
+  const r = progAFuente(p);
+  MJ.seg = r.i;
+  if (dir > 0 && !segs()[r.i].rev) {
+    RP.activo = false;
+    if (Math.abs(p - progActual()) > 1) video.currentTime = (Math.floor(r.f) + 0.3) / S.fps;
+    video.play();
+  } else {
+    video.pause();
+    Object.assign(RP, { activo: true, dir, p, t: performance.now() });
+  }
+  botonesPlay();
+}
+function detener() { RP.activo = false; video.pause(); botonesPlay(); }
+function pasoManual() {
+  const ahora = performance.now(), dt = Math.min(0.1, (ahora - RP.t) / 1000);
+  RP.t = ahora;
+  const v = window.velEn ? clamp(velEn(RP.p / S.fps), 0.0625, 4) : 1;
+  const L = largoProg();
+  RP.p += RP.dir * dt * S.fps * v;
+  if (RP.p <= 0 || RP.p >= L - 1) { RP.p = clamp(RP.p, 0, L - 1); detener(); }
+  const r = progAFuente(RP.p);
+  MJ.seg = r.i;
+  MJ.ultimoP = RP.p;
+  if (RP.activo && RP.dir > 0 && !segs()[r.i].rev) {
+    // salió del tramo al revés: sigue el video solo
+    RP.activo = false;
+    video.currentTime = (r.f + 0.3) / S.fps;
+    video.play();
+    botonesPlay();
+    return;
+  }
+  if (!video.seeking) video.currentTime = (Math.floor(r.f) + 0.3) / S.fps;
+  if (RP.p > MJ.v1 || RP.p < MJ.v0) { const w = MJ.v1 - MJ.v0; MJ.v0 = clamp(RP.p - w * (RP.dir > 0 ? 0.1 : 0.9), 0, Math.max(0, L - w)); MJ.v1 = MJ.v0 + w; }
+}
 function avanceMontaje() {
   if (!segs().length) return;
   const f = video.currentTime * S.fps;
   let s = segs()[MJ.seg];
   if (!s || f < s.a - 2 || f > s.b + 2) {
-    const k = segs().findIndex((x) => f >= x.a - 0.5 && f < x.b);
+    const k = segs().findIndex((x) => !x.rev && f >= x.a - 0.5 && f < x.b);
     if (k >= 0) { MJ.seg = k; s = segs()[k]; }
   }
   if (s && f >= s.b - 0.6) {
-    if (MJ.seg < segs().length - 1) { MJ.seg++; video.currentTime = (segs()[MJ.seg].a + 0.3) / S.fps; }
-    else video.pause();
+    if (MJ.seg < segs().length - 1) {
+      MJ.seg++;
+      const sig = segs()[MJ.seg];
+      if (sig.rev) {
+        video.pause();
+        Object.assign(RP, { activo: true, dir: 1, p: inicios()[MJ.seg], t: performance.now() });
+        botonesPlay();
+        return;
+      }
+      video.currentTime = (sig.a + 0.3) / S.fps;
+    } else video.pause();
   }
   if (window.velEn) { const pr = clamp(velEn(progActual() / S.fps), 0.0625, 4); if (Math.abs(video.playbackRate - pr) > 0.01) video.playbackRate = pr; }
   const p = progActual();
   if (p > MJ.v1 || p < MJ.v0) { const w = MJ.v1 - MJ.v0; MJ.v0 = clamp(p - w * 0.1, 0, Math.max(0, largoProg() - w)); MJ.v1 = MJ.v0 + w; }
+}
+
+// texto de la regla: segundos ("12 s", "1.5 s") y minutos desde 1 minuto ("1:05")
+function segundos(t, paso) {
+  t = Math.round(t * 1000) / 1000;
+  if (t >= 60) { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + (paso < 1 ? s.toFixed(2) : Math.round(s)); }
+  return (paso < 1 ? +t.toFixed(2) : Math.round(t)) + ' s';
 }
 
 // ---------------------------------------------------------------- zoom y vista
@@ -121,13 +192,16 @@ function dibujarTimeline() {
   c.fillRect(0, 0, w, REGLA * dpr);
   const seg = (MJ.v1 - MJ.v0) / fps;
   const pasos = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
-  const paso = pasos.find((s) => (s / seg) * w >= 80 * dpr) || 600;
+  const paso = pasos.find((s) => (s / seg) * w >= 70 * dpr) || 600;
+  const sub = paso >= 1 && paso <= 2 ? 4 : 5;  // marcas chicas entre los números
   c.font = 10 * dpr + 'px system-ui';
-  c.fillStyle = '#6f7888';
-  for (let t = Math.ceil(MJ.v0 / fps / paso) * paso; t <= MJ.v1 / fps; t += paso) {
+  c.fillStyle = '#3a4250';
+  for (let t = Math.floor(MJ.v0 / fps / (paso / sub)) * (paso / sub); t <= MJ.v1 / fps; t += paso / sub) c.fillRect(X(t * fps), 0, dpr, 3 * dpr);
+  c.fillStyle = '#8a93a3';
+  for (let t = Math.ceil(MJ.v0 / fps / paso - 1e-9) * paso; t <= MJ.v1 / fps + 1e-9; t += paso) {
     const x = X(t * fps);
-    c.fillRect(x, 0, dpr, 6 * dpr);
-    c.fillText(fmt(t).replace(/\.00$/, ''), x + 3 * dpr, 13 * dpr);
+    c.fillRect(x, 0, dpr, 7 * dpr);
+    c.fillText(segundos(t, paso), x + 3 * dpr, 14 * dpr);
   }
   const y0 = (REGLA + 3) * dpr, y1 = h - 4 * dpr;
   const cur = cuadroActual(), siCur = tomaDe(cur);
@@ -137,24 +211,43 @@ function dibujarTimeline() {
     if (xb < 0 || xa > w) return;
     for (let k = tomaDe(s.a); k < S.cortes.length - 1 && S.cortes[k] < s.b; k++) {
       const a = Math.max(s.a, S.cortes[k]), b = Math.min(s.b, S.cortes[k + 1]);
-      const x0 = X(P[i] + a - s.a), x1 = X(P[i] + b - s.a);
+      const x0 = s.rev ? X(P[i] + s.b - b) : X(P[i] + a - s.a), x1 = s.rev ? X(P[i] + s.b - a) : X(P[i] + b - s.a);
       c.fillStyle = k === siCur ? '#2d4a63' : (k % 2 ? '#222b36' : '#1b232d');
       c.fillRect(x0, y0, Math.max(1, x1 - x0), y1 - y0);
       const conf = (S.ed.tomas || {})[k] || {};
       if (conf.modo && conf.modo !== 'auto') { c.fillStyle = '#3ddc97'; c.fillRect(x0, y1 - 3 * dpr, x1 - x0, 3 * dpr); }
       if (S.ed.color && S.ed.color.tomas && S.ed.color.tomas[k]) { c.fillStyle = '#c792ea'; c.fillRect(x0, y0, x1 - x0, 3 * dpr); }
       if (x1 - x0 > 24 * dpr) { c.fillStyle = '#9aa3b2'; c.fillText('T' + (k + 1), x0 + 4 * dpr, y0 + 13 * dpr); }
-      if (a === S.cortes[k] && a !== s.a) { c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(x0, y0, dpr, y1 - y0); }
+      if (a === S.cortes[k] && a !== s.a) { c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(s.rev ? x1 : x0, y0, dpr, y1 - y0); }
+    }
+    if (s.rev) {
+      // tramo al revés: rayado naranja suave y la marca ⇄
+      c.save();
+      c.beginPath(); c.rect(xa, y0, xb - xa, y1 - y0); c.clip();
+      c.strokeStyle = 'rgba(240,163,94,0.22)'; c.lineWidth = 2 * dpr;
+      for (let x = xa - (y1 - y0); x < xb; x += 9 * dpr) { c.beginPath(); c.moveTo(x, y1); c.lineTo(x + (y1 - y0), y0); c.stroke(); }
+      c.restore();
+      c.fillStyle = '#f0a35e';
+      if (xb - xa > 18 * dpr) c.fillText('⇄', xa + 4 * dpr, y1 - 6 * dpr);
+    }
+    // duración del tramo
+    if (segs().length > 1 && xb - xa > 46 * dpr) {
+      const txt = ((s.b - s.a) / fps).toFixed(2) + ' s';
+      c.fillStyle = 'rgba(15,17,21,0.75)';
+      const tw = c.measureText(txt).width;
+      c.fillRect(xb - tw - 9 * dpr, y0 + 3 * dpr, tw + 6 * dpr, 13 * dpr);
+      c.fillStyle = '#d5dbe4';
+      c.fillText(txt, xb - tw - 6 * dpr, y0 + 13 * dpr);
     }
     // límite entre tramos del montaje
     if (i > 0) { c.fillStyle = '#0f1115'; c.fillRect(xa - dpr, y0 - 2 * dpr, 2 * dpr, y1 - y0 + 4 * dpr); c.fillStyle = '#ff6b6b'; c.fillRect(xa - dpr, y0 - 2 * dpr, 2 * dpr, 4 * dpr); }
-    if (s.a !== (i > 0 ? segs()[i - 1].b : 0) && xb - xa > 60 * dpr) { c.fillStyle = '#6f7888'; c.fillText(T('desde ' + fmt(s.a / fps)), xa + 4 * dpr, y1 - 6 * dpr); }
+    if (!s.rev && s.a !== (i > 0 ? segs()[i - 1].b : 0) && xb - xa > 60 * dpr) { c.fillStyle = '#6f7888'; c.fillText(T('desde ' + fmt(s.a / fps)), xa + 4 * dpr, y1 - 6 * dpr); }
     // marcas: cambio de sujeto (arriba) y recuadro corregido (abajo)
     for (const [lista, col, arriba] of [[S.ed.cambios || [], '#3ddc97', true], [S.ed.anclas || [], '#45c8ff', false]]) {
       for (const m of lista) {
         const f = m.t * fps;
         if (f < s.a || f >= s.b) continue;
-        const x = X(P[i] + f - s.a);
+        const x = X(progDeFuente(i, f));
         c.fillStyle = col;
         c.beginPath();
         if (arriba) { c.moveTo(x, y0 + 7 * dpr); c.lineTo(x - 4 * dpr, y0); c.lineTo(x + 4 * dpr, y0); }
@@ -163,6 +256,24 @@ function dibujarTimeline() {
       }
     }
   });
+  // transiciones en las uniones: banda del ancho de la transición y un rombo para abrir el cuadro de transiciones
+  for (let j = 1; j < segs().length; j++) {
+    const xj = X(P[j]);
+    if (xj < -40 * dpr || xj > w + 40 * dpr) continue;
+    const t = transEfectiva(j), ym = (y0 + y1) / 2;
+    if (t.tipo !== 'corte') {
+      const half = Math.min(t.dur * fps / 2, (segs()[j - 1].b - segs()[j - 1].a) / 2, (segs()[j].b - segs()[j].a) / 2);
+      const xa = X(P[j] - half), xb = X(P[j] + half);
+      c.fillStyle = COLOR_TRANS[t.tipo];
+      c.beginPath(); c.moveTo(xa, ym - 7 * dpr); c.lineTo(xj, ym); c.lineTo(xa, ym + 7 * dpr); c.closePath(); c.fill();
+      c.beginPath(); c.moveTo(xb, ym - 7 * dpr); c.lineTo(xj, ym); c.lineTo(xb, ym + 7 * dpr); c.closePath(); c.fill();
+    }
+    const propia = !!segs()[j].trans;
+    c.fillStyle = propia ? '#ffd166' : '#0f1115';
+    c.strokeStyle = propia ? '#ffd166' : '#ff6b6b'; c.lineWidth = 1.5 * dpr;
+    c.beginPath(); c.moveTo(xj, y0 + 1 * dpr); c.lineTo(xj + 5 * dpr, y0 + 7 * dpr); c.lineTo(xj, y0 + 13 * dpr); c.lineTo(xj - 5 * dpr, y0 + 7 * dpr); c.closePath();
+    c.fill(); c.stroke();
+  }
   // selección: relleno, bordes y asas para estirarla
   if (MJ.sel) {
     const xa = X(MJ.sel.p0), xb = X(MJ.sel.p1);
@@ -280,7 +391,10 @@ function piezas(p0, p1) {
   const out = [], P = inicios();
   segs().forEach((s, i) => {
     const a = Math.max(p0, P[i]), b = Math.min(p1, P[i + 1]);
-    if (b > a) out.push({ a: s.a + (a - P[i]), b: s.a + (b - P[i]) });
+    if (b <= a) return;
+    const x = s.rev ? { a: s.b - (b - P[i]), b: s.b - (a - P[i]), rev: true } : { a: s.a + (a - P[i]), b: s.a + (b - P[i]) };
+    if (a === P[i] && s.trans) x.trans = s.trans;  // la transición de entrada va con el comienzo del tramo
+    out.push(x);
   });
   return out;
 }
@@ -307,7 +421,7 @@ function borrarRango(p0, p1) {
 function insertar(p, nuevas, puntos) {
   historial();
   const L = largoProg(), largo = nuevas.reduce((s, x) => s + x.b - x.a, 0), d = largo / S.fps;
-  S.ed.montaje = piezas(0, p).concat(nuevas.map((x) => ({ a: x.a, b: x.b })), piezas(p, L));
+  S.ed.montaje = piezas(0, p).concat(nuevas.map((x) => Object.assign({}, x)), piezas(p, L));
   const pts = velPuntos().map((q) => (q.t * S.fps >= p ? { t: +(q.t + d).toFixed(3), v: q.v } : q));
   for (const q of puntos || []) pts.push({ t: +(q.t + p / S.fps).toFixed(3), v: q.v });
   velCfg().puntos = pts.sort((a, b) => a.t - b.t);
@@ -320,8 +434,14 @@ function cortarEnCursor() {
   const i = segs().findIndex((s, k) => p > P[k] && p < P[k + 1]);
   if (i < 0) { toast('El cursor ya está en un corte'); return; }
   historial();
-  const s = segs()[i], c = s.a + (p - P[i]);
-  S.ed.montaje.splice(i, 1, { a: s.a, b: c }, { a: c, b: s.b });
+  const s = segs()[i];
+  if (s.rev) {
+    const c = s.b - (p - P[i]);
+    S.ed.montaje.splice(i, 1, Object.assign({ a: c, b: s.b, rev: true }, s.trans ? { trans: s.trans } : {}), { a: s.a, b: c, rev: true });
+  } else {
+    const c = s.a + (p - P[i]);
+    S.ed.montaje.splice(i, 1, Object.assign({ a: s.a, b: c }, s.trans ? { trans: s.trans } : {}), { a: c, b: s.b });
+  }
   despues();
   toast('Cortado en ' + fmt(p / S.fps));
 }
@@ -352,6 +472,30 @@ function borrarSeleccion() {
   if (!r) { toast('Seleccioná un tramo arrastrando sobre la línea de tiempo', true); return; }
   if (borrarRango(r.p0, r.p1)) toast('Borrado ' + ((r.p1 - r.p0) / S.fps).toFixed(2) + ' s');
 }
+/* Dar vuelta: la selección (o todo el montaje) se reproduce al revés. Se invierte el orden de los pedazos y cada uno
+   pasa a ir al revés; las transiciones de las uniones de adentro y los puntos de velocidad quedan espejados. */
+function darVuelta() {
+  const L = largoProg();
+  const r = selRedondeada() || { p0: 0, p1: L };
+  historial();
+  const pz = piezas(r.p0, r.p1), m = pz.length;
+  const trans = pz.map((x) => x.trans || null);  // piezas() solo deja la transición en el comienzo de cada tramo
+  const vuelta = [];
+  for (let k = m - 1; k >= 0; k--) {
+    const x = { a: pz[k].a, b: pz[k].b };
+    if (!pz[k].rev) x.rev = true;
+    const t = k === m - 1 ? trans[0] : trans[k + 1];
+    if (t) x.trans = t;
+    vuelta.push(x);
+  }
+  S.ed.montaje = piezas(0, r.p0).concat(vuelta, piezas(r.p1, L));
+  const t0 = r.p0 / S.fps, t1 = r.p1 / S.fps;
+  velCfg().puntos = velPuntos().map((q) => (q.t >= t0 && q.t <= t1 ? { t: +(t0 + t1 - q.t).toFixed(3), v: q.v } : q)).sort((a, b) => a.t - b.t);
+  MJ.sel = (r.p0 === 0 && r.p1 === L) ? null : { p0: r.p0, p1: r.p1 };
+  despues(MJ.todo);
+  irAProg(r.p0);
+  toast(r.p0 === 0 && r.p1 === L ? 'Todo el clip va al revés (tocá de nuevo para volver)' : 'La selección va al revés');
+}
 function deshacer() { if (!MJ.hist.length) return; MJ.fut.push(foto()); aplicarFoto(MJ.hist.pop()); toast('Deshecho'); }
 function rehacer() { if (!MJ.fut.length) return; MJ.hist.push(foto()); aplicarFoto(MJ.fut.pop()); toast('Rehecho'); }
 
@@ -361,7 +505,11 @@ function rehacer() { if (!MJ.fut.length) return; MJ.hist.push(foto()); aplicarFo
 function zonaDe(e) {
   const rc = tl.getBoundingClientRect(), x = e.clientX - rc.left, y = e.clientY - rc.top, w = rc.width;
   const xc = xDeP(progActual(), w);
-  if (y <= REGLA + 2 || Math.abs(x - xc) <= 5) return { tipo: 'cursor' };
+  if (y <= REGLA + 2) return { tipo: 'cursor' };
+  // el rombo de cada unión (aunque el cursor esté justo ahí) abre el cuadro de transiciones
+  const P = inicios();
+  for (let j = 1; j < segs().length; j++) if (Math.abs(x - xDeP(P[j], w)) <= 6 && y <= REGLA + 22) return { tipo: 'clip', union: j };
+  if (Math.abs(x - xc) <= 5) return { tipo: 'cursor' };
   if (MJ.sel) {
     const xa = xDeP(MJ.sel.p0, w), xb = xDeP(MJ.sel.p1, w);
     if (Math.abs(x - xa) <= 7) return { tipo: 'borde', lado: 0 };
@@ -386,13 +534,14 @@ tl.addEventListener('pointermove', (e) => {
   if (!S.ana || MJ.drag) return;
   const z = zonaDe(e);
   tl.style.cursor = z.tipo === 'cursor' ? 'ew-resize' : z.tipo === 'borde' ? 'col-resize' : 'pointer';
+  tl.title = z.union ? T('Transición de esta unión: tocá para elegirla') : '';
 });
 tl.addEventListener('pointerdown', (e) => {
   if (!S.ana) return;
   tl.setPointerCapture(e.pointerId);
   video.pause();
   const z = zonaDe(e), p = pDeEvento(e, tl);
-  MJ.drag = { tipo: z.tipo, lado: z.lado, p0: p, x0: e.clientX, mov: false };
+  MJ.drag = { tipo: z.tipo, lado: z.lado, union: z.union, p0: p, x0: e.clientX, mov: false };
   if (z.tipo === 'cursor') irAProg(Math.floor(p));
   dibujarTimeline();
 });
@@ -417,6 +566,7 @@ tl.addEventListener('pointerup', (e) => {
   const d = MJ.drag;
   MJ.drag = null;
   if (!d) return;
+  if (d.tipo === 'clip' && !d.mov && d.union) { abrirCuadroTrans(d.union, e.clientX); dibujarTimeline(); return; }
   if (d.tipo === 'clip' && !d.mov) {
     // clic: selecciona la toma (o el pedazo entre cortes) y deja el cursor ahí
     const p = pDeEvento(e, tl);
@@ -510,6 +660,8 @@ tiraF.addEventListener('pointerup', () => {
 
 // ---------------------------------------------------------------- botones y teclado
 $('#btnCortar').onclick = cortarEnCursor;
+$('#btnReversaSel').onclick = darVuelta;
+$('#btnDarVuelta').onclick = darVuelta;
 $('#btnBorrarSel').onclick = borrarSeleccion;
 $('#btnCopiar').onclick = copiar;
 $('#btnPegar').onclick = pegar;
@@ -548,6 +700,10 @@ function teclaMontaje(e) {
   if (ctrl) return false;
   if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); borrarSeleccion(); return true; }
   if (k === 's' || k === 'S') { e.preventDefault(); cortarEnCursor(); return true; }
+  if (k === 'j' || k === 'J') { e.preventDefault(); if (RP.activo && RP.dir < 0) detener(); else reproducir(-1); return true; }
+  if (k === 'k' || k === 'K') { e.preventDefault(); detener(); return true; }
+  if (k === 'l' || k === 'L') { e.preventDefault(); if (!video.paused || (RP.activo && RP.dir > 0)) detener(); else reproducir(1); return true; }
+  if (k === 'r' || k === 'R') { e.preventDefault(); darVuelta(); return true; }
   if (k === 'Escape') { MJ.sel = null; MJ.selF = null; dibujarTimeline(); return true; }
   if (k === '+' || k === '=') { zoom(0.5); return true; }
   if (k === '-' || k === '_') { zoom(2); return true; }
@@ -582,10 +738,71 @@ function initMontaje() {
     S.ed.montaje = m.length ? m : [{ a: 0, b: n }];
     S.ed.recortes = [];
   }
-  S.ed.montaje = S.ed.montaje.map((x) => ({ a: clamp(Math.round(x.a), 0, n), b: clamp(Math.round(x.b), 0, n) })).filter((x) => x.b > x.a);
+  S.ed.montaje = S.ed.montaje.map((x) => {
+    const y = { a: clamp(Math.round(x.a), 0, n), b: clamp(Math.round(x.b), 0, n) };
+    if (x.rev) y.rev = true;
+    if (x.trans && x.trans.tipo) y.trans = { tipo: x.trans.tipo, dur: +x.trans.dur || 0.5 };
+    return y;
+  }).filter((x) => x.b > x.a);
   if (!S.ed.montaje.length) S.ed.montaje = [{ a: 0, b: n }];
   Object.assign(MJ, { sel: null, selF: null, hist: [], fut: [], seg: 0, ultimoP: 0 });
+  RP.activo = false;
+  cerrarCuadroTrans();
   ajustarVista();
 }
 window.addEventListener('resize', () => { if (S.ana) dibujarTimeline(); });
 document.addEventListener('idioma', () => { if (S.ana) dibujarTimeline(); });
+
+// ---------------------------------------------------------------- cuadro de transiciones
+/* Cada unión puede tener su transición (se guarda en el tramo que entra); si no, usa la general de la barra.
+   El cuadro se abre tocando el rombo de una unión, o con el botón de la barra para la general. */
+const COLOR_TRANS = { fundido: 'rgba(69,200,255,0.75)', negro: 'rgba(0,0,0,0.85)', blanco: 'rgba(255,255,255,0.85)', barrido: 'rgba(255,209,102,0.8)' };
+const CT = { union: null };
+function transEfectiva(j) {
+  const s = segs()[j];
+  if (s && s.trans) return { tipo: s.trans.tipo, dur: +s.trans.dur || 0.5 };
+  return transActual();
+}
+function abrirCuadroTrans(j, clientX) {
+  CT.union = j;
+  const box = $('#cuadroTrans');
+  box.hidden = false;
+  $('#ctUnion').textContent = j ? T('unión') + ' ' + j + ' · ' + fmt(inicios()[j] / S.fps) : T('general (todas las uniones)');
+  $('#ctGeneral').hidden = !j;
+  mostrarCuadroTrans();
+  const rc = $('#cajaTl').getBoundingClientRect(), bw = box.offsetWidth || 360;
+  box.style.left = clamp((clientX ?? rc.left + rc.width / 2) - rc.left - bw / 2, 0, Math.max(0, rc.width - bw)) + 'px';
+}
+function cerrarCuadroTrans() { CT.union = null; $('#cuadroTrans').hidden = true; }
+function mostrarCuadroTrans() {
+  const t = CT.union ? transEfectiva(CT.union) : transActual();
+  for (const b of document.querySelectorAll('#cuadroTrans .ct-grilla button')) b.classList.toggle('on', b.dataset.t === t.tipo);
+  $('#ctDur').value = String(t.dur);
+  $('#ctDurO').textContent = (+t.dur).toFixed(2) + ' s';
+  $('#ctDur').disabled = t.tipo === 'corte';
+  $('#ctPropia').textContent = CT.union ? (segs()[CT.union] && segs()[CT.union].trans ? T('Propia de esta unión') : T('Usa la general')) : '';
+}
+function ponerTrans(tipo, dur) {
+  historial();
+  if (CT.union) segs()[CT.union].trans = { tipo, dur };
+  else { S.ed.transiciones = { tipo, dur }; mostrarTrans(); }
+  guardar();
+  mostrarCuadroTrans();
+  dibujarTimeline();
+}
+for (const b of document.querySelectorAll('#cuadroTrans .ct-grilla button')) {
+  b.onclick = () => ponerTrans(b.dataset.t, +$('#ctDur').value || 0.5);
+}
+$('#ctDur').oninput = () => { $('#ctDurO').textContent = (+$('#ctDur').value).toFixed(2) + ' s'; };
+$('#ctDur').onchange = () => { const t = CT.union ? transEfectiva(CT.union) : transActual(); ponerTrans(t.tipo, +$('#ctDur').value); };
+$('#ctTodas').onclick = () => {
+  const t = CT.union ? transEfectiva(CT.union) : transActual();
+  historial();
+  S.ed.transiciones = { tipo: t.tipo, dur: t.dur };
+  for (const x of segs()) delete x.trans;
+  guardar(); mostrarTrans(); mostrarCuadroTrans(); dibujarTimeline();
+  toast(T('Transición aplicada a todas las uniones'));
+};
+$('#ctGeneral').onclick = () => { if (!CT.union) return; historial(); delete segs()[CT.union].trans; guardar(); mostrarCuadroTrans(); dibujarTimeline(); };
+$('#ctCerrar').onclick = cerrarCuadroTrans;
+$('#btnCuadroTrans').onclick = (e) => abrirCuadroTrans(null, e.clientX);

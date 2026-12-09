@@ -10,6 +10,7 @@ salidas/*
 !salidas/.gitkeep
 proyectos/*
 !proyectos/.gitkeep
+secuencias/
 modelos/*
 !modelos/.gitkeep
 luts/*
