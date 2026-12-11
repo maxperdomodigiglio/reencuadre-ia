@@ -9,7 +9,12 @@ Target amd64-unicode
 !include "LogicLib.nsh"
 
 !ifndef VERSION
-  !define VERSION "1.10.0"
+  !define VERSION "1.10.1"
+!endif
+; VIProductVersion exige cuatro números (X.Y.Z.W). Con una versión que no sea solo números (por ejemplo 1.11.0-beta),
+; pasar también -DVIVERSION=1.11.0.0; si no, se usa VERSION con ".0" al final.
+!ifndef VIVERSION
+  !define VIVERSION "${VERSION}.0"
 !endif
 !ifndef UV
   !define UV "uv.exe"
@@ -27,7 +32,7 @@ InstallDirRegKey HKCU "${CLAVE}" "InstallLocation"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 BrandingText "${NOMBRE} ${VERSION}"
-VIProductVersion "${VERSION}.0"
+VIProductVersion "${VIVERSION}"
 VIAddVersionKey "ProductName" "${NOMBRE}"
 VIAddVersionKey "FileDescription" "Instalador de ${NOMBRE}"
 VIAddVersionKey "FileVersion" "${VERSION}"
@@ -62,6 +67,44 @@ FunctionEnd
 Function .onInit
   ${IfNot} ${RunningX64}
     MessageBox MB_ICONSTOP "${NOMBRE} necesita Windows de 64 bits." /SD IDOK
+    Abort
+  ${EndIf}
+FunctionEnd
+
+; Carpetas donde no se puede instalar: la raíz de un disco o una carpeta del sistema o del usuario. El desinstalador
+; borra subcarpetas con nombres comunes (app, env, logs, proyectos…): instalar ahí directamente sería peligroso.
+!macro RUTA_PELIGROSA RUTA RESULTADO
+  StrCpy ${RESULTADO} 0
+  StrLen $R8 "${RUTA}"
+  ${If} $R8 < 4
+    StrCpy ${RESULTADO} 1
+  ${ElseIf} "${RUTA}" == "$WINDIR"
+  ${OrIf} "${RUTA}" == "$SYSDIR"
+  ${OrIf} "${RUTA}" == "$PROGRAMFILES"
+  ${OrIf} "${RUTA}" == "$PROGRAMFILES64"
+  ${OrIf} "${RUTA}" == "$PROFILE"
+  ${OrIf} "${RUTA}" == "$DOCUMENTS"
+  ${OrIf} "${RUTA}" == "$DESKTOP"
+  ${OrIf} "${RUTA}" == "$APPDATA"
+  ${OrIf} "${RUTA}" == "$LOCALAPPDATA"
+  ${OrIf} "${RUTA}" == "$LOCALAPPDATA\Programs"
+  ${OrIf} "${RUTA}" == "$TEMP"
+    StrCpy ${RESULTADO} 1
+  ${EndIf}
+!macroend
+
+Function .onVerifyInstDir
+  !insertmacro RUTA_PELIGROSA "$INSTDIR" $R9
+  ${If} $R9 == 1
+    Abort  ; deshabilita «Instalar» hasta que se elija una carpeta propia (por ejemplo ...\Retimorph)
+  ${EndIf}
+FunctionEnd
+
+Function un.onInit
+  !insertmacro RUTA_PELIGROSA "$INSTDIR" $R9
+  ${If} $R9 == 1
+  ${OrIfNot} ${FileExists} "$INSTDIR\lanzador.pyw"
+    MessageBox MB_ICONSTOP "La carpeta $INSTDIR no parece una instalación de ${NOMBRE}: no se borra nada." /SD IDOK
     Abort
   ${EndIf}
 FunctionEnd
@@ -106,21 +149,34 @@ Section "Retimorph" SecPrincipal
   WriteRegStr HKCU "${CLAVE}" "DisplayIcon" "$INSTDIR\icono.ico"
   WriteRegStr HKCU "${CLAVE}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${CLAVE}" "UninstallString" '"$INSTDIR\Desinstalar.exe"'
-  WriteRegDWORD HKCU "${CLAVE}" "NoModify" 1
+  ; «Modificar» en Aplicaciones instaladas corre la reparación (la misma que el acceso «Reparar instalación»)
+  WriteRegStr HKCU "${CLAVE}" "ModifyPath" '"$SYSDIR\cmd.exe" /c ""$INSTDIR\instalar.cmd""'
+  DeleteRegValue HKCU "${CLAVE}" "NoModify"
   WriteRegDWORD HKCU "${CLAVE}" "NoRepair" 1
   WriteRegDWORD HKCU "${CLAVE}" "EstimatedSize" 4500000
 
   CreateDirectory "$SMPROGRAMS\${NOMBRE}"
-  CreateShortCut "$SMPROGRAMS\${NOMBRE}\${NOMBRE}.lnk" "$INSTDIR\env\Scripts\pythonw.exe" '"$INSTDIR\lanzador.pyw"' "$INSTDIR\icono.ico"
   CreateShortCut "$SMPROGRAMS\${NOMBRE}\Videos de ${NOMBRE}.lnk" "$DATOS"
   CreateShortCut "$SMPROGRAMS\${NOMBRE}\Reparar instalación.lnk" "$INSTDIR\instalar.cmd" "" "$INSTDIR\icono.ico"
   CreateShortCut "$SMPROGRAMS\${NOMBRE}\Desinstalar ${NOMBRE}.lnk" "$INSTDIR\Desinstalar.exe"
-  CreateShortCut "$DESKTOP\${NOMBRE}.lnk" "$INSTDIR\env\Scripts\pythonw.exe" '"$INSTDIR\lanzador.pyw"' "$INSTDIR\icono.ico"
 
   DetailPrint "Instalando Python, PyTorch y los modelos (unos 4 GB la primera vez; el avance se ve en la ventana negra)..."
+  SetOutPath "$INSTDIR"  ; instalar.cmd también se ubica solo en su carpeta y registra en logs\instalacion.txt
   ExecWait '"$SYSDIR\cmd.exe" /c ""$INSTDIR\instalar.cmd""' $0
+
+  ; los accesos que abren la app se crean solo si el entorno de Python quedó instalado (si no, apuntarían a un
+  ; archivo que no existe). Si falta, «Reparar instalación» los crea cuando termina bien.
+  ${If} ${FileExists} "$INSTDIR\env\Scripts\pythonw.exe"
+    CreateShortCut "$SMPROGRAMS\${NOMBRE}\${NOMBRE}.lnk" "$INSTDIR\env\Scripts\pythonw.exe" '"$INSTDIR\lanzador.pyw"' "$INSTDIR\icono.ico"
+    CreateShortCut "$DESKTOP\${NOMBRE}.lnk" "$INSTDIR\env\Scripts\pythonw.exe" '"$INSTDIR\lanzador.pyw"' "$INSTDIR\icono.ico"
+    Delete "$INSTDIR\accesos_pendientes"
+  ${Else}
+    FileOpen $1 "$INSTDIR\accesos_pendientes" w
+    FileWrite $1 "1"
+    FileClose $1
+  ${EndIf}
   ${If} $0 != 0
-    MessageBox MB_ICONEXCLAMATION "No se pudieron instalar todos los componentes (código $0). Revisá la conexión a internet y usá $\"Reparar instalación$\" en el menú Inicio: lo ya descargado no se vuelve a bajar." /SD IDOK
+    MessageBox MB_ICONEXCLAMATION "No se pudieron instalar todos los componentes (código $0). Revisá la conexión a internet y usá $\"Reparar instalación$\" en el menú Inicio: lo ya descargado no se vuelve a bajar. Los accesos para abrir ${NOMBRE} se crean cuando la reparación termina bien." /SD IDOK
   ${EndIf}
 SectionEnd
 
@@ -145,6 +201,8 @@ Section "Uninstall"
   Delete "$INSTDIR\config.ini"
   Delete "$INSTDIR\red.json"
   Delete "$INSTDIR\preferencias.json"
+  Delete "$INSTDIR\accesos_pendientes"
+  RMDir /r "$INSTDIR\actualizacion"
   Delete "$INSTDIR\Desinstalar.exe"
   RMDir "$INSTDIR"
   Delete "$DESKTOP\${NOMBRE}.lnk"

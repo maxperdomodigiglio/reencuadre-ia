@@ -59,7 +59,8 @@ def puerto_libre(desde=7870):
                 return p
             except OSError:
                 continue
-    return desde
+    raise RuntimeError("No hay ningún puerto libre entre %d y %d. Cierre otros programas que usen esos puertos "
+                       "o reinicie la PC." % (desde, desde + 59))
 
 
 def responde(url, espera=1.5):
@@ -122,12 +123,9 @@ def apagar_todo(srv=None):
 def cerrar_ventanas():
     """Cierra las ventanas de Retimorph (Edge con el perfil propio de la app; no toca el Edge de siempre)."""
     try:
-        import psutil
-        for p in psutil.process_iter(["name", "cmdline"]):
+        for p in _edge_del_perfil():
             try:
-                if (p.info["name"] or "").lower() == "msedge.exe" and any(PERFIL.lower() in (a or "").lower()
-                                                                         for a in (p.info["cmdline"] or [])):
-                    p.kill()
+                p.kill()
             except Exception:
                 continue
     except Exception:
@@ -192,18 +190,29 @@ class Cartel:
             ico = os.path.join(APP_DIR, "icono.ico")
             if os.path.exists(ico):
                 self.tk.iconbitmap(ico)
+            # cerrar el cartel solo lo esconde: la app sigue abriendo
+            self.tk.protocol("WM_DELETE_WINDOW", self.tk.withdraw)
+            self.tk.update_idletasks()
             self.tk.update()
         except Exception:
             self.tk = None
 
     def texto(self, t):
-        if self.tk:
+        """Cambia el texto y procesa solo los eventos pendientes de esta ventanita (no hay otras ventanas Tk)."""
+        if not self.tk:
+            return
+        try:
             self.lbl.configure(text=t)
             self.tk.update()
+        except Exception:
+            self.tk = None
 
     def cerrar(self):
         if self.tk:
-            self.tk.destroy()
+            try:
+                self.tk.destroy()
+            except Exception:
+                pass
             self.tk = None
 
 
@@ -217,16 +226,35 @@ def abrir_ventana(url):
     return None
 
 
+def _edge_del_perfil():
+    """Procesos de Edge que usan el perfil propio de la app (cualquier ventana de Retimorph, no el Edge de siempre)."""
+    import psutil
+    out = []
+    for p in psutil.process_iter(["name"]):
+        try:
+            if (p.info["name"] or "").lower() != "msedge.exe":
+                continue
+            if any(PERFIL.lower() in (a or "").lower() for a in (p.cmdline() or [])):
+                out.append(p)
+        except Exception:
+            continue
+    return out
+
+
 def ventana_abierta():
-    """Edge tiene tomado el archivo 'lockfile' del perfil mientras haya alguna ventana abierta."""
+    """True mientras quede alguna ventana de Retimorph abierta (también las que se abrieron después de la primera):
+    se mira si hay procesos de Edge con el perfil de la app. Sin psutil, se usa el 'lockfile' que Edge mantiene
+    tomado mientras el perfil está en uso."""
+    try:
+        return bool(_edge_del_perfil())
+    except Exception:  # sin psutil o sin permiso para listar procesos
+        pass
     f = os.path.join(PERFIL, "lockfile")
     if not os.path.exists(f):
         return False
     try:
         os.remove(f)
         return False
-    except PermissionError:
-        return True
     except OSError:
         return True
 
@@ -255,8 +283,22 @@ def instalar_pendiente():
     return True
 
 
+def limpiar_actualizaciones():
+    """Instaladores que quedaron de actualizaciones anteriores (si no hay una pendiente)."""
+    d = os.path.dirname(PENDIENTE)
+    if os.path.exists(PENDIENTE) or not os.path.isdir(d):
+        return
+    for n in os.listdir(d):
+        if n.lower().endswith((".exe", ".part")):
+            try:
+                os.remove(os.path.join(d, n))
+            except OSError:
+                pass
+
+
 def main():
     os.makedirs(LOGS, exist_ok=True)
+    limpiar_actualizaciones()
     if not (os.path.exists(PY) and os.path.exists(os.path.join(APP_DIR, "env", ".instalado"))):
         subprocess.call(["cmd", "/c", os.path.join(APP_DIR, "instalar.cmd")], cwd=APP_DIR, creationflags=CONSOLA_NUEVA)
         if not os.path.exists(os.path.join(APP_DIR, "env", ".instalado")):
@@ -292,23 +334,31 @@ def main():
     srv = arrancar()
     estado = {"srv": srv, "abierta": False}
     fin = threading.Event()
+    candado = threading.Lock()  # protege estado["srv"] y el registro entre este hilo y el que vigila
 
     def vigilar():
         """Si el servidor se cierra para actualizarse, instala y lo vuelve a arrancar (la ventana sigue abierta). Si
         se cerró con el botón ⏻ (código 4), cierra también las ventanas."""
         while not fin.is_set():
-            if estado["srv"].poll() is not None:
-                if estado["srv"].returncode == 4:
+            with candado:
+                actual = estado["srv"]
+            if actual.poll() is not None:
+                if actual.returncode == 4:
                     apagar_todo()
                     cerrar_ventanas()
                     return
-                if instalar_pendiente() and not fin.is_set():
-                    log.write("\n==== %s actualizado\n" % time.strftime("%Y-%m-%d %H:%M:%S"))
-                    log.flush()
-                    estado["srv"] = arrancar()
+                if instalar_pendiente():
+                    with candado:
+                        if fin.is_set():  # se cerró la ventana mientras se instalaba: no se arranca otro servidor
+                            return
+                        log.write("\n==== %s actualizado\n" % time.strftime("%Y-%m-%d %H:%M:%S"))
+                        log.flush()
+                        estado["srv"] = arrancar()
                     continue
                 return
-            time.sleep(1.0)
+            fin.wait(1.0)
+
+    hilo = threading.Thread(target=vigilar, daemon=True)
 
     try:
         t0 = time.time()
@@ -336,7 +386,7 @@ def main():
             fh.write(str(port))
         estado["abierta"] = True
         cartel.cerrar()
-        threading.Thread(target=vigilar, daemon=True).start()
+        hilo.start()
         ventana = abrir_ventana(url)
         if ventana is not None:
             ventana.wait()
@@ -356,7 +406,10 @@ def main():
             except Exception:
                 estado["srv"].wait()
     finally:
-        fin.set()
+        with candado:  # desde acá el hilo que vigila ya no arranca servidores ni escribe el registro
+            fin.set()
+        if hilo.is_alive():
+            hilo.join(timeout=5)
         if estado["abierta"]:
             try:
                 os.remove(f_puerto)

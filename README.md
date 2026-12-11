@@ -1,259 +1,376 @@
-# 🎬 Retimorph
+# Retimorph
 
 **ADVANCED VIDEO PROCESSING** · *Reframe. Reshape. Retiming.*
-FPV • Gyro Stabilization • Optical Flow • Color • Lens Correction
+FPV · Estabilización por giroscopio · Optical flow · Color · Corrección de lente
 
-(Antes se llamaba **Reencuadre IA**.) App local para **pasar videos horizontales a vertical** siguiendo al sujeto, con **estabilización por giroscopio**,
-**corrección de lente**, **color**, **optical flow** para cámaras lentas suaves y **upscale a 4K** con IA.
-Pensada para tomas de acción (skate, FPV, deportes), donde el sujeto se mueve por todo el cuadro.
+Retimorph (anteriormente **Reencuadre IA**) es una aplicación local para **convertir videos horizontales a formato
+vertical** siguiendo al sujeto. Incluye **estabilización por giroscopio**, **corrección de lente**, **corrección de
+color**, **optical flow** para cámaras lentas fluidas y **escalado a 4K** mediante inteligencia artificial. Está
+orientada a tomas de acción (skate, FPV, deportes), en las que el sujeto recorre todo el cuadro.
 
-- 🎯 **Seguimiento y reencuadre**: separa el video en tomas, reconoce a cada persona/tabla/bici/auto/perro y arma
-  un recuadro 9:16 (o 4:5, 1:1) que lo sigue con movimiento suave y zoom dinámico.
-- 👆 **Editor para elegir a quién seguir**: tocás a quién seguir en cada toma (o directo en el video), arrastrás el
-  recuadro para corregirlo y eliminás tramos.
-- 🧭 **Estabilización con giroscopio**: detecta solo el giroscopio que traen los videos de GoPro, DJI O4, Insta360,
-  Sony… o usás un archivo aparte (blackbox de Betaflight `.bbl/.bfl`, `.gcsv`, `.csv`). Sincroniza sola, nivela el
-  horizonte, corrige el rolling shutter y hace el zoom justo para que no se vean bordes.
-- 🔭 **Lente**: corrige el ojo de pez (con intensidad), estira 4:3 a 16:9 sin deformar el centro, corrige la
-  aberración cromática y el viñeteo. Usa el perfil que trae el video o una base de ~9800 lentes.
-- 🎨 **Color**: espacio de la cámara (D-Log, S-Log3, V-Log, Apple Log, LogC, HLG… o el LUT `.cube` del fabricante,
-  como el de D-Log M de DJI), corrección para todas las tomas o por toma (exposición, temperatura, contraste,
-  sombras/luces, saturación, ruedas lift/gamma/gain), LUT creativo, balance automático, histograma RGB y forma de onda.
-- 🌊 **Optical flow (RIFE)**: curva de velocidad dibujada en la línea de tiempo (rampas de cámara lenta o rápida
-  justo donde querés), arreglo de rampas hechas repitiendo cuadros, 60/120 fps y cámara lenta x2/x4.
-- 🔍 **Upscale a 4K (Real-ESRGAN)** y exportación en **H.264**, **H.265 10 bits**, **ProRes 422 HQ** o **ProRes 4444**.
-  Todo se procesa en coma flotante; las fuentes de 10/12 bits se leen en 16 bits.
-- 🎬 **Transiciones** entre las partes del montaje (corte, fundido cruzado, a negro, a blanco y barrido), una general
-  o una distinta en cada unión, desde el cuadro de transiciones.
-- ⏪ **Reversa**: reproducir hacia atrás (J / K / L) y dar vuelta una parte o el clip entero para que el render salga al revés.
-- 🎞 **Secuencias**: varios proyectos uno detrás de otro, con cortes o transiciones, exportados como un solo video.
-- 🌐 **Español o inglés**: el selector **ES / EN** de arriba cambia toda la interfaz (también desde el iPad).
-- ⚡ Corre en tu compu con la placa NVIDIA (CUDA + NVENC) o en una Mac con chip Apple. No se sube nada a ningún servidor.
+## Funciones principales
+
+- **Seguimiento y reencuadre**: divide el video en tomas, reconoce a cada persona, tabla, bicicleta, vehículo o
+  animal y genera un recuadro 9:16 (o 4:5, 1:1, 16:9) que lo sigue con movimiento suave y zoom dinámico.
+- **Selección del sujeto**: en cada toma se elige a quién seguir (desde la lista o directamente sobre el video); el
+  recuadro puede corregirse arrastrándolo y los tramos innecesarios pueden eliminarse.
+- **Estabilización por giroscopio**: detecta automáticamente los datos de giroscopio de GoPro, DJI O4, Insta360,
+  Sony y otras cámaras, o utiliza un archivo externo (blackbox de Betaflight `.bbl/.bfl`, `.gcsv`, `.csv`). Sincroniza
+  los datos, nivela el horizonte, corrige el rolling shutter y aplica el zoom mínimo necesario para ocultar los bordes.
+- **Lente**: corrección de ojo de pez con intensidad regulable, estiramiento de 4:3 a 16:9 sin deformar el centro,
+  corrección de aberración cromática y de viñeteo. Utiliza el perfil incluido en el video o una base de unos 9800
+  perfiles de lentes.
+- **Color**: espacio de color de la cámara (D-Log, S-Log3, V-Log, Apple Log, LogC, HLG, o el LUT `.cube` del
+  fabricante, como el de D-Log M de DJI); corrección global o por toma (exposición, temperatura, contraste,
+  sombras y luces, saturación, ruedas lift/gamma/gain); LUT creativo; balance de blancos automático; histograma RGB y
+  forma de onda.
+- **Optical flow (RIFE)**: curva de velocidad sobre la línea de tiempo, reparación de cámaras lentas grabadas con
+  cuadros repetidos, conversión a 60 o 120 fps y cámara lenta x2 o x4.
+- **Escalado a 4K (Real-ESRGAN)** y exportación en **H.264**, **H.265 de 10 bits**, **ProRes 422 HQ** o
+  **ProRes 4444**. Todo el procesamiento se realiza en coma flotante; las fuentes de 10 y 12 bits se leen en 16 bits.
+- **Transiciones** entre las partes del montaje (corte, fundido cruzado, fundido a negro, fundido a blanco y barrido),
+  con una transición general o una distinta en cada unión.
+- **Reversa**: reproducción hacia atrás (J / K / L) e inversión de una parte o del clip completo en el render.
+- **Secuencias**: varios clips consecutivos, con cortes o transiciones, exportados como un único video.
+- **Idiomas**: el selector **ES / EN** de la barra superior cambia toda la interfaz, también desde el iPad.
+- **Procesamiento local**: funciona en la computadora del usuario con una placa NVIDIA (CUDA y NVENC) o en una Mac con
+  chip Apple. Ningún video se envía a servidores externos.
 
 ---
 
-## 1. Instalar en Pinokio (directo desde GitHub)
+## 1. Instalación
 
-1. Abrí Pinokio → **Discover / Descubrir** → **Download from URL / Descargar desde URL**.
-2. Pegá: `https://github.com/maxperdomodigiglio/reencuadre-ia` → descargar.
-3. En la app: **Instalar** (baja PyTorch con CUDA y los modelos, ~4 GB, 5–15 min) → **Iniciar** → **Abrir Retimorph**.
-4. Para actualizar más adelante: **Actualizar (desde GitHub)** en el menú de la app (instala también las
-   dependencias nuevas).
+### Instalador de Windows
 
-Requisitos: Windows o Linux con placa **NVIDIA** (RTX recomendada). Sin NVIDIA también anda, pero en CPU el
-análisis, el optical flow y el 4K son muy lentos. FFmpeg viene incluido (paquete `imageio-ffmpeg`).
+El instalador **Retimorph-Windows.exe** se descarga desde la
+[página de descargas](https://maxperdomodigiglio.github.io/reencuadre-ia-descargas/) (unos 12 MB; Windows 10 u 11 de
+64 bits). Se instala para el usuario actual y no requiere permisos de administrador. Durante la instalación se
+descargan Python, PyTorch (con CUDA si hay una placa NVIDIA; de lo contrario, la versión para procesador) y los
+modelos: alrededor de 4 GB la primera vez. El progreso se muestra en una ventana de consola, que no debe cerrarse.
 
-### Instalador de Windows (sin Pinokio)
+- Al finalizar, **Retimorph** aparece en el menú Inicio y en el escritorio. La aplicación se abre en una ventana
+  propia y se cierra por completo al cerrar esa ventana.
+- Los videos se guardan en **Documentos\Retimorph** (carpetas `entrada`, `salidas` y `luts`). Las instalaciones
+  anteriores conservan **Documentos\Reencuadre IA**.
+- Si la descarga de componentes falla, el instalador no crea los accesos para abrir la aplicación (apuntarían a un
+  archivo inexistente). La opción **Reparar instalación** del menú Inicio, o **Modificar** en *Aplicaciones
+  instaladas* de Windows, completa los componentes y crea esos accesos al terminar correctamente. Los archivos ya
+  descargados no se vuelven a descargar.
+- No se permite instalar en la raíz de un disco ni directamente en carpetas del sistema o del usuario (Documentos,
+  Escritorio, AppData, Archivos de programa); el desinstalador verifica la carpeta antes de borrar.
+- Como el instalador no está firmado digitalmente, Windows puede mostrar el aviso «Windows protegió su PC». Para
+  continuar, seleccione *Más información* y luego *Ejecutar de todas formas*.
+- El instalador está hecho con NSIS (`windows/reencuadre-ia.nsi`). Se compila en Linux o Windows con
+  `makensis -DVERSION=X.Y.Z -DUV=ruta/a/uv.exe windows/reencuadre-ia.nsi`. Si la versión no es exclusivamente
+  numérica (por ejemplo, `1.11.0-beta`), debe indicarse además `-DVIVERSION=1.11.0.0`.
 
-En [Releases](https://github.com/maxperdomodigiglio/reencuadre-ia/releases) está **Retimorph-Setup-x.y.z.exe**
-(unos 20 MB, Windows 10/11 de 64 bits). Se instala para tu usuario (no pide administrador) y durante la instalación
-baja Python, PyTorch (con CUDA si hay placa NVIDIA; si no, la versión para procesador) y los modelos: unos 4 GB la
-primera vez, con el avance en una ventana negra. Queda **Retimorph** en el menú Inicio y el escritorio: se abre en
-su propia ventana y al cerrarla se apaga. Tus videos van en **Documentos\Retimorph** (`entrada`, `salidas`,
-`luts`); si ya tenías la versión anterior, se sigue usando **Documentos\Reencuadre IA** y los accesos viejos se reemplazan. Si algo falla, **Reparar instalación** en el menú Inicio vuelve a revisar los componentes.
-Como el instalador no está firmado, Windows puede mostrar "Windows protegió tu PC": *Más información* → *Ejecutar de
-todas formas*. El instalador es NSIS (`windows/reencuadre-ia.nsi`): lo compila GitHub Actions al publicar una versión
-(`git tag vX.Y.Z`, o a mano en Actions → *Instalador de Windows* → *Run workflow*), o en Linux/Windows con
-`makensis -DVERSION=1.8.4 -DUV=ruta/a/uv.exe windows/reencuadre-ia.nsi`.
+### Aplicación para Mac con chip Apple (M1 o posterior)
 
-### Usarlo desde el iPad o el celular (misma red)
+El archivo **Retimorph-Mac.zip** se descarga desde la misma
+[página de descargas](https://maxperdomodigiglio.github.io/reencuadre-ia-descargas/). Descomprímalo, arrastre
+**Retimorph** a la carpeta Aplicaciones (puede eliminar una versión anterior llamada *Reencuadre IA*) y ábralo.
 
-Con el programa abierto en la PC, tocá **📱 iPad** arriba a la derecha y activá el acceso desde la red: aparece un
-código QR. Escanealo con la cámara del iPad y se abre el programa completo (editor, color, render). Solo entran
-dispositivos de tu red local, y con la clave que trae el QR (queda guardada en el iPad; "Cambiar la clave" desconecta
-a todos). Desde internet no se puede entrar. En Windows, la primera vez aceptá el aviso del Firewall para Python; si
-tu WiFi figura como red pública, pasala a privada.
+- La primera vez se abre la Terminal y se descargan Python, PyTorch y los modelos (alrededor de 1,5 GB); al terminar,
+  la aplicación se abre automáticamente.
+- Utiliza la **GPU del chip** (Metal/MPS) para el seguimiento, el optical flow y el escalado a 4K, y el **motor de
+  video del chip** (VideoToolbox) para exportar H.264, H.265 de 10 bits y ProRes 422 HQ. El regulador de intensidad
+  reduce la carga cuando macOS informa que el equipo está caliente.
+- El editor se abre en una ventana de Chrome o en el navegador predeterminado; el servidor se detiene
+  automáticamente tras 15 minutos sin uso.
+- Los videos se guardan en **Películas/Retimorph** (carpetas `entrada`, `salidas` y `luts`); si ya existe
+  **Películas/Reencuadre IA**, se sigue utilizando esa carpeta. La instalación se encuentra en
+  `~/Library/Application Support/Reencuadre IA`; al eliminar la carpeta `env`, los componentes se reinstalan.
+- Como la aplicación no está firmada por Apple, la primera vez macOS impide abrirla. Para permitirlo, vaya a
+  **Ajustes del Sistema → Privacidad y seguridad** y seleccione **Abrir de todos modos** al final de la página.
+- La aplicación se genera con `mac/armar_app.sh`; GitHub Actions la compila y la prueba en una Mac con cada versión.
 
-**En el iPhone se abre la versión Light**, armada para pantalla chica: pestañas abajo (Clips · Trabajos · Videos),
-subir videos desde el carrete (con análisis automático), vista previa del encuadre con el formato elegido (9:16, 4:5,
-1:1, 16:9), exportar con lo básico (resolución, archivo, calidad, temperatura) y bajar el video terminado al teléfono
-con «Guardar». El render siempre lo hace la PC. Para montaje, color o elegir sujetos, el botón **Completa** abre el
-editor entero (y **📱 Light** vuelve). En el iPad se abre la versión completa.
+### Pinokio
 
-### App para Mac con chip Apple (M1 en adelante)
+1. En Pinokio, abra **Discover** y seleccione **Download from URL**.
+2. Pegue `https://github.com/maxperdomodigiglio/reencuadre-ia` y confirme la descarga.
+3. En el menú de la aplicación, seleccione **Instalar** (descarga PyTorch con CUDA y los modelos, alrededor de 4 GB,
+   entre 5 y 15 minutos), luego **Iniciar** y finalmente **Abrir Retimorph**.
+4. Para actualizar, utilice **Actualizar (desde GitHub)** en el mismo menú. También se instalan las dependencias y
+   los modelos nuevos.
 
-En [Releases](https://github.com/maxperdomodigiglio/reencuadre-ia/releases) está **Retimorph-Mac-x.y.z.dmg**
-(también en `.zip`). Arrastrá **Retimorph** a Aplicaciones (si tenías *Reencuadre IA*, podés borrarla) y abrila. La primera vez se abre la Terminal y baja
-Python, PyTorch y los modelos (unos 1,5 GB); al terminar se abre la app sola. Usa la **GPU del chip** (Metal/MPS) para
-el seguimiento, el optical flow y el 4K, y el **motor de video del chip** (VideoToolbox) para exportar H.264, H.265
-de 10 bits y ProRes 422 HQ. El regulador frena si macOS avisa que el equipo está caliente. El editor se abre en una
-ventana de Chrome (o en tu navegador); el servidor se apaga solo a los 15 minutos sin uso. Tus videos van en
-**Películas/Retimorph** (`entrada`, `salidas`, `luts`; si ya existía **Películas/Reencuadre IA**, se sigue usando esa);
-la instalación queda en `~/Library/Application Support/Reencuadre IA` (borrando la carpeta `env` se reinstala).
-Como la app no está firmada por Apple, la primera vez macOS no la deja abrir: andá a **Ajustes del Sistema →
-Privacidad y seguridad**, abajo de todo **Abrir de todos modos**, y confirmá. Se arma con `mac/armar_app.sh` (GitHub
-Actions la arma, la prueba en una Mac y la publica con cada versión).
+Requisitos: Windows o Linux con placa **NVIDIA** (se recomienda una RTX). Sin placa NVIDIA la aplicación funciona,
+pero el análisis, el optical flow y el escalado a 4K son considerablemente más lentos. FFmpeg está incluido (paquete
+`imageio-ffmpeg`).
 
-Sin Pinokio ni instalador: `python -m venv env`, activar, `pip install -r requirements.txt`, instalar torch con CUDA
-(`pip install torch==2.7.0 torchvision==0.22.0 --index-url https://download.pytorch.org/whl/cu128`) y `python app/server.py`.
+### Instalación manual
 
-## 2. Cómo se usa
+```
+python -m venv env
+env\Scripts\activate          (en macOS o Linux: source env/bin/activate)
+pip install -r requirements.txt
+pip install torch==2.7.0 torchvision==0.22.0 --index-url https://download.pytorch.org/whl/cu128
+python app/server.py
+```
 
-1. **Biblioteca de clips** (la pantalla de inicio, botón **📁 Clips** arriba): **+ Agregar videos** sube varios a la
-   vez (o soltalos en cualquier lugar de la pantalla), los toma de la **Carpeta de entrada** o de una ruta: la de un
-   video (`C:\Users\vos\Videos\toma.mov`) o la de una **carpeta**, que suma todos sus videos sin copiarlos en una
-   carpeta de la biblioteca con ese nombre. Con *Analizar al agregar* cada video se analiza solo (uno detrás de otro,
-   con la corrección automática) y la tarjeta muestra el avance.
-   - **Vistas**: grilla en tres tamaños (**S** compacto, **M** normal, **L** grande; las columnas se acomodan solas al
-     ancho de la ventana) o **lista** (☰) con duración, resolución, carpeta, estado y fecha. Se ordena por más recientes,
-     más antiguos, nombre o duración, se filtra por *Sin analizar* / *Analizados* y se busca por nombre.
-   - **Carpetas = proyectos**: cada carpeta de la izquierda guarda sus clips **y sus secuencias** (aparecen debajo de
-     ella al desplegarla; ▸/▾). Al lado de cada carpeta está la cantidad de clips y, en amarillo, los que faltan
-     analizar. Las secuencias que no están en ninguna carpeta van en *Secuencias*. La secuencia abierta (o la última
-     que abriste) se marca en celeste y, si se está renderizando, muestra el porcentaje.
-   - **Mover**: arrastrá clips a una carpeta (o a *Sin carpeta*), o a una secuencia para sumarlos al final; arrastrá
-     una secuencia a una carpeta, o a *Secuencias* para sacarla. También desde el menú.
-   - **Menú contextual**: clic derecho (o **⋯**) en un clip, una carpeta o una secuencia: abrir, analizar, crear una
-     secuencia, agregar a una secuencia, mover a carpeta, renombrar, duplicar (secuencias), ver los clips de una
-     secuencia, borrar.
-   - **Selección**: el círculo de cada tarjeta (o Ctrl / Mayús + clic) selecciona varios; la barra verde ofrece
-     **🎞 Crear secuencia** (con esos clips, en el orden en que se ven, dentro de la carpeta abierta), agregarlos a una
-     secuencia, moverlos, analizarlos o borrarlos (borra el análisis y la edición, no el video original). Esc
-     deselecciona. Un toque en la tarjeta abre el clip.
-2. **Corrección** (antes de analizar; la vista previa muestra un cuadro corregido y podés compararlo con el original):
-   - **Giroscopio y estabilización**: si el video trae giroscopio aparece *Giroscopio encontrado*. Si no, **Subir
-     archivo de giroscopio** (blackbox, `.gcsv`, `.csv` o un video con giroscopio). Tocá **Sincronizar** (o analizá
-     directo: sincroniza sola). Ajustes: *Suavizado*, *Seguir giros rápidos* (suaviza menos en los giros bruscos para
-     no perder la escena), *Bloqueo de horizonte* (0–100 %) y *Ajuste de rollo*, *Zoom máximo*, cómo se calcula el
-     zoom (según el recuadro vertical, el cuadro completo, fijo o sin zoom) y la lectura del sensor para el
-     rolling shutter (viene del perfil del lente si lo tiene).
-   - **Lente**: el perfil que trae el video (DJI, GoPro), uno de la base (buscá por cámara y lente), o uno genérico
-     eligiendo el campo de visión. *Corregir ojo de pez* va de 0 % (como sale de la cámara) a 100 % (rectilíneo).
-   - **Relación de aspecto**: *Estirar 4:3 a 16:9*; con *Estirado no lineal* al 100 % el centro conserva las
-     proporciones y se estiran los bordes.
-   - **Aberración cromática y viñeteo**: rojo y azul por separado (o **Auto**) y viñeteo.
-3. **Analizar**: aplica la corrección, crea la vista previa, separa las tomas, detecta cuadros repetidos y
-   reconoce los sujetos. Si después cambiás la corrección, la app te avisa que hay que volver a analizar.
-4. **Editar**. El editor ocupa toda la ventana en cuatro zonas: la **barra de arriba**, el **área de visualización**
-   (el **original** y el **resultado** uno al lado del otro, lo más grandes que entran, siempre sincronizados), el
-   **inspector** a la derecha y el **montaje** abajo (línea de tiempo y curva de velocidad).
-   - **Ampliar**: ⤢ (o las teclas **1** y **2**) agranda el original o el resultado; el otro queda chico en una esquina,
-     sincronizado. Esc (o ⤢ de nuevo) vuelve. Doble clic en el resultado también lo amplía.
-   - **Inspector**: pestañas **Encuadre**, **Color** (con medidor y filtros) y **Exportar** (con *Opciones avanzadas*
-     plegadas); cada bloque se pliega tocando su título y **⟩** oculta el inspector entero para ver los videos más
-     grandes (vuelve con el riel de la derecha). En *Exportar* se ve cuánto falta del render aunque estés en otra pestaña.
-   - El montaje y la velocidad también se pliegan (▾). En pantallas bajas la velocidad arranca plegada.
-   - Pasando el mouse sobre cualquier control aparece qué hace; las explicaciones largas están en los botones
-     **ⓘ Cómo se usa**, **Atajos** y **Qué hace**.
-   - En pantallas angostas (iPad vertical) todo va en una columna.
-   - **Modo por toma**: *Automático*, *Seguir sujeto*, *Centrado* o *Fijo*; ajustes de zoom, tamaño, altura y suavidad.
-   - **Miniaturas / video**: tocá un sujeto para seguirlo (o *desde acá*); arrastrá el recuadro para corregirlo.
-   - **Perspectiva del recuadro**: en un gran angular, lo que está cerca del borde sale estirado a lo ancho; si el
-     recuadro sigue a alguien por el borde, lo deforma. Con *Que el sujeto no se deforme* el recuadro se toma de una
-     versión del cuadro "des-estirada" a lo ancho (proyección conforme en horizontal): el sujeto conserva sus
-     proporciones, las verticales y el horizonte siguen rectos, sin zoom ni bordes negros. Se activa solo cuando la
-     app conoce el lente; si el video ya viene corregido (p. ej. estabilizado con Gyroflow) activalo y ajustá el
-     *campo de visión* (~100° para DJI O4 o GoPro estabilizados, ~75° para un celular).
-   - **Montaje** (la línea de tiempo es el video final):
-     - **Regla de arriba** (con la manija blanca): clic o arrastrar = mover el cursor.
-     - **Clic en una toma** = seleccionarla entera · **arrastrar** = seleccionar un tramo (los bordes se pegan a los
-       cortes y al cursor; con Alt no se pegan) · **asas amarillas** = ajustar la selección.
-     - Sobre la selección aparece una barra con **Borrar**, **Duplicar**, **Copiar** y ✕.
-     - **Zoom**: el deslizador 🔍, **Ver todo**, o Ctrl + rueda. **Desplazarse**: la rueda, o arrastrar el recuadro
-       celeste de la barra de abajo (sus bordes también cambian el zoom).
-     - **Cortar en el cursor** (S), **Pegar** en el cursor (Ctrl+V), **Deshacer / Rehacer** (Ctrl+Z / Ctrl+Shift+Z).
-     - **+ Agregar del original**: abre la tira con el video original completo (en verde lo usado); arrastrás para
-       elegir un tramo y **Insertar en el cursor** (para recuperar algo borrado o repetir un truco).
-     - **Restaurar todo** vuelve al video entero.
-     - **Regla en segundos**: la regla marca el tiempo del video final (12 s, 1:05…), cada parte muestra cuánto dura
-       y arriba del video está el tiempo del cursor y el total.
-     - **Transiciones**: **▦ Transiciones** abre el cuadro con *Corte*, *Fundido cruzado*, *Fundido a negro*,
-       *Fundido a blanco* y *Barrido* (con vista animada) y la duración (0,25 a 2 s): eso es la transición general.
-       Tocá el **rombo** de una unión para darle una propia (el rombo queda amarillo); *Usar la general* la saca y
-       *Aplicar a todas las uniones* la copia a todas. Usa un poco del video que quedó afuera de cada parte, así el
-       montaje no se acorta, y el audio también hace fundido. Los fundidos a negro y a blanco se ven en el editor;
-       el cruzado y el barrido se ven en el render.
-     - **Reversa**: **⇄ Reversa** en la barra de la selección (o la tecla R) da vuelta esa parte; **⇄ Reversa** en la
-       barra del montaje da vuelta el clip entero. Las partes al revés se ven rayadas en naranja con ⇄, se reproducen
-       al revés en el editor y salen al revés en el render (el audio también).
-   - **Velocidad**: debajo de la línea de tiempo está la curva de velocidad (sigue al montaje: una toma duplicada
-     puede ir en cámara lenta y la original a velocidad normal). Tocá la línea para poner un punto y
-     arrastralo: abajo es cámara lenta (hasta 10 %), arriba más rápido (hasta 400 %). La app agrega anclas al 100 %
-     a los costados para que la rampa sea solo en ese momento. Doble clic borra un punto. Al reproducir se ve el
-     tiempo de la rampa; en el render los cuadros que faltan se generan con optical flow.
-   - **Color**: elegí el espacio de la cámara (o *LUT de entrada* con el `.cube` del fabricante), y corregí *Todas
-     las tomas* o *Solo esta toma* (las tomas con color propio se marcan en violeta en la línea de tiempo).
-     **Balance auto** neutraliza el color del cuadro actual. *sin color* compara con el original.
-     **Filtros**: en la pestaña Color, debajo de la vista vertical hay una tira de filtros (Vivo, Cálido, Frío, Cine,
-     Hora dorada, Película, Dramático, Suave, Desaturado, Blanco y negro, y tus LUTs creativos) con miniaturas en vivo
-     del cuadro actual, ya sobre el espacio de la cámara (D-Log, S-Log, LUT de entrada…): se prueba el look sin
-     renderizar. Cada filtro cambia solo lo creativo; tu exposición y tu balance se mantienen.
-5. **Exportar**: formato de archivo, resolución 1080 o 4K, optical flow, fps, cámara lenta, encoder y calidad →
-   **Renderizar**. Los videos quedan en **Videos exportados**. Un trabajo en curso se puede **Pausar** y **Seguir**
-   (la PC descansa y no se pierde nada). **Cuidar la temperatura**: *Seguro* (por defecto) frena desde unos 80 °C (8 °C
-   debajo del umbral de la placa) y cuando la placa trabaja cerca de su límite de potencia, y si se pasa hace una
-   **pausa para enfriar**: en una notebook lo que la apaga es el calor de todo el equipo (procesador + placa), no solo
-   la GPU. *Rápido* frena solo cerca del límite de la GPU, sin mirar la potencia: va bien en una PC de escritorio
-   bien ventilada, pero puede apagar una notebook. *Apagado* no frena. Avisa si
-   la notebook está a batería. Cada parte terminada queda anotada en el registro (`logs/servidor.log`) con su
-   velocidad, la temperatura y el tope; al terminar, el trabajo dice qué parte del tiempo frenó.
-6. **Secuencia** (varios clips en un video): **🎞 Secuencia** arriba (o *+ Nueva secuencia* en el inicio).
-   **Agregar clips** suma proyectos al final (el mismo puede ir más de una vez); arrastrá las tarjetas o usá ◀ ▶ para
-   ordenarlas, **✎ Editar** abre el clip en el editor y ✕ lo saca. Entre dos clips hay un botón con la transición:
-   tocalo para elegir una propia; si no, vale la **Transición general** de la derecha. Las transiciones solapan los
-   clips (como en cualquier editor) y la **línea de tiempo** muestra cuánto dura cada uno y el total. **Renderizar
-   secuencia** renderiza cada clip con su propia edición y las opciones de la secuencia (formato, 9:16 / 4:5 / 1:1 /
-   16:9, 1080 o 4K, fps, calidad) y los une; los clips que no cambiaron desde el último render no se vuelven a
-   hacer. Si son todos cortes y los clips coinciden en fps, se unen sin recodificar.
+### Uso desde el iPad o el teléfono (misma red)
 
-**Cerrar**: cerrar la ventana de Retimorph (o el botón **⏻** arriba a la derecha) apaga **todos** sus procesos,
-también copias que hayan quedado abiertas, con sus FFmpeg. Si hay un render en curso pregunta antes; lo ya renderizado
-queda y se retoma después. Retimorph abre una sola copia por instalación: si lo abrís de nuevo mientras renderiza,
-espera a que conteste y abre otra ventana de la misma copia en vez de arrancar otra.
-**Trabajos** (pestaña Exportar) muestra los renders reales, mirando el disco: los de esta ventana, los que esté
-haciendo otra copia (con su avance y **Detener**), los que quedaron a medias en cualquier proyecto (**Retomar** /
-**Descartar**) y un aviso con **Cerrar las otras copias** si hay más de una abierta. Un render no arranca si otra
-copia ya está haciendo ese mismo render.
-7. **Actualizar**: cuando hay una versión nueva aparece **⬆ Actualizar a …** arriba, con las novedades. *Actualizar
-   ahora* la baja y la instala sola (instalador de Windows y app de Mac: se cierra y vuelve a abrir en la misma
-   ventana; Pinokio: `git pull` y, en Windows, reiniciá desde Pinokio). Tocando el chip de la GPU (donde dice la
-   versión) se busca a mano. Solo se lee `version.json` de la página de descargas; no se manda nada de la PC.
+Con la aplicación abierta en la computadora, seleccione **iPad** en la barra superior y active el acceso desde la
+red. Se mostrará un código QR que debe escanearse con la cámara del dispositivo.
 
-**Seguimiento**: el recorrido del recuadro se calcula como el de un camarógrafo, con toda la toma a la vista: sin
-tirones (penaliza la aceleración), empieza a moverse antes si el sujeto va a salir del recuadro y llega
-desacelerando a los bordes de la imagen. Si el sujeto sale de cuadro y vuelve, el recuadro se queda donde lo perdió
-y recién al final va, suave, hacia donde reaparece (sin ir al centro ni alejarse con el zoom).
+- Solo pueden conectarse dispositivos de la red local que dispongan de la clave incluida en el código QR. La clave
+  queda guardada en el dispositivo; **Cambiar la clave** desconecta a todos los dispositivos. No es posible acceder
+  desde internet.
+- En Windows, la primera vez debe aceptarse el aviso del Firewall para Python. Si la red WiFi figura como pública,
+  debe configurarse como privada.
+- En el **iPad** se abre la versión completa.
+- En el **iPhone** se abre la **versión Light**, diseñada para pantallas pequeñas: pestañas inferiores (Clips ·
+  Trabajos · Videos), carga de videos desde el carrete con análisis automático, vista previa del encuadre en el
+  formato elegido, exportación con las opciones básicas y descarga del video terminado al teléfono mediante
+  **Guardar**. El render siempre se realiza en la computadora. El botón **Completa** abre el editor completo y
+  **Light** vuelve a la versión reducida.
 
-**Atajos**: espacio = reproducir/pausar · J / K / L = reproducir al revés / parar / reproducir · R = dar vuelta la selección · ← → = cuadro a cuadro (Shift = de a 10) · Inicio/Fin = corte anterior/siguiente ·
-I / O = inicio/fin de la selección en el cursor · Supr = borrar · S = cortar · Ctrl+C / V / D = copiar / pegar / duplicar ·
-Ctrl+Z = deshacer · + / − o Ctrl + rueda = zoom · Esc = quitar la selección. Doble clic en un deslizador de color o una rueda = volver a neutro.
+## 2. Uso
+
+### 2.1 Biblioteca de clips
+
+Es la pantalla de inicio (botón **Clips** de la barra superior).
+
+- **Agregar videos**: permite subir varios archivos a la vez (también arrastrándolos sobre la pantalla), tomarlos de
+  la **carpeta de entrada** o indicar una ruta. La ruta puede ser la de un video (`C:\Usuarios\nombre\Videos\toma.mov`)
+  o la de una carpeta; en ese caso se agregan todos sus videos, sin copiarlos, en una carpeta de la biblioteca con el
+  mismo nombre. Con la opción *Analizar al agregar*, cada video se analiza automáticamente (uno a continuación del
+  otro, con la corrección automática) y la tarjeta muestra el progreso.
+- **Vistas**: cuadrícula en tres tamaños (**S** compacto, **M** normal y **L** grande), cuyo número de columnas se
+  ajusta al ancho de la ventana, o **lista** (☰) con duración, resolución, carpeta, estado y fecha. Los clips pueden
+  ordenarse por fecha, nombre o duración, filtrarse por *Sin analizar* o *Analizados* y buscarse por nombre.
+- **Carpetas y proyectos**: cada carpeta del panel izquierdo funciona como un proyecto que contiene sus clips **y sus
+  secuencias**, que se muestran al desplegarla. Junto a cada carpeta se indican la cantidad de clips y, en amarillo,
+  los pendientes de análisis. Las secuencias que no pertenecen a ninguna carpeta se agrupan en *Secuencias*. La
+  secuencia abierta, o la última utilizada, se resalta en celeste y muestra el porcentaje si se está renderizando.
+- **Organización**: los clips se mueven arrastrándolos a una carpeta (o a *Sin carpeta*), o se agregan al final de una
+  secuencia arrastrándolos sobre ella. Las secuencias se arrastran a una carpeta, o a *Secuencias* para quitarlas de
+  la carpeta.
+- **Menú contextual**: el clic derecho (o el botón **⋯**) sobre un clip, una carpeta o una secuencia muestra las
+  acciones disponibles: abrir, analizar, crear una secuencia, agregar a una secuencia, mover a una carpeta,
+  renombrar, duplicar (secuencias), mostrar los clips de una secuencia y eliminar.
+- **Selección múltiple**: el círculo de cada tarjeta (o Ctrl / Mayús + clic) permite seleccionar varios clips. La
+  barra de selección ofrece **Crear secuencia** (con esos clips, en el orden visible, dentro de la carpeta abierta),
+  agregar a una secuencia, mover, analizar o eliminar. Eliminar un clip borra su análisis y su edición, no el video
+  original. La tecla Esc anula la selección. Un clic sobre la tarjeta abre el clip.
+
+### 2.2 Corrección (antes del análisis)
+
+La vista previa muestra un cuadro corregido, que puede compararse con el original.
+
+- **Giroscopio y estabilización**: si el video contiene datos de giroscopio, se indica *Giroscopio encontrado*. En
+  caso contrario, puede cargarse un archivo externo (blackbox, `.gcsv`, `.csv` o un video con giroscopio) mediante
+  **Subir archivo de giroscopio**. La sincronización se realiza con **Sincronizar** o automáticamente al analizar.
+  Parámetros: *Suavizado*, *Seguir giros rápidos* (reduce el suavizado en giros bruscos para no perder la escena),
+  *Bloqueo de horizonte* (0–100 %), *Ajuste de rollo*, *Zoom máximo*, criterio de cálculo del zoom (según el recuadro
+  vertical, el cuadro completo, fijo o sin zoom) y tiempo de lectura del sensor para el rolling shutter (tomado del
+  perfil del lente cuando está disponible).
+- **Lente**: perfil incluido en el video (DJI, GoPro), un perfil de la base (búsqueda por cámara y lente) o un perfil
+  genérico definido por el campo de visión. *Corregir ojo de pez* va de 0 % (imagen original) a 100 % (rectilínea).
+- **Relación de aspecto**: *Estirar 4:3 a 16:9*; con *Estirado no lineal* al 100 % el centro conserva sus
+  proporciones y se estiran los bordes.
+- **Aberración cromática y viñeteo**: corrección independiente de los canales rojo y azul (o **Auto**) y del viñeteo.
+
+### 2.3 Análisis
+
+El análisis aplica la corrección, genera la vista previa, separa las tomas, detecta cuadros repetidos y reconoce a
+los sujetos. Si la corrección se modifica después, la aplicación indica que es necesario volver a analizar.
+
+### 2.4 Editor
+
+El editor ocupa toda la ventana y se organiza en cuatro zonas: la **barra superior**, el **área de visualización**
+(el **original** y el **resultado**, uno junto al otro, con el mayor tamaño posible y siempre sincronizados), el
+**inspector** a la derecha y el **montaje** en la parte inferior (línea de tiempo y curva de velocidad).
+
+- **Ampliación**: el botón ⤢ (o las teclas **1** y **2**) amplía el original o el resultado; la otra vista se reduce a
+  una miniatura sincronizada en una esquina. Esc, o ⤢ nuevamente, restablece la vista. El doble clic sobre el
+  resultado también lo amplía.
+- **Inspector**: pestañas **Encuadre**, **Color** (con medidor y filtros) y **Exportar** (con las *Opciones
+  avanzadas* contraídas). Cada bloque se contrae desde su título y el botón **⟩** oculta el inspector para ampliar
+  los videos; se restablece desde la barra lateral. La pestaña *Exportar* indica el progreso del render aunque esté
+  activa otra pestaña.
+- El montaje y la curva de velocidad también pueden contraerse (▾). En pantallas de poca altura, la curva de
+  velocidad se muestra contraída al inicio.
+- Al situar el puntero sobre un control se muestra una descripción de su función. Las explicaciones extensas se
+  encuentran en los botones **Cómo se usa**, **Atajos** y **Qué hace**.
+- En pantallas angostas (por ejemplo, un iPad en posición vertical) todas las zonas se disponen en una sola columna.
+
+**Encuadre**
+
+- **Modo por toma**: *Automático*, *Seguir sujeto*, *Centrado* o *Fijo*, con ajustes de zoom máximo, tamaño del
+  sujeto, altura en el cuadro y suavidad.
+- **Sujetos**: un clic sobre un sujeto (en la lista o en el video) lo sigue desde ese momento; arrastrar el recuadro
+  permite corregirlo manualmente.
+- **Perspectiva del recuadro**: en un gran angular, los elementos cercanos al borde aparecen estirados en sentido
+  horizontal, por lo que un sujeto seguido cerca del borde se deforma. La opción *Que el sujeto no se deforme* toma el
+  recuadro de una versión del cuadro corregida en sentido horizontal (proyección conforme): el sujeto conserva sus
+  proporciones y las verticales y el horizonte permanecen rectos, sin zoom ni bordes negros. Se activa
+  automáticamente cuando se conoce el lente. Si el video ya fue corregido (por ejemplo, estabilizado con Gyroflow),
+  debe activarse manualmente y ajustarse el *campo de visión* (aproximadamente 100° para DJI O4 o GoPro estabilizados
+  y 75° para un teléfono).
+
+**Montaje** (la línea de tiempo representa el video final)
+
+- **Regla superior**: un clic o un arrastre mueve el cursor.
+- **Selección**: un clic sobre una toma la selecciona completa; un arrastre selecciona un tramo (los bordes se ajustan
+  a los cortes y al cursor, salvo que se mantenga presionada la tecla Alt); las asas amarillas modifican la selección.
+- Sobre la selección se muestra una barra con **Borrar**, **Duplicar**, **Copiar**, **Reversa** y ✕.
+- **Zoom y desplazamiento**: control deslizante, **Ver todo** o Ctrl + rueda para el zoom; la rueda o el recuadro
+  celeste de la vista general para desplazarse (sus bordes también modifican el zoom).
+- **Cortar** en el cursor (S), **Pegar** en el cursor (Ctrl+V), **Deshacer** y **Rehacer** (Ctrl+Z y Ctrl+Shift+Z).
+- **Del original**: muestra el video original completo (en verde, lo ya utilizado) para seleccionar un tramo e
+  **Insertarlo en el cursor**, por ejemplo para recuperar una parte eliminada o repetir una maniobra.
+- **Restaurar todo** recupera el video completo.
+- La regla indica el tiempo del video final; cada parte muestra su duración y la barra de controles indica la
+  posición del cursor y la duración total.
+- **Transiciones**: el cuadro de transiciones ofrece *Corte*, *Fundido cruzado*, *Fundido a negro*, *Fundido a blanco* y
+  *Barrido* (con vista previa animada) y su duración (de 0,25 a 2 s); esa es la transición general. El **rombo** de
+  cada unión permite asignarle una transición propia (el rombo se muestra en amarillo); *Usar la general* la elimina
+  y *Aplicar a todas las uniones* la copia a todas. Las transiciones utilizan material situado fuera de cada parte,
+  de modo que el montaje no se acorta, e incluyen un fundido de audio. Los fundidos a negro y a blanco se visualizan
+  en el editor; el fundido cruzado y el barrido, en el render.
+- **Reversa**: la opción de la barra de selección (o la tecla R) invierte esa parte; la de la barra del montaje
+  invierte el clip completo. Las partes invertidas se muestran rayadas en naranja con el símbolo ⇄, se reproducen
+  hacia atrás en el editor y se exportan invertidas, incluido el audio.
+
+**Velocidad**
+
+La curva de velocidad acompaña al montaje (por ejemplo, una toma duplicada puede reproducirse en cámara lenta y la
+original a velocidad normal). Un clic sobre la línea agrega un punto que puede arrastrarse: hacia abajo para cámara
+lenta (hasta el 10 %) y hacia arriba para acelerar (hasta el 400 %). La aplicación agrega anclajes al 100 % a ambos
+lados para limitar la rampa a ese momento. El doble clic elimina un punto. En el render, los cuadros faltantes se
+generan con optical flow.
+
+**Color**
+
+Se selecciona el espacio de color de la cámara (o un *LUT de entrada* con el archivo `.cube` del fabricante) y se
+corrigen *Todas las tomas* o *Solo esta toma* (las tomas con color propio se marcan en violeta en la línea de tiempo).
+**Balance auto** neutraliza el color del cuadro actual y la opción *sin color* permite comparar con el original. La
+sección **Filtros** presenta miniaturas en vivo del cuadro actual (Vivo, Cálido, Frío, Cine, Hora dorada, Película,
+Dramático, Suave, Desaturado, Blanco y negro y los LUT creativos del usuario), calculadas sobre el espacio de la
+cámara. Cada filtro modifica únicamente el aspecto creativo; la exposición y el balance se mantienen.
+
+### 2.5 Exportación
+
+Se definen el formato de archivo, la resolución (1080 o 4K), el optical flow, la cantidad de cuadros por segundo, la
+cámara lenta, el encoder y la calidad, y se inicia el proceso con **Renderizar**. Los archivos resultantes aparecen en
+**Videos exportados**. Un trabajo en curso puede **pausarse** y **reanudarse** sin pérdida de lo realizado.
+
+**Cuidar la temperatura**:
+
+- *Seguro* (predeterminado): reduce la carga a partir de unos 80 °C (8 °C por debajo del umbral de la placa) y cuando
+  la placa trabaja cerca de su límite de potencia; si la temperatura se excede, realiza una **pausa de enfriamiento**.
+  En una notebook, el apagado suele deberse al calor del equipo completo (procesador y placa), no solo de la GPU.
+- *Rápido*: reduce la carga solo cerca del límite de la GPU, sin considerar la potencia. Es adecuado para una PC de
+  escritorio bien ventilada, pero puede provocar el apagado de una notebook.
+- *Apagado*: no aplica ninguna reducción.
+
+La aplicación advierte si la notebook funciona con batería. Cada parte terminada queda registrada en
+`logs/servidor.log` con su velocidad, la temperatura y el límite aplicado; al finalizar, el trabajo informa la
+proporción del tiempo en que se redujo la carga.
+
+### 2.6 Secuencias
+
+Se abren con **Secuencia** en la barra superior, desde el panel izquierdo de la biblioteca o con la opción **Crear
+secuencia** sobre clips seleccionados.
+
+- **Agregar clips** suma clips al final (un mismo clip puede incluirse más de una vez). Las tarjetas se reordenan
+  arrastrándolas o con ◀ ▶; **Editar** abre el clip en el editor y ✕ lo quita de la secuencia.
+- Entre dos clips hay un botón con la transición correspondiente, que permite asignar una propia; de lo contrario se
+  aplica la **Transición general**. Las transiciones superponen los clips y la **línea de tiempo** muestra la
+  duración de cada uno y la total.
+- **Renderizar secuencia** procesa cada clip con su propia edición y las opciones de la secuencia (formato, relación
+  de aspecto, 1080 o 4K, cuadros por segundo, calidad) y los une. Los clips sin cambios desde el último render no se
+  vuelven a procesar. Si todas las uniones son cortes y los clips comparten la cantidad de cuadros por segundo, la
+  unión se realiza sin recodificar.
+
+### 2.7 Cierre y trabajos
+
+Cerrar la ventana de Retimorph (o el botón **⏻** de la barra superior) detiene **todos** sus procesos, incluidas las
+copias que hubieran quedado abiertas y sus procesos de FFmpeg. Si hay un render en curso, se solicita confirmación; lo
+ya renderizado se conserva y puede reanudarse más adelante. Retimorph ejecuta una sola copia por instalación: si se
+abre nuevamente mientras renderiza, espera la respuesta de la copia existente y abre otra ventana de esa misma copia.
+Con varias ventanas abiertas, la aplicación se cierra al cerrar la última.
+
+La sección **Trabajos** (pestaña Exportar) muestra los renders reales a partir del estado del disco: los de la ventana
+actual, los que esté realizando otra copia (con su progreso y **Detener**), los que quedaron incompletos en cualquier
+proyecto (**Retomar** o **Descartar**) y un aviso con **Cerrar las otras copias** si hay más de una abierta. Un
+render no se inicia si otra copia ya está procesando el mismo trabajo.
+
+### 2.8 Actualización
+
+Cuando hay una versión nueva, la barra superior muestra **Actualizar a …** con la lista de novedades. *Actualizar
+ahora* descarga e instala la versión nueva de forma automática (con el instalador de Windows y la aplicación de Mac,
+la aplicación se cierra y vuelve a abrirse en la misma ventana; en Pinokio se ejecuta `git pull` y, en Windows, debe
+reiniciarse desde Pinokio). Un clic sobre el indicador de la GPU (donde figura la versión) inicia una búsqueda
+manual. La aplicación solo consulta el archivo `version.json` de la página de descargas; no se envía ningún dato del
+equipo.
+
+### Seguimiento
+
+La trayectoria del recuadro se calcula como la de un camarógrafo que conoce la toma completa: sin tirones (se
+penaliza la aceleración), comienza a desplazarse antes de que el sujeto salga del recuadro y desacelera al llegar a los
+bordes de la imagen. Si el sujeto sale del cuadro y regresa, el recuadro permanece donde lo perdió y solo al final se
+desplaza suavemente hacia el punto de reaparición, sin volver al centro ni alejar el zoom.
+
+### Atajos de teclado
+
+| Tecla | Acción |
+|---|---|
+| Espacio | Reproducir o pausar |
+| J / K / L | Reproducir hacia atrás / detener / reproducir |
+| ← / → | Cuadro anterior o siguiente (con Mayús, de a 10) |
+| Inicio / Fin | Corte anterior o siguiente |
+| 1 / 2 | Ampliar el original o el resultado |
+| I / O | Inicio o fin de la selección en el cursor |
+| S | Cortar en el cursor |
+| R | Invertir la selección |
+| Supr | Eliminar la selección |
+| Ctrl+C / Ctrl+V / Ctrl+D | Copiar / pegar / duplicar |
+| Ctrl+Z / Ctrl+Shift+Z | Deshacer / rehacer |
+| + / − o Ctrl + rueda | Zoom de la línea de tiempo |
+| Esc | Quitar la selección o restablecer la vista ampliada |
+
+El doble clic sobre un control deslizante de color o una rueda restablece su valor neutro.
 
 ## 3. Opciones de exportación
 
-| Opción | Qué hace |
+| Opción | Descripción |
 |---|---|
-| H.264 8 bits (.mp4) | El más compatible (redes, celulares). |
-| H.265 10 bits (.mp4) | Mejor para videos con color corregido o log: sin bandas en cielos y degradés. NVENC si la placa lo soporta, si no x265. |
-| ProRes 422 HQ / 4444 (.mov) | Para seguir editando (Premiere, DaVinci, Final Cut). Archivos grandes, audio PCM. |
-| Optical flow en cámaras lentas | Detecta las rampas hechas repitiendo cuadros y genera los intermedios con RIFE. |
-| Curva de velocidad | Rampas de velocidad dibujadas en la línea de tiempo; RIFE genera los cuadros intermedios. Se exporta sin audio. |
-| 60 / 120 fps | Genera cuadros intermedios para subir los fps (por ejemplo 30 → 60). |
-| Cámara lenta x2 / x4 | Alarga todo el video generando cuadros intermedios (sin audio). |
-| 4K · IA / Rápido | Real-ESRGAN sobre el recorte (más nítido) o escalado bicúbico. La IA se usa solo si hay que agrandar ~2x o más (de una fuente 4K a 4K vertical alcanza con bicúbico). |
-| Aplicar el color | Desmarcado exporta sin la corrección de color (por ejemplo para hacer el color en otro programa). |
+| H.264 8 bits (.mp4) | Máxima compatibilidad (redes sociales, teléfonos). |
+| H.265 10 bits (.mp4) | Recomendado para material con corrección de color o grabado en log: evita las bandas en cielos y degradados. Utiliza NVENC si la placa lo admite; de lo contrario, x265. |
+| ProRes 422 HQ / 4444 (.mov) | Para continuar la edición en Premiere, DaVinci Resolve o Final Cut. Archivos de gran tamaño, audio PCM. |
+| Optical flow en cámaras lentas | Detecta las rampas grabadas con cuadros repetidos y genera los cuadros intermedios con RIFE. |
+| Curva de velocidad | Rampas de velocidad definidas en la línea de tiempo; RIFE genera los cuadros intermedios. Se exporta sin audio. |
+| 60 / 120 fps | Genera cuadros intermedios para aumentar la frecuencia de cuadros (por ejemplo, de 30 a 60). |
+| Cámara lenta x2 / x4 | Prolonga todo el video generando cuadros intermedios (sin audio). |
+| 4K · IA / Rápido | Real-ESRGAN sobre el recorte (mayor nitidez) o escalado bicúbico. La IA se utiliza solo cuando la ampliación es de aproximadamente 2x o más (de una fuente 4K a 4K vertical alcanza con el escalado bicúbico). |
+| Aplicar el color | Si se desactiva, se exporta sin la corrección de color (por ejemplo, para realizarla en otro programa). |
 
-### Cómo se procesa cada cuadro
-Para cada píxel de salida se calcula de qué punto del video original viene (recuadro → estirado → corrección de lente
-→ rotación de estabilización fila por fila por el rolling shutter) y se muestrea **una sola vez** (bicúbico), con
-la aberración cromática corregida por canal. El color se calcula píxel a píxel en la GPU en 32 bits (en CPU con un
-LUT de 65³). Las fuentes de más de 8 bits se leen en 16 bits.
+### Procesamiento de cada cuadro
 
-## 4. Giroscopio: detalles
+Para cada píxel de salida se calcula su punto de origen en el video original (recuadro → estiramiento → corrección de
+lente → rotación de estabilización fila por fila según el rolling shutter) y se muestrea **una sola vez** (bicúbico),
+con la aberración cromática corregida por canal. El color se calcula píxel a píxel en la GPU con 32 bits (en el
+procesador, mediante un LUT de 65³). Las fuentes de más de 8 bits se leen en 16 bits.
 
-- **Sincronización automática**: la app mide cómo gira la cámara mirando el video y lo compara con el giroscopio.
-  Encuentra el desfase de tiempo (también para blackbox que empezó a grabar antes o después), la deriva del reloj en
-  videos largos, el sesgo del sensor y **cómo está montado** el sensor respecto de la cámara (sirve con la cámara
-  inclinada en el dron sin configurar nada). La calidad de la sincronización se ve en la pantalla.
-- **Horizonte**: usa el acelerómetro promediado en algunos segundos. Si el archivo no tiene acelerómetro, nivela
-  respecto de la posición promedio de la cámara.
-- **Zoom**: con *Según el recuadro vertical* la estabilización puede ser más fuerte, porque solo importa que no se
-  vean bordes dentro del recorte 9:16; donde haría falta más zoom que el máximo, la app suaviza menos en ese momento.
+## 4. Giroscopio
 
-## 5. LUTs
+- **Sincronización automática**: la aplicación estima la rotación de la cámara a partir de la imagen y la compara con
+  el giroscopio. Determina el desfase temporal (también cuando el blackbox comenzó a grabar antes o después), la
+  deriva del reloj en videos largos, el sesgo del sensor y la **orientación de montaje** del sensor respecto de la
+  cámara (útil con la cámara inclinada en el dron, sin configuración adicional). La calidad de la sincronización se
+  muestra en pantalla.
+- **Horizonte**: se utiliza el acelerómetro promediado durante algunos segundos. Si el archivo no incluye
+  acelerómetro, la nivelación se realiza respecto de la posición promedio de la cámara.
+- **Zoom**: con *Según el recuadro vertical*, la estabilización puede ser más intensa, ya que solo se requiere que no
+  aparezcan bordes dentro del recorte vertical; donde se necesitaría un zoom superior al máximo, la aplicación reduce
+  el suavizado en ese momento.
 
-Copiá tus `.cube` en la **Carpeta de LUTs** (menú de Pinokio) o subilos desde el panel de color. Sirven como
-**LUT de entrada** (por ejemplo el LUT oficial de DJI para D-Log M, que no tiene fórmula pública) o como **LUT
-creativo** (al final, con mezcla).
+## 5. LUT
+
+Los archivos `.cube` se copian en la **carpeta de LUTs** (menú de Pinokio o carpeta `luts` de los videos) o se cargan
+desde el panel de color. Pueden utilizarse como **LUT de entrada** (por ejemplo, el LUT oficial de DJI para D-Log M,
+cuya fórmula no es pública) o como **LUT creativo** (al final de la cadena, con mezcla regulable).
 
 ## 6. Estructura del proyecto
 
@@ -263,58 +380,66 @@ reencuadre-ia/
 ├── install.js        ← entorno Python 3.11 + PyTorch CUDA (torch.js) + descarga de modelos
 ├── start.js / update.js / reset.js / torch.js
 ├── requirements.txt
-├── herramientas/armar_lentes.py   ← arma la base de lentes compacta desde gyroflow/lens_profiles
+├── herramientas/     ← base de lentes (armar_lentes.py) y version.json de la página de descargas
 ├── windows/          ← instalador de Windows (NSIS), instalar.cmd y el lanzador
-├── .github/workflows/windows.yml  ← compila el instalador y lo publica en Releases
+├── mac/              ← armado de la aplicación para Mac
+├── .github/workflows/ ← compilación y prueba de los instaladores
 ├── app/
 │   ├── server.py              ← servidor local (FastAPI) y trabajos en segundo plano
 │   ├── datos/lentes.json.gz   ← base de perfiles de lentes (CC0)
-│   ├── motor/                 ← análisis, encuadre, tiempo, RIFE, Real-ESRGAN, render, secuencia, actualizar,
-│   │                            giro (sincronización y estabilización), lente, geometria, color
-│   └── web/                   ← editor (HTML + JS + WebGL, sin dependencias)
-├── entrada/      ← poné acá tus videos            (no se sube a GitHub)
-├── salidas/      ← videos exportados              (no se sube a GitHub)
-├── proyectos/    ← análisis y ediciones           (no se sube a GitHub)
-├── secuencias/   ← secuencias y sus clips ya renderizados (no se sube a GitHub)
-├── carpetas.json ← carpetas de la biblioteca de clips   (no se sube a GitHub)
-├── luts/         ← tus LUTs .cube                 (no se sube a GitHub)
-└── modelos/      ← YOLO, RIFE y Real-ESRGAN       (no se sube a GitHub)
+│   ├── motor/                 ← análisis, encuadre, tiempo, RIFE, Real-ESRGAN, render, secuencia, actualización,
+│   │                            giroscopio (sincronización y estabilización), lente, geometría y color
+│   └── web/                   ← editor (HTML + JS + WebGL, sin dependencias) y versión Light (movil.html)
+├── entrada/      ← videos de entrada                       (excluido del repositorio)
+├── salidas/      ← videos exportados                       (excluido del repositorio)
+├── proyectos/    ← análisis y ediciones                    (excluido del repositorio)
+├── secuencias/   ← secuencias y sus clips renderizados     (excluido del repositorio)
+├── carpetas.json ← carpetas de la biblioteca de clips      (excluido del repositorio)
+├── luts/         ← archivos LUT .cube                      (excluido del repositorio)
+└── modelos/      ← YOLO, RIFE y Real-ESRGAN                (excluido del repositorio)
 ```
 
-## 7. Problemas comunes
+## 7. Solución de problemas
 
-- **El render va lento**: mirá en `logs/servidor.log` la línea de cada parte: *regulando al N %* o muchas *pausas
-  para enfriar* indican que frenó por temperatura (mejorá la ventilación: base con ventiladores, ambiente fresco; en
-  una PC de escritorio podés usar *Cuidar la temperatura: Rápido*);
-  *esperando al encoder N %* indica que el cuello de botella es la codificación (H.264/H.265 con la placa es lo más
-  rápido; ProRes usa el procesador).
-- **Dice "Sin GPU"**: en el menú, **Reset** y después **Instalar** de nuevo (reinstala PyTorch con CUDA).
-- **DJI (O4 Pro, Avata, Osmo)**: guardan la orientación de la cámara como cuaterniones en lugar del giroscopio
-  crudo; la app los usa igual (dice "Orientación de la cámara encontrada").
-- **Mejor abrir por la carpeta de entrada o pegando la ruta** que subiendo desde el navegador: subir copia el
-  archivo entero a la carpeta `entrada` (con videos de varios GB ocupa el doble).
-- **Sincronización "mala"**: pasa con videos casi quietos o muy oscuros. Probá elegir el perfil de lente correcto y
-  volver a sincronizar.
-- **GoPro con HyperSmooth**: la app lee del archivo el modo del lente (Wide, SuperView, Linear…) y si la cámara ya
-  estabilizó; en ese caso deja la estabilización con giroscopio apagada (sobre un video ya estabilizado lo movería de
-  más) y elige el perfil de lente de ese modo.
-- **GoPro en SuperView / HyperView**: el estirado digital de esos modos no se modela; elegí un perfil de la base
-  hecho en ese modo o usá el lente genérico.
-- **Video log que se ve lavado**: elegí el espacio de la cámara en el panel de color (o su LUT de entrada).
-- **Un sujeto no aparece en la lista**: arrastrá el recuadro para encuadrarlo a mano o usá el modo *Fijo*.
-- **Clip que quedó «analizando» para siempre** (se cortó la luz a mitad): desde 1.9.0 vuelve solo a su estado real
-  al abrir la biblioteca; tocá Analizar de nuevo.
-- **Optical flow**: por defecto RIFE 4.9. Con la variable `REENCUADRE_RIFE=rife426.pth` usa RIFE 4.26 (lo baja solo), pero en
-  nuestras pruebas con drone, skate y moto no fue mejor en forma pareja y es más lento, así que no es el predeterminado.
-- **Modelo de sujetos**: por defecto YOLO26m (ultralytics 8.4+, sin NMS; si la librería es más vieja usa YOLO11m). Con la variable `REENCUADRE_YOLO=yolo26l.pt` usa uno más preciso (más lento) y con `yolo26s.pt` uno más rápido.
+- **El render es lento**: en `logs/servidor.log`, la línea de cada parte indica el motivo. *regulando al N %* o
+  numerosas *pausas para enfriar* señalan una reducción por temperatura (conviene mejorar la ventilación, por ejemplo
+  con una base refrigerante; en una PC de escritorio puede utilizarse *Cuidar la temperatura: Rápido*). *esperando al
+  encoder N %* indica que el límite está en la codificación (H.264 y H.265 con la placa son las opciones más rápidas;
+  ProRes utiliza el procesador).
+- **Se indica "Sin GPU"**: en Pinokio, utilice **Reset** y luego **Instalar** (reinstala PyTorch con CUDA). Con el
+  instalador de Windows, utilice **Reparar instalación** y verifique que el controlador de NVIDIA esté actualizado.
+- **DJI (O4 Pro, Avata, Osmo)**: estas cámaras guardan la orientación como cuaterniones en lugar del giroscopio sin
+  procesar; la aplicación los utiliza igualmente (indica "Orientación de la cámara encontrada").
+- **Videos de gran tamaño**: es preferible agregarlos desde la carpeta de entrada o indicando su ruta. Al subirlos
+  desde el navegador se copia el archivo completo a la carpeta `entrada`, lo que duplica el espacio ocupado.
+- **Sincronización deficiente**: ocurre con videos casi estáticos o muy oscuros. Seleccione el perfil de lente
+  correcto y vuelva a sincronizar.
+- **GoPro con HyperSmooth**: la aplicación lee del archivo el modo del lente (Wide, SuperView, Linear, etc.) y si la
+  cámara ya estabilizó la imagen; en ese caso desactiva la estabilización por giroscopio (sobre un video ya
+  estabilizado produciría un movimiento excesivo) y selecciona el perfil de lente correspondiente.
+- **GoPro en SuperView / HyperView**: el estiramiento digital de esos modos no está modelado; seleccione un perfil de
+  la base creado en ese modo o utilice el lente genérico.
+- **Video en log con aspecto lavado**: seleccione el espacio de color de la cámara en el panel de color (o su LUT de
+  entrada).
+- **Un sujeto no aparece en la lista**: arrastre el recuadro para encuadrarlo manualmente o utilice el modo *Fijo*.
+- **Un clip permanece en estado «analizando»** (por ejemplo, tras un corte de energía): desde la versión 1.9.0 vuelve
+  automáticamente a su estado real al abrir la biblioteca; puede analizarse nuevamente.
+- **La aplicación no encuentra un puerto libre**: Retimorph utiliza un puerto local entre 7870 y 7929. Si todos están
+  ocupados, se muestra un aviso; cierre los programas que los utilicen o reinicie el equipo.
+- **Optical flow**: por defecto se utiliza RIFE 4.9. Con la variable de entorno `REENCUADRE_RIFE=rife426.pth` se
+  utiliza RIFE 4.26 (se descarga automáticamente); en las pruebas realizadas con tomas de dron, skate y motocicleta no
+  mejoró de forma consistente y es más lento, por lo que no es la opción predeterminada.
+- **Modelo de sujetos**: por defecto se utiliza YOLO26m (ultralytics 8.4 o posterior, sin NMS; con versiones
+  anteriores de la biblioteca se utiliza YOLO11m). Con la variable `REENCUADRE_YOLO=yolo26l.pt` se utiliza un modelo
+  más preciso (más lento) y con `yolo26s.pt`, uno más rápido.
 
 ## Licencias
 
-El código de esta app es MIT. Usa [Ultralytics YOLO](https://github.com/ultralytics/ultralytics) (AGPL-3.0),
-[RIFE / Practical-RIFE](https://github.com/hzwer/Practical-RIFE) (MIT),
+El código de esta aplicación se distribuye bajo licencia MIT. Utiliza [Ultralytics YOLO](https://github.com/ultralytics/ultralytics)
+(AGPL-3.0), [RIFE / Practical-RIFE](https://github.com/hzwer/Practical-RIFE) (MIT),
 [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) (BSD-3-Clause),
-[telemetry-parser](https://github.com/AdrianEddy/telemetry-parser) (MIT / Apache-2.0) para leer el giroscopio,
+[telemetry-parser](https://github.com/AdrianEddy/telemetry-parser) (MIT / Apache-2.0) para la lectura del giroscopio,
 la base de perfiles de lentes de [gyroflow/lens_profiles](https://github.com/gyroflow/lens_profiles) (CC0) y
-[colour-science](https://www.colour-science.org/) (BSD-3-Clause). El ajuste del tone mapping de ACES es el de
-Stephen Hill (MIT). La estabilización, la sincronización y la corrección de lente están escritas desde cero para
-esta app (no usa ni incluye código de la aplicación Gyroflow).
+[colour-science](https://www.colour-science.org/) (BSD-3-Clause). El ajuste del tone mapping ACES corresponde al de
+Stephen Hill (MIT). La estabilización, la sincronización y la corrección de lente fueron desarrolladas íntegramente
+para esta aplicación y no utilizan ni incluyen código de la aplicación Gyroflow.

@@ -97,6 +97,8 @@ if defined NVIDIA (
 )
 
 echo listo> "%APPDIR%env\.instalado"
+rem si la primera instalacion fallo, el instalador no creo los accesos de la app: se crean ahora que funciona
+if exist "%APPDIR%accesos_pendientes" call :accesos
 echo.
 echo   Listo. Abri Retimorph desde el menu Inicio o el escritorio.
 timeout /t 8 >nul
@@ -115,6 +117,13 @@ if defined NVIDIA exit /b 0
 if not exist "%~1" exit /b 0
 "%~1" -L >nul 2>nul
 if not errorlevel 1 set "NVIDIA=nvidia-smi"
+exit /b 0
+
+rem ---------------------------------------------------------------- accesos directos de la app (escritorio e Inicio)
+:accesos
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$w = New-Object -ComObject WScript.Shell; $q = [char]34; $dirs = @([Environment]::GetFolderPath('Desktop'), (Join-Path ([Environment]::GetFolderPath('Programs')) 'Retimorph')); foreach ($d in $dirs) { if (-not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d | Out-Null }; $s = $w.CreateShortcut((Join-Path $d 'Retimorph.lnk')); $s.TargetPath = $env:APPDIR + 'env\Scripts\pythonw.exe'; $s.Arguments = $q + $env:APPDIR + 'lanzador.pyw' + $q; $s.WorkingDirectory = $env:APPDIR; $s.IconLocation = $env:APPDIR + 'icono.ico'; $s.Save() }" >nul 2>nul
+if not errorlevel 1 del "%APPDIR%accesos_pendientes" >nul 2>nul
+echo accesos directos creados >> "%LOG%"
 exit /b 0
 
 rem ---------------------------------------------------------------- PyTorch con CUDA
