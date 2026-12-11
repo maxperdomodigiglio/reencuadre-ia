@@ -99,6 +99,11 @@ class Cuadro:
 
 def a_yuv(rgb, fmt):
     """[1,3,h,w] 0..1 -> bytes YUV BT.709 de rango limitado (8 bits 4:2:0 o 10 bits 4:2:0 / 4:2:2 / 4:4:4)."""
+    return a_yuv_tensor(rgb, fmt).cpu().numpy().tobytes()
+
+
+def a_yuv_tensor(rgb, fmt):
+    """Como a_yuv pero deja el resultado empaquetado en el mismo dispositivo (uint8 o int16, planos Y U V seguidos)."""
     rgb = rgb.float().clamp(0, 1)
     r, g, b = rgb[0, 0], rgb[0, 1], rgb[0, 2]
     y = 0.2126 * r + 0.7152 * g + 0.0722 * b
@@ -109,8 +114,7 @@ def a_yuv(rgb, fmt):
         Y, U, V = 16 + 219 * y, 128 + 224 * cb, 128 + 224 * cr
         U = F.avg_pool2d(U[None, None], 2)[0, 0]
         V = F.avg_pool2d(V[None, None], 2)[0, 0]
-        out = torch.cat([p.round().clamp(0, 255).to(torch.uint8).flatten() for p in (Y, U, V)])
-        return out.cpu().numpy().tobytes()
+        return torch.cat([p.round().clamp(0, 255).to(torch.uint8).flatten() for p in (Y, U, V)])
     Y, U, V = 64 + 876 * y, 512 + 896 * cb, 512 + 896 * cr
     if pix == "yuv420p10le":
         U = F.avg_pool2d(U[None, None], 2)[0, 0]
@@ -118,10 +122,98 @@ def a_yuv(rgb, fmt):
     elif pix == "yuv422p10le":
         U = F.avg_pool2d(U[None, None], (1, 2))[0, 0]
         V = F.avg_pool2d(V[None, None], (1, 2))[0, 0]
-    out = torch.cat([p.round().clamp(0, 1023).to(torch.int16).flatten() for p in (Y, U, V)])
-    return out.cpu().numpy().astype("<i2").tobytes()
+    return torch.cat([p.round().clamp(0, 1023).to(torch.int16).flatten() for p in (Y, U, V)])
 
 
+class _Escritor:
+    """Manda los cuadros al encoder desde otro hilo: mientras FFmpeg recibe (y codifica) uno, la placa ya calcula
+    el siguiente. Con CUDA también la copia de la placa a la memoria se hace en este hilo. Cuenta cuánto tuvo que
+    esperar el render porque el encoder no daba abasto (si es mucho, el cuello de botella es el encoder)."""
+
+    def __init__(self, copia_en_hilo, cupo=3):
+        import queue
+        import threading
+        self.copia_en_hilo = copia_en_hilo
+        self.q = queue.Queue(cupo)
+        self.err = None
+        self.proc = None
+        self.espera = 0.0
+        self.h = threading.Thread(target=self._correr, daemon=True, name="escritor")
+        self.h.start()
+
+    @staticmethod
+    def _bytes(t):
+        a = t.cpu().numpy() if torch.is_tensor(t) else t
+        if a.dtype.byteorder == ">":
+            a = a.astype("<i2")
+        return a.data if hasattr(a, "data") else a
+
+    def _correr(self):
+        while True:
+            item = self.q.get()
+            if item is None:
+                return
+            tipo, x = item
+            if tipo == "proc":
+                self.proc = x
+                continue
+            if tipo == "cerrar":  # x: (threading.Event, lista para el código de salida)
+                ev, res = x
+                try:
+                    if self.proc is not None:
+                        self.proc.stdin.close()
+                        self.proc.wait()
+                        res.append(self.proc.returncode)
+                except Exception as e:
+                    self.err = self.err or e
+                    res.append(-1)
+                self.proc = None
+                ev.set()
+                continue
+            if self.err is not None or self.proc is None:
+                continue  # el encoder ya falló: se descarta hasta que el render lo note
+            try:
+                self.proc.stdin.write(self._bytes(x))
+            except Exception as e:
+                self.err = e
+
+    def empezar(self, proc):
+        self.q.put(("proc", proc))
+
+    def poner(self, t):
+        if self.err is not None:
+            raise RuntimeError("El encoder dejó de recibir cuadros: %s" % self.err)
+        dato = t if self.copia_en_hilo else t.cpu().numpy()
+        t0 = time.perf_counter()
+        self.q.put(("cuadro", dato))
+        self.espera += time.perf_counter() - t0
+
+    def terminar(self):
+        """Espera que se escriba todo lo pendiente, cierra el encoder y devuelve su código de salida."""
+        import threading
+        ev, res = threading.Event(), []
+        self.q.put(("cerrar", (ev, res)))
+        ev.wait()
+        if self.err is not None and not res:
+            return -1
+        return res[0] if res else -1
+
+    def cerrar(self):
+        import queue
+        while True:
+            try:
+                self.q.get_nowait()
+            except queue.Empty:
+                break
+        try:
+            self.q.put(None, timeout=2)
+        except Exception:
+            pass
+        self.h.join(timeout=5)
+
+
+IA_DESDE = 1.9  # el upscale con IA solo cuando hay que agrandar ~2x o más: menos que eso (por ejemplo un 9:16 de una
+# fuente 4K llevado a 4K, 1,78x) la fuente ya tiene el detalle y con bicúbico queda igual, sin pasar la red x4
 VT_CALIDAD = {"maxima": 78, "alta": 68, "liviana": 55}           # -q:v de VideoToolbox (más = mejor)
 VT_BPP = {"maxima": 0.30, "alta": 0.18, "liviana": 0.10}           # Mac con Intel: bits por píxel (H.264)
 
@@ -591,9 +683,11 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
 
     t0 = time.time()
     ult = {"f": 0.0}
-    reg = Regulador(bool(op.get("regular", True)), cancel, lambda txt: progreso(ult["f"], txt))
+    reg = Regulador(op.get("regular", True), cancel, lambda txt: progreso(ult["f"], txt))
     t_parte = time.time()
     k_parte = k0
+    esc_parte = 0.0
+    escritor = _Escritor(cuda)
     encp = None
     tmp_parte = None
     logf = open(log_path, "a", encoding="utf-8", errors="replace")
@@ -603,7 +697,7 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
         si = int(np.clip(np.searchsorted(cortes_np, math.floor(s + 1e-6), side="right") - 1, 0, len(cortes_np) - 2))
         tau = s / float(fps)
         nw, nh = max(2, int(round(cw))), max(2, int(round(ch)))
-        if usar_ia and oh > nh * 1.05:
+        if usar_ia and oh >= nh * IA_DESDE:
             gw, gh, modo = nw, nh, "ia"
         elif oh >= nh * 0.98:
             gw, gh, modo = ow, oh, "directo"
@@ -678,15 +772,14 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
                 j_parte = k // P
                 tmp_parte = _parte(partes, j_parte, ".tmp" + ext)
                 encp = ffm.popen(args_parte + [tmp_parte], stdin=subprocess.PIPE, stderr=logf)
+                escritor.empezar(encp)
             img = cuadro_salida(a, b, t, s)
             if len(item) > 4:
                 img = transicion(img, item[4])
-            encp.stdin.write(a_yuv(img, fmt))
+            escritor.poner(a_yuv_tensor(img, fmt))
             if (k + 1) % P == 0 or k + 1 == total:
                 # parte terminada: se cierra y queda guardada para siempre (si se corta después, se sigue desde acá)
-                encp.stdin.close()
-                encp.wait()
-                rc = encp.returncode
+                rc = escritor.terminar()
                 encp = None
                 if rc != 0:
                     logf.flush()
@@ -695,10 +788,12 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
                 tmp_parte = None
                 # registro por parte: si un render se frena, acá queda por qué (velocidad, temperatura, batería)
                 dtp = time.time() - t_parte
-                print("Render %s: parte %d de %d en %d s (%.2f cuadros/s)%s" % (
+                esp = escritor.espera - esc_parte
+                print("Render %s: parte %d de %d en %d s (%.2f cuadros/s)%s%s" % (
                     os.path.basename(salida), j_parte + 1, est["partes"], dtp, (k + 1 - k_parte) / max(dtp, 1e-6),
+                    (" · esperando al encoder %d %%" % round(100 * esp / max(dtp, 1e-6))) if esp > 0.05 * dtp else "",
                     (" · " + reg.texto()) if reg.texto() else ""), flush=True)
-                t_parte, k_parte = time.time(), k + 1
+                t_parte, k_parte, esc_parte = time.time(), k + 1, escritor.espera
             reg.paso()
             if k % 10 == 0:
                 if cancel.is_set():
@@ -719,6 +814,7 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
         shutil.rmtree(partes, ignore_errors=True)
     except BaseException:
         # las partes terminadas quedan: el próximo render igual sigue desde ahí
+        escritor.cerrar()
         if encp is not None:
             try:
                 encp.kill()
@@ -740,10 +836,11 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
         raise
     finally:
         lector.cerrar()
+        escritor.cerrar()
     return {"archivo": salida, "nombre": os.path.basename(salida), "cuadros": total, "intermedios": n_flow,
             "repetidos": n_rep, "encoder": enc, "formato": FORMATOS[fmt]["nombre"], "tam": [ow, oh], "fps": float(fps_out),
             "segundos": round(time.time() - t0, 1), "corregido": bool(corrige), "retomado_desde": round(k0 / total, 3),
-            "regulador": reg.resumen()}
+            "regulador": reg.resumen(), "espera_encoder_s": round(escritor.espera, 1)}
 
 
 def esr_escalar(esr, img):

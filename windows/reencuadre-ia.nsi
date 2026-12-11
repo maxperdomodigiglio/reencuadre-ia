@@ -9,7 +9,7 @@ Target amd64-unicode
 !include "LogicLib.nsh"
 
 !ifndef VERSION
-  !define VERSION "1.7.0"
+  !define VERSION "1.8.0"
 !endif
 !ifndef UV
   !define UV "uv.exe"
@@ -61,7 +61,7 @@ FunctionEnd
 
 Function .onInit
   ${IfNot} ${RunningX64}
-    MessageBox MB_ICONSTOP "${NOMBRE} necesita Windows de 64 bits."
+    MessageBox MB_ICONSTOP /SD IDOK "${NOMBRE} necesita Windows de 64 bits."
     Abort
   ${EndIf}
 FunctionEnd
@@ -120,7 +120,7 @@ Section "Retimorph" SecPrincipal
   DetailPrint "Instalando Python, PyTorch y los modelos (unos 4 GB la primera vez; el avance se ve en la ventana negra)..."
   ExecWait '"$SYSDIR\cmd.exe" /c ""$INSTDIR\instalar.cmd""' $0
   ${If} $0 != 0
-    MessageBox MB_ICONEXCLAMATION "No se pudieron instalar todos los componentes (código $0). Revisá la conexión a internet y usá $\"Reparar instalación$\" en el menú Inicio: lo ya descargado no se vuelve a bajar."
+    MessageBox MB_ICONEXCLAMATION /SD IDOK "No se pudieron instalar todos los componentes (código $0). Revisá la conexión a internet y usá $\"Reparar instalación$\" en el menú Inicio: lo ya descargado no se vuelve a bajar."
   ${EndIf}
 SectionEnd
 

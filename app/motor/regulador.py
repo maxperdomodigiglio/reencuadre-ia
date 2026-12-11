@@ -10,8 +10,14 @@ térmico" del equipo (NSProcessInfo.thermalState: normal, elevado, alto, crític
 para bajar la velocidad. Con "alto" o "crítico" el regulador frena; con "elevado" no vuelve a acelerar.
 
 Si igual se pasa (notebook muy cargada, ventiladores al máximo), hace una pausa de enfriamiento: deja de trabajar
-del todo hasta que la placa baja varios grados (como mucho unos minutos) y sigue más despacio. Con el uso de la GPU no
-frena (estar al 100 % es lo normal mientras renderiza); con la temperatura y la potencia sí.
+del todo hasta que la placa baja unos grados y sigue más despacio.
+
+Niveles (op "regular"):
+  normal   (o True) frena solo cerca del límite propio de la placa (el umbral en que ella misma se frenaría, menos
+           unos grados). Ni el uso al 100 % ni la potencia al máximo frenan: mientras renderiza es lo normal, y la
+           placa ya respeta sola su límite de potencia. Es lo que se usa por defecto.
+  fuerte   el cuidado de antes: apunta a 80 °C y también frena con la potencia cerca del límite (más lento, más frío).
+  apagado  (o False) solo atiende la pausa a mano.
 
 También atiende la pausa a mano del trabajo (botón Pausar) y avisa si la notebook está a batería (va mucho más lenta).
 Sin NVIDIA ni Mac solo atiende la pausa a mano. REENCUADRE_SIN_REGULADOR=1 apaga la regulación.
@@ -20,14 +26,33 @@ import os
 import sys
 import time
 
-TEMP_MAX = 80     # °C de la GPU (o 8 °C debajo del umbral en que la placa se frena sola, si es menor)
-PAUSA_SOBRE = 6   # °C arriba del objetivo: pausa de enfriamiento
-PAUSA_HASTA = 8   # °C abajo del objetivo: ahí termina la pausa
-PAUSA_MAX = 240   # segundos que dura como mucho una pausa de enfriamiento
-POT_MAX = 0.92    # fracción del límite de potencia de la placa
-CICLO_MIN = 0.25  # como mucho la deja en el 25 % de la velocidad máxima
+# nivel: (objetivo máximo en °C, grados debajo del umbral de la placa, pausa si pasa el objetivo por, la pausa
+#         termina este tanto debajo, pausa máxima en s, frena por potencia, ciclo mínimo)
+NIVELES = {
+    "normal": {"t_max": 87, "t_min": 80, "bajo_umbral": 4, "pausa_sobre": 5, "pausa_hasta": 3, "pausa_max": 90, "potencia": False,
+               "ciclo_min": 0.45},
+    "fuerte": {"t_max": 80, "t_min": 60, "bajo_umbral": 8, "pausa_sobre": 6, "pausa_hasta": 8, "pausa_max": 240, "potencia": True,
+               "ciclo_min": 0.25},
+}
+T_SIN_DATO = 83   # objetivo "normal" si la placa no informa su umbral
+POT_MAX = 0.92    # (fuerte) fracción del límite de potencia de la placa
 ESPERA_MAX = 6.0  # segundos de espera como mucho entre cuadro y cuadro
 MEDIR_CADA = 1.0  # segundos entre mediciones
+TEMP_MAX = NIVELES["fuerte"]["t_max"]  # compatibilidad
+
+
+def nivel(valor):
+    """op["regular"] -> "normal" | "fuerte" | None (apagado)."""
+    if valor is None or valor is True:
+        return "normal"
+    if valor is False:
+        return None
+    v = str(valor).lower()
+    if v in ("fuerte", "normal"):
+        return v
+    if v in ("apagado", "no", "0", "false", "off"):
+        return None
+    return "normal"
 
 
 ESTADOS_MAC = ("normal", "elevada", "alta", "crítica")
@@ -80,8 +105,8 @@ def enchufada():
 
 class Regulador:
     def __init__(self, activo=True, cancel=None, aviso=None):
-        """cancel: threading.Event del trabajo (si trae .pausa, también la pausa a mano). aviso(texto): para mostrar
-        el estado mientras está en pausa."""
+        """activo: True/"normal", "fuerte" o False/"apagado". cancel: threading.Event del trabajo (si trae .pausa,
+        también la pausa a mano). aviso(texto): para mostrar el estado mientras está en pausa."""
         self.cancel = cancel
         self.pausa = getattr(cancel, "pausa", None)
         self.aviso = aviso
@@ -95,12 +120,16 @@ class Regulador:
         self.h = None
         self.ciclo = 1.0
         self.temp = self.uso = self.pot = None
-        self.t_obj = TEMP_MAX
+        self.nivel = nivel(activo)
+        self.cfg = NIVELES[self.nivel or "normal"]
+        self.t_obj = T_SIN_DATO if self.nivel != "fuerte" else self.cfg["t_max"]
         self.lim_pot = None
         self.pausado = 0.0
+        self.frenado = 0.0     # segundos de espera por ir más despacio (sin contar las pausas de enfriamiento)
         self.t_med = 0.0
-        self.t_fin = time.perf_counter()
-        if not activo or os.environ.get("REENCUADRE_SIN_REGULADOR") == "1":
+        self.t0 = self.t_fin = time.perf_counter()
+        self.t_max_vista = None
+        if self.nivel is None or os.environ.get("REENCUADRE_SIN_REGULADOR") == "1":
             self.regular = False
             return
         self.regular = True
@@ -118,12 +147,20 @@ class Regulador:
         except Exception:
             self.nv = None
             return
-        try:
-            frena = nv.nvmlDeviceGetTemperatureThreshold(self.h, nv.NVML_TEMPERATURE_THRESHOLD_SLOWDOWN)
-            if frena and frena > 60:
-                self.t_obj = min(TEMP_MAX, int(frena) - 8)
-        except Exception:
-            pass
+        # objetivo: unos grados debajo de donde la placa se frenaría sola (y de su temperatura máxima de trabajo),
+        # entre t_min y t_max. En "normal" nunca menos de 80 °C: en una notebook con la GPU al máximo, 75-82 °C es lo
+        # normal y frenar ahí solo hace todo más lento.
+        umbrales = []
+        for nombre, margen in (("NVML_TEMPERATURE_THRESHOLD_SLOWDOWN", self.cfg["bajo_umbral"]),
+                               ("NVML_TEMPERATURE_THRESHOLD_GPU_MAX", 2)):
+            try:
+                v = nv.nvmlDeviceGetTemperatureThreshold(self.h, getattr(nv, nombre))
+                if v and v > 60:
+                    umbrales.append(int(v) - margen)
+            except Exception:
+                pass
+        if umbrales:
+            self.t_obj = max(self.cfg["t_min"], min(self.cfg["t_max"], min(umbrales)))
         try:
             self.lim_pot = nv.nvmlDeviceGetEnforcedPowerLimit(self.h) / 1000.0
         except Exception:
@@ -160,30 +197,31 @@ class Regulador:
     def _caliente(self):
         if self.mac is not None:
             return self.estado_mac is not None and self.estado_mac >= 3
-        return self.temp is not None and self.temp >= self.t_obj + PAUSA_SOBRE
+        return self.temp is not None and self.temp >= self.t_obj + self.cfg["pausa_sobre"]
 
     def _frio(self):
         if self.mac is not None:
-            return self.estado_mac is not None and self.estado_mac <= 1
-        return self.temp is not None and self.temp <= self.t_obj - PAUSA_HASTA
+            return self.estado_mac is not None and self.estado_mac <= (1 if self.nivel == "fuerte" else 2)
+        return self.temp is not None and self.temp <= self.t_obj - self.cfg["pausa_hasta"]
 
     def _enfriar(self):
         """Pausa de enfriamiento: no trabaja hasta que la placa baja varios grados (o pasan PAUSA_MAX segundos)."""
         t0 = time.perf_counter()
         self.n_pausas += 1
-        while not self._cancelado() and time.perf_counter() - t0 < PAUSA_MAX:
+        while not self._cancelado() and time.perf_counter() - t0 < self.cfg["pausa_max"]:
             self._medir(solo_leer=True)
             if self._frio():
                 break
             if self.mac is not None:
                 self.enfriando = "Mac %s" % ESTADOS_MAC[max(0, min(3, self.estado_mac or 0))]
             else:
-                self.enfriando = "%s °C → %d °C" % (self.temp if self.temp is not None else "?", self.t_obj - PAUSA_HASTA)
+                self.enfriando = "%s °C → %d °C" % (self.temp if self.temp is not None else "?",
+                                                    self.t_obj - self.cfg["pausa_hasta"])
             self._avisar("Pausa para enfriar la %s: %s · %d s" % ("Mac" if self.mac is not None else "GPU", self.enfriando,
                                                                      time.perf_counter() - t0))
             time.sleep(2.0)
         self.enfriando = None
-        self.ciclo = min(self.ciclo, 0.6)  # sigue más despacio
+        self.ciclo = min(self.ciclo, 0.6 if self.nivel == "fuerte" else 0.8)  # sigue más despacio
         self.t_fin = time.perf_counter()
         espera = self.t_fin - t0
         self.pausado += espera
@@ -197,13 +235,14 @@ class Regulador:
         self.estado_mac = e
         if solo_leer:
             return
+        fuerte = self.nivel == "fuerte"
         if e >= 3:
             self.ciclo *= 0.75                     # crítico: frena fuerte
         elif e == 2:
-            self.ciclo *= 0.9                      # alto: frena
-        elif e == 0:
-            self.ciclo = min(1.0, self.ciclo * 1.05 + 0.01)  # normal: vuelve a acelerar de a poco
-        self.ciclo = max(CICLO_MIN, min(1.0, self.ciclo))  # elevado (1): se queda donde está
+            self.ciclo *= 0.9 if fuerte else 0.97  # alto: frena (en "normal", poco: macOS ya baja la velocidad solo)
+        elif e == 0 or (e == 1 and not fuerte):
+            self.ciclo = min(1.0, self.ciclo * 1.08 + 0.02)  # vuelve a acelerar
+        self.ciclo = max(self.cfg["ciclo_min"], min(1.0, self.ciclo))
 
     def _medir(self, solo_leer=False):
         ahora = time.perf_counter()
@@ -226,14 +265,16 @@ class Regulador:
             self.pot = nv.nvmlDeviceGetPowerUsage(self.h) / 1000.0
         except Exception:
             self.pot = None
-        pot_alta = bool(self.pot and self.lim_pot and self.pot >= POT_MAX * self.lim_pot)
+        self.t_max_vista = max(self.t_max_vista or 0, self.temp)
+        # potencia al máximo es lo normal en un render (la placa respeta sola su límite): solo cuenta en "fuerte"
+        pot_alta = bool(self.cfg["potencia"] and self.pot and self.lim_pot and self.pot >= POT_MAX * self.lim_pot)
         if self.temp >= self.t_obj + 3:
             self.ciclo *= 0.85                     # se pasó: frena fuerte
         elif self.temp >= self.t_obj or pot_alta:
             self.ciclo *= 0.95                     # en el límite: frena un poco
-        elif self.temp <= self.t_obj - 4:
-            self.ciclo = min(1.0, self.ciclo * 1.05 + 0.01)  # con margen: vuelve a acelerar de a poco
-        self.ciclo = max(CICLO_MIN, min(1.0, self.ciclo))
+        elif self.temp <= self.t_obj - (4 if self.nivel == "fuerte" else 2):
+            self.ciclo = min(1.0, self.ciclo * (1.05 if self.nivel == "fuerte" else 1.1) + 0.02)  # con margen: acelera
+        self.ciclo = max(self.cfg["ciclo_min"], min(1.0, self.ciclo))
 
     def paso(self):
         """Llamar una vez por cuadro, después de su trabajo. Pausa lo necesario y devuelve los segundos pausados."""
@@ -252,7 +293,7 @@ class Regulador:
             e = min(ESPERA_MAX, trabajo * (1.0 / self.ciclo - 1.0))
             if e > 0:
                 time.sleep(e)
-                self.pausado += e
+                self.frenado += e
                 espera += e
         self.t_fin = time.perf_counter()
         return espera
@@ -269,15 +310,20 @@ class Regulador:
             return t + pausas + bat
         if self.nv is None or self.temp is None:
             return bat.lstrip(" ·")
-        t = "GPU %d °C · %d %%" % (self.temp, self.uso)
+        t = "GPU %d °C (tope %d) · %d %%" % (self.temp, self.t_obj, self.uso)
         if self.ciclo < 0.99:
             t += " · regulando al %d %%" % round(100 * self.ciclo)
         return t + pausas + bat
 
     def resumen(self):
+        """Cuánto frenó: segundos en pausas de enfriamiento, segundos de espera por ir más despacio y qué parte del
+        tiempo total fue espera."""
+        total = max(1e-6, time.perf_counter() - self.t0)
+        base = {"nivel": self.nivel or "apagado", "pausado_s": round(self.pausado, 1), "frenado_s": round(self.frenado, 1),
+                "espera_pct": round(100 * (self.pausado + self.frenado) / total, 1), "ciclo_final": round(self.ciclo, 2),
+                "pausas": self.n_pausas}
         if self.mac is not None:
-            return {"mac": True, "pausado_s": round(self.pausado, 1), "ciclo_final": round(self.ciclo, 2), "pausas": self.n_pausas}
+            return dict(base, mac=True)
         if self.nv is None:
             return None
-        return {"temp_obj": self.t_obj, "pausado_s": round(self.pausado, 1), "ciclo_final": round(self.ciclo, 2),
-                "pausas": self.n_pausas}
+        return dict(base, temp_obj=self.t_obj, temp_max=self.t_max_vista)

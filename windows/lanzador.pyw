@@ -1,11 +1,16 @@
 """Abre Retimorph como una app de Windows: arranca el servidor sin consola y lo muestra en una ventana propia
 (Edge en modo aplicación). Al cerrar la ventana se apaga el servidor. Si los componentes no están instalados,
-corre instalar.cmd primero."""
+corre instalar.cmd primero.
+
+Actualizar desde la app: el servidor baja el instalador nuevo, deja su ruta en actualizacion/pendiente.txt y se
+cierra. El lanzador lo ve, corre el instalador en silencio y vuelve a arrancar el servidor en el mismo puerto: la
+ventana abierta se recarga sola con la versión nueva."""
 import configparser
 import os
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 import webbrowser
@@ -14,6 +19,7 @@ APP_DIR = os.path.dirname(os.path.abspath(__file__))
 PY = os.path.join(APP_DIR, "env", "Scripts", "python.exe")
 LOGS = os.path.join(APP_DIR, "logs")
 PERFIL = os.path.join(APP_DIR, "perfil-ventana")
+PENDIENTE = os.path.join(APP_DIR, "actualizacion", "pendiente.txt")
 SIN_CONSOLA = 0x08000000  # CREATE_NO_WINDOW
 CONSOLA_NUEVA = 0x00000010  # CREATE_NEW_CONSOLE
 
@@ -128,6 +134,30 @@ def ventana_abierta():
         return True
 
 
+def instalar_pendiente():
+    """Si el servidor se cerró para actualizar: corre el instalador nuevo en silencio. True si había uno."""
+    try:
+        exe = open(PENDIENTE, encoding="utf-8").read().strip()
+    except OSError:
+        return False
+    try:
+        os.remove(PENDIENTE)
+    except OSError:
+        pass
+    if not exe or not os.path.exists(exe):
+        return False
+    time.sleep(1.0)
+    try:
+        subprocess.call([exe, "/S"], cwd=os.path.dirname(exe))
+    except Exception as e:
+        aviso("Retimorph", "No se pudo instalar la actualización: %s" % e)
+    try:
+        os.remove(exe)
+    except OSError:
+        pass
+    return True
+
+
 def main():
     os.makedirs(LOGS, exist_ok=True)
     if not (os.path.exists(PY) and os.path.exists(os.path.join(APP_DIR, "env", ".instalado"))):
@@ -158,8 +188,28 @@ def main():
     log = open(ruta_log, "a", encoding="utf-8", errors="replace")
     log.write("\n==== %s\n" % time.strftime("%Y-%m-%d %H:%M:%S"))
     log.flush()
-    srv = subprocess.Popen([PY, os.path.join(APP_DIR, "app", "server.py")], cwd=APP_DIR, env=env, stdout=log,
-                           stderr=subprocess.STDOUT, creationflags=SIN_CONSOLA)
+    env["REENCUADRE_LANZADOR"] = "1"
+
+    def arrancar():
+        return subprocess.Popen([PY, os.path.join(APP_DIR, "app", "server.py")], cwd=APP_DIR, env=env, stdout=log,
+                                stderr=subprocess.STDOUT, creationflags=SIN_CONSOLA)
+
+    srv = arrancar()
+    estado = {"srv": srv}
+    fin = threading.Event()
+
+    def vigilar():
+        """Si el servidor se cierra para actualizarse, instala y lo vuelve a arrancar (la ventana sigue abierta)."""
+        while not fin.is_set():
+            if estado["srv"].poll() is not None:
+                if instalar_pendiente() and not fin.is_set():
+                    log.write("\n==== %s actualizado\n" % time.strftime("%Y-%m-%d %H:%M:%S"))
+                    log.flush()
+                    estado["srv"] = arrancar()
+                    continue
+                return
+            time.sleep(1.0)
+
     try:
         t0 = time.time()
         while not responde(url):
@@ -178,6 +228,7 @@ def main():
         with open(f_puerto, "w") as fh:
             fh.write(str(port))
         cartel.cerrar()
+        threading.Thread(target=vigilar, daemon=True).start()
         ventana = abrir_ventana(url)
         if ventana is not None:
             ventana.wait()
@@ -195,12 +246,14 @@ def main():
                          font=("Segoe UI", 10)).pack(expand=True)
                 r.mainloop()
             except Exception:
-                srv.wait()
+                estado["srv"].wait()
     finally:
+        fin.set()
         try:
             os.remove(f_puerto)
         except Exception:
             pass
+        srv = estado["srv"]
         if srv.poll() is None:
             subprocess.call(["taskkill", "/PID", str(srv.pid), "/T", "/F"], creationflags=SIN_CONSOLA,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

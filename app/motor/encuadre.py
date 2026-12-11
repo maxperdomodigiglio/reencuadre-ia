@@ -13,7 +13,9 @@ Además:
 import math
 
 import numpy as np
+from scipy import sparse
 from scipy.ndimage import gaussian_filter1d, maximum_filter1d, median_filter
+from scipy.sparse.linalg import spsolve
 
 ASPECTOS = {"9:16": 9 / 16, "4:5": 4 / 5, "1:1": 1.0, "16:9": 16 / 9}
 TABLAS = (36, 37, 31, 30, 1, 3)        # skate, surf, snowboard, esquís, bici, moto
@@ -110,6 +112,69 @@ def _smooth(x, sig):
     return gaussian_filter1d(x, sig, mode="nearest") if len(x) > 2 and sig > 0 else x
 
 
+def _camara(x, w, dt, tau):
+    """Recorrido suave de cámara, como lo haría un camarógrafo: el c que minimiza
+        sum w_i (c_i - x_i)^2 dt  +  (tau/2)^2 sum (c')^2 dt  +  tau^4 sum (c'')^2 dt
+    Sigue al objetivo x donde pesa (w), sin tirones (penaliza la aceleración) y, donde no hay objetivo (w ~ 0),
+    pasa de un lado al otro con la curva más suave posible. Mira toda la toma a la vez: si el sujeto va a salir del
+    cuadro, el movimiento empieza antes, sin correcciones de golpe. tau: segundos (más = más suave)."""
+    n = len(x)
+    if n < 3:
+        return np.asarray(x, float).copy()
+    tau = max(0.02, float(tau))
+    w = np.maximum(np.asarray(w, float), 1e-4)
+    d1 = sparse.diags([-np.ones(n - 1), np.ones(n - 1)], [0, 1], shape=(n - 1, n))
+    d2 = sparse.diags([np.ones(n - 2), -2 * np.ones(n - 2), np.ones(n - 2)], [0, 1, 2], shape=(n - 2, n))
+    a = sparse.diags(w * dt) + ((tau / 2) ** 2 / dt) * (d1.T @ d1) + (tau ** 4 / dt ** 3) * (d2.T @ d2)
+    return spsolve(a.tocsc(), w * dt * np.asarray(x, float))
+
+
+def _camara_en_rango(x, w, dt, tau, lo, hi, iters=6):
+    """_camara sin pasarse de [lo, hi] (el borde de la imagen, el zoom mínimo): en vez de frenar de golpe contra el
+    límite, donde se pasaría lo fija ahí y vuelve a resolver, así llega desacelerando."""
+    lo = np.broadcast_to(np.asarray(lo, float), np.shape(x))
+    hi = np.maximum(np.broadcast_to(np.asarray(hi, float), np.shape(x)), lo)
+    ox = np.clip(np.asarray(x, float), lo, hi)
+    pw = np.asarray(w, float).copy()
+    c = _camara(ox, pw, dt, tau)
+    for _ in range(iters):
+        malo = (c < lo - 0.5) | (c > hi + 0.5)
+        if not malo.any():
+            break
+        ox = np.where(c < lo, lo, np.where(c > hi, hi, ox))
+        pw = np.where(malo, np.minimum(pw * 4, 400.0), pw)
+        c = _camara(ox, pw, dt, tau)
+    return np.clip(c, lo, hi)
+
+
+def _objetivo_huecos(vals, valid, sps, mover=0.8, corto=1.2):
+    """Completa donde no hay sujeto. Huecos cortos (detección que parpadea): de un lado al otro en línea recta.
+    Huecos largos (el sujeto salió de cuadro y volvió): se queda donde lo perdió y recién al final va hacia donde
+    vuelve a aparecer (en `mover` segundos). Antes del primer dato y después del último, se queda quieto."""
+    vals = np.asarray(vals, float)
+    n = len(vals)
+    idx = np.where(valid)[0]
+    if len(idx) == 0:
+        return None
+    out = np.interp(np.arange(n), idx, vals[idx])
+    m = max(1, int(round(mover * sps)))
+    i = 0
+    while i < n:
+        if valid[i]:
+            i += 1
+            continue
+        j = i
+        while j < n and not valid[j]:
+            j += 1
+        if i > 0 and j < n and (j - i) > corto * sps:
+            a, b = vals[i - 1], vals[j]
+            k0 = max(i, j - m)
+            out[i:k0] = a
+            out[k0:j] = a + (b - a) * (np.arange(k0, j) - k0 + 1) / (j - k0 + 1)
+        i = j
+    return out
+
+
 def calcular(inf, ana, muestras, edicion, cache=None, geo=None):
     """inf: tamaño del espacio donde se analizó (el corregido si hubo corrección). geo: Geometria para evitar bordes."""
     from .geometria import geo_perspectiva
@@ -200,52 +265,52 @@ def calcular(inf, ana, muestras, edicion, cache=None, geo=None):
                 prog = (tk - tk[0]) / max(tk[-1] - tk[0], 1e-6)
                 z = 1.0 + min(0.12, zmax - 1.0) * (0.5 - 0.5 * np.cos(np.pi * prog))
             else:
-                lv = valid.copy()
-                xs = np.array([s["cx"] if s else W / 2 for s in sel])
-                ys = np.array([s["cy"] if s else H / 2 for s in sel])
-                hs = np.array([s["h"] if s else bh * 0.55 for s in sel])
-                gap = int(1.2 * sps)
-                i = 0
-                while i < n:
-                    if not valid[i]:
-                        j = i
-                        while j < n and not valid[j]:
-                            j += 1
-                        if j - i > gap and not forz[i:j].any():
-                            m0 = i + (gap // 2 if i > 0 else 0)
-                            m1 = j - (gap // 2 if j < n else 0)
-                            lv[m0:m1] = True
-                        i = j
-                    else:
-                        i += 1
-                sx = median_filter(_fill(xs, lv, W / 2), 5, mode="nearest")
-                sy = median_filter(_fill(ys, lv, H / 2), 5, mode="nearest")
-                sh = median_filter(_fill(hs, lv, bh * 0.55), 9, mode="nearest")
-                z = np.clip(tam * bh / np.maximum(sh, 1), 1.0, zmax)
-                z = _smooth(median_filter(z, 15, mode="nearest"), 0.9 * sps * suav)
-                cx = _smooth(sx, 0.22 * sps * suav)
-                cy = _smooth(sy, 0.35 * sps * suav)
-                for _ in range(3):
-                    cw = bw / z
+                xs = np.array([s["cx"] if s else 0.0 for s in sel])
+                ys = np.array([s["cy"] if s else 0.0 for s in sel])
+                hs = np.array([s["h"] if s else 0.0 for s in sel])
+                # caja cortada por el borde de la imagen (el sujeto entrando o saliendo): su centro no es confiable
+                borde = np.array([bool(s) and (s["x1"] <= 0.01 * W or s["x2"] >= 0.99 * W) for s in sel])
+                tx = median_filter(_objetivo_huecos(xs, valid, sps), 5, mode="nearest")
+                ty = median_filter(_objetivo_huecos(ys, valid, sps), 5, mode="nearest")
+                th = median_filter(_objetivo_huecos(hs, valid, sps), 9, mode="nearest")
+                peso = np.where(valid, np.where(borde, 0.3, 1.0), 0.0) + 0.03
+                dt = 1.0 / sps
+                z = np.clip(tam * bh / np.maximum(th, 1), 1.0, zmax)
+                z = np.exp(_camara_en_rango(np.log(median_filter(z, 15, mode="nearest")), peso, dt, 0.9 * suav,
+                                            0.0, math.log(zmax)))
+                cw, ch = bw / z, bh / z
+                lo_x, hi_x = cw / 2, W - cw / 2
+                # altura: el sujeto más arriba o más abajo del centro del recuadro; nunca afuera de la imagen
+                cy = _camara_en_rango(ty - (alt - 0.5) * ch, peso, dt, 0.5 * suav, ch / 2, H - ch / 2)
+                # que el sujeto no se salga del recuadro ni el recuadro de la imagen: donde pasaría, el objetivo pasa
+                # a ser la posición más cercana que sirve y pesa más; como se resuelve toda la toma junta, se
+                # anticipa y llega suave, sin correcciones de golpe
+                ox, pw = np.clip(tx, lo_x, hi_x), peso.copy()
+                cx = _camara(ox, pw, dt, 0.32 * suav)
+                for _ in range(8):
                     need = np.zeros(n)
                     for i, s in enumerate(sel):
                         if s is None:
                             continue
-                        m = 0.10 * cw[i]
-                        lo = s["x2"] + m - cw[i] / 2
-                        hi = s["x1"] - m + cw[i] / 2
+                        m = 0.08 * cw[i]
+                        x1, x2 = s["x1"], s["x2"]
+                        if borde[i]:  # solo la parte que se ve; no perseguir al que se va
+                            x1, x2 = max(x1, 0.02 * W), min(x2, 0.98 * W)
+                        lo = x2 + m - cw[i] / 2
+                        hi = x1 - m + cw[i] / 2
                         if lo > hi:
-                            need[i] = (s["x1"] + s["x2"]) / 2 - cx[i]
+                            need[i] = (x1 + x2) / 2 - cx[i]
                         elif cx[i] < lo:
                             need[i] = lo - cx[i]
                         elif cx[i] > hi:
                             need[i] = hi - cx[i]
-                    if np.abs(need).max() < 1:
+                    quiero = np.clip(cx + need, lo_x, hi_x)
+                    malo = np.abs(quiero - cx) >= 1
+                    if not malo.any():
                         break
-                    corr = gaussian_filter1d(need, max(0.5, 0.08 * sps), mode="nearest")
-                    corr = np.where(np.abs(need) > np.abs(corr), need, corr)
-                    cx = _smooth(cx + corr, max(0.5, 0.06 * sps))
-                cy = cy - (alt - 0.5) * (bh / z)
+                    ox = np.where(malo, np.clip(quiero + 0.15 * (quiero - cx), lo_x, hi_x), ox)
+                    pw = np.where(malo, np.minimum(pw * 4, 400.0), pw)
+                    cx = _camara(ox, pw, dt, 0.32 * suav)
         # anclas manuales (centro del recuadro) con una ventana suave de ~0.4 s
         an = [a for a in anclas if t0 - 1e-6 <= a["t"] < t1]
         if an:

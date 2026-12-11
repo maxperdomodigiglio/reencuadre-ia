@@ -360,7 +360,7 @@ function leerOpciones() {
     aspecto: on ? on.dataset.v : '9:16', res: $('#secRes').value, upscale: 'ia', arreglar: true,
     fps_salida: $('#secFps').value ? Number($('#secFps').value) : null, lenta: 1, encoder: 'auto',
     calidad: $('#secCal').value, audio: $('#secAudio').checked, formato: $('#secFormato').value || 'h264',
-    color: $('#secColor').checked, regular: $('#secRegular').checked,
+    color: $('#secColor').checked, regular: $('#secRegular').value,
   };
 }
 function ponerOpciones(op) {
@@ -371,7 +371,7 @@ function ponerOpciones(op) {
   $('#secCal').value = op.calidad || 'alta';
   $('#secColor').checked = op.color !== false;
   $('#secAudio').checked = op.audio !== false;
-  $('#secRegular').checked = op.regular !== false;
+  $('#secRegular').value = op.regular === false ? 'apagado' : op.regular === true || !op.regular ? 'normal' : op.regular;
 }
 $('#btnSecRender').onclick = async () => {
   const s = SQ.s;

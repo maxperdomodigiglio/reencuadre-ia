@@ -11,6 +11,11 @@ salidas/*
 proyectos/*
 !proyectos/.gitkeep
 secuencias/
+carpetas.json
+carpetas.json.tmp
+actualizacion/
+no_abrir_ventana
+logs/
 modelos/*
 !modelos/.gitkeep
 luts/*

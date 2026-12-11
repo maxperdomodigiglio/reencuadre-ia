@@ -162,7 +162,7 @@ const I18N = (() => {
     'Aplicar el color': 'Apply the color', 'Incluir audio original': 'Include original audio',
     'Mide la temperatura de la placa: si se acerca a 80 °C baja el ritmo y, si sigue subiendo, hace una pausa para que se enfríe. Así la notebook no se recalienta ni se apaga.':
       'Watches the GPU temperature: near 80 °C it slows down, and if it keeps rising it pauses to cool off, so the laptop does not overheat and shut down.',
-    'Cuidar la temperatura (frena si la GPU se recalienta)': 'Protect temperature (slows down if the GPU overheats)', 'Renderizar': 'Render',
+    'Cuidar la temperatura (frena si la GPU se recalienta)': 'Protect temperature (slows down if the GPU overheats)', 'Cuidar la temperatura': 'Protect temperature', 'Renderizar': 'Render',
     'Trabajos': 'Jobs', 'Nada en curso.': 'Nothing running.', 'Videos exportados': 'Exported videos', 'Todavía no exportaste nada.': "You haven't exported anything yet.",
     'Render en cola': 'Render queued', 'Análisis listo': 'Analysis done', 'Análisis': 'Analysis', 'Sincronizar giroscopio': 'Sync gyro',
     'en cola': 'queued', 'corriendo': 'running', 'listo': 'done', 'cancelado': 'cancelled', 'error': 'error', 'en pausa': 'paused',
@@ -191,6 +191,53 @@ const I18N = (() => {
     '⇄ Reversa': '⇄ Reverse', 'Dar vuelta la selección (R)': 'Reverse the selection (R)',
     'Cuadro de transiciones: elegí la transición general o tocá el rombo de una unión para darle la suya':
       "Transitions panel: pick the general transition, or tap a cut's diamond to give it its own",
+    'Normal: frena solo cerca del límite': 'Normal: brakes only near the limit', 'Fuerte: frena desde 80 °C (más lento)': 'Strong: brakes from 80 °C (slower)',
+    'Apagado': 'Off',
+    'Mide la temperatura de la placa. Normal: frena solo cerca del límite propio de la placa (unos grados antes de que ella misma se frene), así no se apaga y casi no pierde velocidad. Fuerte: frena desde 80 °C y con la potencia al máximo (más fresco y más lento).':
+      'Watches the graphics card temperature. Normal: brakes only near the card\'s own limit (a few degrees before it would throttle itself), so it won\'t shut down and barely loses speed. Strong: brakes from 80 °C and at full power draw (cooler and slower).',
+    // actualizar desde la app
+    'Hay una versión nueva de Retimorph': 'A new version of Retimorph is available', '⬆ Actualizar': '⬆ Update',
+    'Actualizar Retimorph': 'Update Retimorph', 'Ahora no': 'Not now', 'Página de descargas': 'Downloads page',
+    'Actualizar ahora': 'Update now', 'Actualizando Retimorph…': 'Updating Retimorph…',
+    'La app se vuelve a abrir sola en un momento. No cierres esta ventana.': "The app reopens by itself in a moment. Don't close this window.",
+    'Instalando la versión nueva…': 'Installing the new version…', 'Preparando…': 'Getting ready…',
+    'Bajando la versión nueva (git pull)…': 'Downloading the new version (git pull)…', 'Actualizando las dependencias…': 'Updating dependencies…',
+    'Instalando…': 'Installing…', 'Tenés la última versión.': 'You have the latest version.',
+    'No pude ver si hay versión nueva (¿sin internet?).': "Couldn't check for a new version (no internet?).",
+    'No pude ver si hay versión nueva (¿sin internet?)': "Couldn't check for a new version (no internet?)",
+    'No pude ver si hay versión nueva': "Couldn't check for a new version",
+    'Listo: cerrá y abrí Retimorph desde Pinokio (Stop y Start).': 'Done: close and reopen Retimorph from Pinokio (Stop and Start).',
+    'Bajá la versión nueva de la página de descargas.': 'Download the new version from the downloads page.',
+    'Hay trabajos en curso: esperá a que terminen (o cancelalos) para actualizar': 'Jobs are running: wait for them to finish (or cancel them) to update',
+    'Ya tenés la última versión': 'You already have the latest version', 'No se pudo actualizar': "Couldn't update",
+    'Tarda más de lo normal': 'Taking longer than usual',
+    'Si la app no se abre sola, abrila de nuevo desde el menú Inicio, el escritorio, Aplicaciones o Pinokio.':
+      "If the app doesn't reopen by itself, open it again from the Start menu, the desktop, Applications or Pinokio.",
+    'El archivo bajado no coincide con el publicado (huella distinta). Probá de nuevo más tarde.':
+      "The downloaded file doesn't match the published one (different checksum). Try again later.",
+    // biblioteca de clips
+    'Biblioteca de clips: agregar, analizar y ordenar en carpetas': 'Clip library: add, analyze and sort into folders',
+    '📁 Clips': '📁 Clips', '+ Carpeta': '+ Folder', '🎞 Secuencias': '🎞 Sequences', 'Todos los clips': 'All clips',
+    '📚 Todos los clips': '📚 All clips', '📄 Sin carpeta': '📄 No folder', 'Sin carpeta': 'No folder',
+    'Renombrar o borrar esta carpeta': 'Rename or delete this folder',
+    'Cada video que agregues se analiza solo (con la corrección automática); los análisis van uno detrás de otro':
+      'Every video you add is analyzed automatically (with the automatic correction); analyses run one after another',
+    'Analizar al agregar': 'Analyze on add', '+ Agregar videos': '+ Add videos',
+    'Soltá uno o varios videos acá': 'Drop one or more videos here', 'o tocá para elegirlos': 'or tap to choose them',
+    'Carpeta': 'Folder', 'Agregar todos los nuevos': 'Add all new ones', 'Ruta de un video o de una carpeta': 'Path of a video or a folder',
+    'Con una carpeta se agregan todos sus videos (sin copiarlos) en una carpeta con ese nombre.':
+      'With a folder, all its videos are added (without copying them) into a folder with that name.',
+    'Ruta del video o de la carpeta': 'Path of the video or folder', 'Agregar': 'Add', 'Mostrar': 'Show', 'Todos': 'All',
+    'Analizados': 'Analyzed', 'Buscar…': 'Search…', 'Buscar clips': 'Search clips', 'Seleccionar todo': 'Select all',
+    '⚙ Analizar': '⚙ Analyze', 'Mover a': 'Move to', 'Agregar a secuencia': 'Add to sequence', '🗑 Borrar': '🗑 Delete',
+    '📁 Mover a…': '📁 Move to…', '+ Carpeta nueva…': '+ New folder…', '🎞 A secuencia…': '🎞 To sequence…',
+    '+ Secuencia nueva': '+ New sequence', 'Seleccionar': 'Select', 'Falta el video': 'Video missing', 'En cola': 'Queued',
+    '✓ Analizado': '✓ Analyzed', 'Error': 'Error', '✓ agregado': '✓ added', 'No hay clips con ese filtro.': 'No clips match that filter.',
+    'Esos videos ya estaban en la biblioteca': 'Those videos were already in the library', 'Eso no parece un video': "That doesn't look like a video",
+    'No encuentro el video original de este clip (¿se movió o se borró?)': "I can't find this clip's original video (was it moved or deleted?)",
+    'Nombre de la carpeta nueva': 'Name of the new folder', 'Nombre de la carpeta': 'Folder name',
+    'Esos clips ya están analizados. ¿Volver a analizarlos? (se mantiene la edición)': 'Those clips are already analyzed. Analyze them again? (the edit is kept)',
+    'Poné un nombre para la carpeta': 'Give the folder a name', 'Falta el nombre': 'The name is missing',
     // secuencia: varios clips en un video final
     'Unir varios clips en un solo video final, con transiciones': 'Join several clips into one final video, with transitions',
     '🎞 Secuencia': '🎞 Sequence', 'Secuencia': 'Sequence', 'Secuencias': 'Sequences',
@@ -286,6 +333,31 @@ const I18N = (() => {
   // ---------------------------------------------------------------- textos con partes variables
   const x = (s) => tr1(s);  // traduce un pedazo (o lo deja igual)
   const P = [
+    [/^(\d+) clips?$/, (m, n) => m],
+    [/^(\d+) seleccionados?$/, (m, n) => `${n} selected`],
+    [/^⚙ Analizar los (\d+) sin analizar$/, (m, n) => `⚙ Analyze the ${n} not analyzed`],
+    [/^(\d+) análisis en cola \(van uno detrás de otro\)$/, (m, n) => `${n} analyses queued (they run one after another)`],
+    [/^Agregado: (.+)$/, (m, v) => `Added: ${v}`],
+    [/^(\d+) videos agregados$/, (m, n) => `${n} videos added`],
+    [/^No pude leer: (.+)$/, (m, v) => `Couldn't read: ${v}`],
+    [/^(\d+) clips? movidos? a (.+)$/, (m, n, c) => `${n} clip${n === '1' ? '' : 's'} moved to ${c === 'Sin carpeta' ? 'No folder' : c}`],
+    [/^Sumados (\d+) clips? a (.+)$/, (m, n, c) => `Added ${n} clip${n === '1' ? '' : 's'} to ${c}`],
+    [/^No hay videos en esa carpeta: (.+)$/, (m, v) => `No videos in that folder: ${v}`],
+    [/^¿Borrar (\d+) clips? de la biblioteca\? [\s\S]*$/, (m, n) => `Delete ${n} clip${n === '1' ? '' : 's'} from the library? Their analysis and edit are deleted. The original videos stay, except those you uploaded from the browser (they are in the entrada folder).`],
+    [/^¿Borrar la carpeta «(.+)»\? [\s\S]*$/, (m, c) => `Delete the folder «${c}»? The clips are not deleted: they move to No folder.`],
+    [/^Nuevo nombre para «(.+)» [\s\S]*$/, (m, c) => `New name for «${c}» (leave it empty and accept to delete the folder; the clips move to No folder)`],
+    [/^⬆ Actualizar a (\S+)$/, (m, v) => `⬆ Update to ${v}`],
+    [/^Retimorph (\S+) está disponible$/, (m, v) => `Retimorph ${v} is available`],
+    [/^Tenés la (\S+)\. Novedades:$/, (m, v) => `You have ${v}. What's new:`],
+    [/^Tenés la última versión \((\S+)\)$/, (m, v) => `You have the latest version (${v})`],
+    [/^Instalando la versión (\S+)…$/, (m, v) => `Installing version ${v}…`],
+    [/^Bajando el instalador de la versión (\S+)…$/, (m, v) => `Downloading the installer for version ${v}…`],
+    [/^Bajando la versión (\S+)…$/, (m, v) => `Downloading version ${v}…`],
+    [/^Instalando la versión (\S+): la app se vuelve a abrir sola\.( No cierres esta ventana\.)?$/, (m, v, x) => `Installing version ${v}: the app reopens by itself.` + (x ? " Don't close this window." : '')],
+    [/^Abriendo la versión (\S+)…( No cierres esta ventana\.)?$/, (m, v, x) => `Opening version ${v}…` + (x ? " Don't close this window." : '')],
+    [/^Reiniciando…( No cierres esta ventana\.)?$/, (m, x) => 'Restarting…' + (x ? " Don't close this window." : '')],
+    [/^La app volvió a abrir con la versión (\S+)\. Probá de nuevo o bajala de la página de descargas\.$/, (m, v) => `The app reopened with version ${v}. Try again or download it from the downloads page.`],
+    [/^Frenó por temperatura el (\d+) % del tiempo(?: \(máximo (\d+) °C\))?$/, (m, a, b) => `Slowed for temperature ${a} % of the time` + (b ? ` (max ${b} °C)` : '')],
     // secuencia
     [/^Secuencia (\S+) (\S+)$/, (m, a, r) => `Sequence ${a} ${r}`],
     [/^Clip (\d+) de (\d+) \((.+)\)$/, (m, a, b, n) => `Clip ${a} of ${b} (${n})`],
@@ -508,6 +580,8 @@ const I18N = (() => {
   // los cuadros de confirmación del navegador también
   const confirmar = window.confirm.bind(window);
   window.confirm = (m) => confirmar(idioma === 'en' ? tr(m) : m);
+  const preguntar = window.prompt.bind(window);
+  window.prompt = (m, v) => preguntar(idioma === 'en' ? tr(m) : m, v);
 
   aplicar();
   for (const b of document.querySelectorAll('#segIdioma button')) b.addEventListener('click', () => elegir(b.dataset.v));

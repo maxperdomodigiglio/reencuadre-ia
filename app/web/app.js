@@ -289,46 +289,6 @@ async function cargarProyectos() {
   if (S.p) sel.value = S.p.id;
 }
 
-async function cargarEntrada() {
-  const l = await api('/api/entrada').catch(() => []);
-  const box = $('#listaEntrada');
-  if (!l.length) { box.innerHTML = '<p class="vacio">No hay videos en la carpeta de entrada.</p>'; return; }
-  box.innerHTML = '';
-  for (const v of l) {
-    const b = document.createElement('button');
-    b.innerHTML = `<span>${esc(v.nombre)}</span><span class="sub">${v.mb} MB</span>`;
-    b.onclick = () => crearDesdeRuta(v.ruta);
-    box.appendChild(b);
-  }
-}
-
-async function crearDesdeRuta(ruta) {
-  try {
-    const p = await api('/api/proyectos/ruta', { method: 'POST', body: { ruta } });
-    await cargarProyectos();
-    await abrir(p.id);
-  } catch (e) { toast(e.message, true); }
-}
-
-function subir(file) {
-  const fd = new FormData();
-  fd.append('archivo', file);
-  const xhr = new XMLHttpRequest();
-  const prog = $('#progSubida');
-  prog.hidden = false;
-  xhr.upload.onprogress = (e) => { if (e.lengthComputable) prog.value = e.loaded / e.total; };
-  xhr.onload = async () => {
-    prog.hidden = true;
-    if (xhr.status !== 200) { let m = xhr.statusText; try { m = JSON.parse(xhr.responseText).detail; } catch (e) { /* */ } toast(m, true); return; }
-    const p = JSON.parse(xhr.responseText);
-    await cargarProyectos();
-    abrir(p.id);
-  };
-  xhr.onerror = () => { prog.hidden = true; toast('Falló la subida', true); };
-  xhr.open('POST', '/api/proyectos/subir');
-  xhr.send(fd);
-}
-
 // ------------------------------------------------------------------ abrir proyecto
 async function abrir(id, forzarCorreccion) {
   const p = await api('/api/proyectos/' + id);
@@ -697,6 +657,9 @@ ov.addEventListener('pointerup', (e) => {
 ov.addEventListener('pointerleave', () => { if (!S.drag) S.hover = null; });
 
 // ------------------------------------------------------------------ transporte y teclado
+// nivel de cuidado de la temperatura: se recuerda entre sesiones
+try { const r = localStorage.getItem('regular'); if (r) $('#selRegular').value = r; } catch (e) { /* nada */ }
+$('#selRegular').addEventListener('change', (e) => { try { localStorage.setItem('regular', e.target.value); } catch (er) { /* nada */ } });
 function playPausa() { if (reproduciendo()) detener(); else reproducir(1); }
 video.addEventListener('play', () => botonesPlay());
 video.addEventListener('pause', () => botonesPlay());
@@ -748,7 +711,7 @@ $('#btnRender').onclick = async () => {
     aspecto: S.ed.aspecto, res: $('#selRes').value, upscale: $('#selUpscale').value, arreglar: $('#chkArreglar').checked,
     fps_salida: $('#selFps').value ? Number($('#selFps').value) : null, lenta: Number($('#selLenta').value),
     encoder: $('#selEnc').value, calidad: $('#selCal').value, audio: $('#chkAudio').checked,
-    formato: $('#selFormato').value || 'h264', color: $('#chkColor').checked, regular: $('#chkRegular').checked,
+    formato: $('#selFormato').value || 'h264', color: $('#chkColor').checked, regular: $('#selRegular').value,
   };
   try {
     clearTimeout(S.guardando);
@@ -775,7 +738,8 @@ async function pollTrabajos() {
         if (j.tipo === 'analizar' && enSec && SQ.s) {
           toast('Análisis listo'); await cargarProyectos();
           SQ.s = Object.assign(await api('/api/secuencias/' + SQ.s.id), { nombre: SQ.s.nombre }); pintarSecuencia();
-        } else if (j.tipo === 'analizar' && S.p && j.proyecto === S.p.id) { toast('Análisis listo'); await cargarProyectos(); await abrir(S.p.id); }
+        } else if (j.tipo === 'analizar' && S.p && j.proyecto === S.p.id && $('#vistaInicio').hidden) { toast('Análisis listo'); await cargarProyectos(); await abrir(S.p.id); }
+        else if (j.tipo === 'analizar' && !$('#vistaInicio').hidden) cargarProyectos();
         if (j.tipo === 'sincronizar' && S.p && j.proyecto === S.p.id) {
           toast('Giroscopio sincronizado (' + j.resultado.calidad + ')');
           if (!$('#vistaCorreccion').hidden && window.cargarCorreccion) cargarCorreccion(true);
@@ -832,6 +796,7 @@ function renderTrabajos() {
       const r = j.resultado;
       extra = (j.tipo === 'secuencia' ? `<div class="sub">${r.tam[0]}x${r.tam[1]} · ${r.fps.toFixed(2)} fps · ${esc(r.formato || '')} · ${r.clips} clips · ${r.duracion} s</div>` :
         `<div class="sub">${r.tam[0]}x${r.tam[1]} · ${r.fps.toFixed(2)} fps · ${esc(r.formato || '')} · ${r.intermedios} cuadros con optical flow · ${r.encoder} · ${Math.round(r.segundos)} s</div>`) +
+        (r.regulador && r.regulador.espera_pct >= 2 ? `<div class="sub">Frenó por temperatura el ${Math.round(r.regulador.espera_pct)} % del tiempo${r.regulador.temp_max ? ' (máximo ' + r.regulador.temp_max + ' °C)' : ''}</div>` : '') +
         `<div class="fila"><a href="/salidas/${encodeURIComponent(r.nombre)}" target="_blank">Ver / descargar</a><button class="chico" data-mostrar="${esc(r.nombre)}">Mostrar en carpeta</button></div>`;
     }
     const corre = j.estado === 'corriendo';
@@ -895,16 +860,10 @@ $('#btnBorrar').onclick = async () => {
     await cargarProyectos(); mostrar('vistaInicio'); $('#btnBorrar').hidden = true; $('#btnCorreccion').hidden = true;
   } catch (e) { toast(e.message, true); }
 };
-$('#btnNuevo').onclick = () => { video.pause(); mostrar('vistaInicio'); cargarEntrada(); };
+$('#btnNuevo').onclick = () => { video.pause(); if (typeof detener === 'function') detener(); abrirBiblioteca(); };
 $('#btnCorreccion').onclick = () => { if (S.p) { video.pause(); mostrarCorreccion(); } };
 $('#btnReanalizar').onclick = () => { if (S.p) { video.pause(); mostrarCorreccion(); } };
 $('#selProyecto').onchange = (e) => { if (e.target.value) { video.pause(); abrir(e.target.value).catch((er) => toast(er.message, true)); } };
-$('#formRuta').onsubmit = (e) => { e.preventDefault(); const r = $('#inpRuta').value.trim(); if (r) crearDesdeRuta(r); };
-const zona = $('#zonaSoltar');
-$('#inpArchivo').onchange = (e) => { if (e.target.files[0]) subir(e.target.files[0]); };
-zona.addEventListener('dragover', (e) => { e.preventDefault(); zona.classList.add('encima'); });
-zona.addEventListener('dragleave', () => zona.classList.remove('encima'));
-zona.addEventListener('drop', (e) => { e.preventDefault(); zona.classList.remove('encima'); if (e.dataTransfer.files[0]) subir(e.dataTransfer.files[0]); });
 window.addEventListener('resize', () => { ajustarVertical(); dibujarTimeline(); });
 window.addEventListener('hashchange', () => {
   const id = location.hash.slice(1);

@@ -14,8 +14,9 @@
     <select id="selProyecto" title="Proyectos"></select>
     <button id="btnBorrar" class="chico" title="Borrar este proyecto (no borra tu video original)" hidden>🗑</button>
     <button id="btnCorreccion" class="chico" title="Lente, giroscopio y relación de aspecto" hidden>⚙ Corrección</button>
-    <button id="btnNuevo" class="primario">+ Abrir video</button>
+    <button id="btnNuevo" class="primario" title="Biblioteca de clips: agregar, analizar y ordenar en carpetas">📁 Clips</button>
     <button id="btnSecuencia" title="Unir varios clips en un solo video final, con transiciones">🎞 Secuencia</button>
+    <button id="btnActualizar" class="btn-act" hidden title="Hay una versión nueva de Retimorph">⬆ Actualizar</button>
     <div class="espacio"></div>
     <button id="btnRed" class="chico" title="Abrir el programa desde el iPad o el celular, dentro de tu red" hidden>📱 iPad</button>
     <div class="seg idioma" id="segIdioma" role="radiogroup" title="Idioma / Language" translate="no">
@@ -24,6 +25,17 @@
     <span id="chipGpu" class="chip">…</span>
   </header>
 
+  <dialog id="dlgAct" class="dlg">
+    <h3 id="actTit">Actualizar Retimorph</h3>
+    <p class="sub" id="actSub"></p>
+    <ul id="actNotas" class="act-notas"></ul>
+    <div id="actProg" hidden><div class="prog-barra"><i id="actBarra" style="width:0%"></i></div><p class="sub" id="actTexto"></p></div>
+    <p class="aviso" id="actError" hidden></p>
+    <div class="fila-btn"><button id="actCerrar">Ahora no</button><a id="actPagina" class="boton" target="_blank" hidden>Página de descargas</a>
+      <button id="actYa" class="primario">Actualizar ahora</button></div>
+  </dialog>
+  <div id="actVelo" class="act-velo" hidden><div><div class="giro"></div><b id="actVeloTit">Actualizando Retimorph…</b>
+    <p class="sub" id="actVeloTxt">La app se vuelve a abrir sola en un momento. No cierres esta ventana.</p></div></div>
   <dialog id="dlgRed" class="dlg">
     <h3>Abrir desde el iPad o el celular</h3>
     <p class="sub">Mientras el programa esté abierto en esta PC, lo podés usar desde otro dispositivo conectado a la
@@ -45,38 +57,80 @@
   <main>
     <!-- Inicio / abrir video -->
     <section id="vistaInicio" class="vista">
-      <div class="tarjeta inicio">
-        <div class="marca-inicio" translate="no">
-          <div class="nombre">RETIMORPH</div>
-          <div class="lema">ADVANCED VIDEO PROCESSING</div>
-          <div class="lema2">Reframe. Reshape. Retiming.</div>
-          <div class="lema3">FPV • Gyro Stabilization • Optical Flow • Color • Lens Correction</div>
-        </div>
-        <h1>Optical flow, seguimiento, estabilización y color</h1>
-        <p class="sub">Abrí un video: si trae giroscopio (GoPro, DJI O4…) la app lo detecta para estabilizar; también podés
-          sumar un blackbox. Corregís el lente, separa las tomas, reconoce a los sujetos, elegís a quién seguir,
-          hacés el color y renderizás en 9:16 (o 4:5, 1:1) con cámaras lentas suaves, en 4K y hasta ProRes.</p>
-        <div class="abrir">
-          <h2>1 · Videos en la carpeta <code>entrada</code></h2>
-          <p class="sub">Copiá tus videos ahí (en Pinokio: menú <b>Carpeta de entrada</b>) y aparecen acá.</p>
-          <div id="listaEntrada" class="lista-entrada"><p class="vacio">No hay videos en la carpeta de entrada.</p></div>
-          <h2>2 · O pegá la ruta del archivo</h2>
-          <form id="formRuta" class="fila-form">
-            <input id="inpRuta" type="text" placeholder="C:\Users\vos\Videos\mi_video.mov" aria-label="Ruta del video">
-            <button class="primario" type="submit">Abrir</button>
-          </form>
-          <h2>3 · O subilo desde el navegador</h2>
-          <label class="soltar" id="zonaSoltar">
-            <input id="inpArchivo" type="file" accept="video/*" hidden>
-            <span>Soltá un video acá o tocá para elegir</span>
-            <progress id="progSubida" max="1" value="0" hidden></progress>
-          </label>
-        </div>
-        <div class="abrir">
-          <h2>🎞 Secuencias: varios clips en un solo video</h2>
-          <p class="sub">Juntá proyectos ya editados uno detrás de otro, con cortes o transiciones, y exportalos como un único video.</p>
+      <div class="bib">
+        <aside class="bib-lado">
+          <div class="marca-inicio marca-chica" translate="no">
+            <div class="nombre">RETIMORPH</div>
+            <div class="lema">ADVANCED VIDEO PROCESSING</div>
+          </div>
+          <div class="bib-tit">Clips</div>
+          <div id="bibCarpetas" class="bib-carpetas"></div>
+          <button id="btnNuevaCarpeta" class="chico">+ Carpeta</button>
+          <div class="bib-tit">🎞 Secuencias</div>
           <div id="listaSecuencias" class="lista-entrada"></div>
           <button id="btnNuevaSec" class="chico">+ Nueva secuencia</button>
+        </aside>
+        <div class="bib-main">
+          <div class="bib-cab">
+            <h1 id="bibTitulo">Todos los clips</h1>
+            <span id="bibCuenta" class="sub"></span>
+            <span class="espacio"></span>
+            <button id="btnCarpetaAcc" class="chico" hidden title="Renombrar o borrar esta carpeta">⋯</button>
+            <label class="check" title="Cada video que agregues se analiza solo (con la corrección automática); los análisis van uno detrás de otro">
+              <input type="checkbox" id="chkAutoAnalizar" checked> Analizar al agregar</label>
+            <button id="btnAgregarVideos" class="primario">+ Agregar videos</button>
+          </div>
+          <div id="bibAgregar" class="bib-agregar" hidden>
+            <label class="soltar" id="zonaSoltar">
+              <input id="inpArchivo" type="file" accept="video/*" multiple hidden>
+              <span><b>Soltá uno o varios videos acá</b> o tocá para elegirlos</span>
+              <progress id="progSubida" max="1" value="0" hidden></progress>
+            </label>
+            <div class="bib-agr-cols">
+              <div>
+                <h3>Carpeta <code>entrada</code></h3>
+                <p class="sub mini">Copiá tus videos ahí (en Pinokio: menú <b>Carpeta de entrada</b>) y aparecen acá.</p>
+                <div id="listaEntrada" class="lista-entrada"><p class="vacio">No hay videos en la carpeta de entrada.</p></div>
+                <button id="btnEntradaTodos" class="chico" hidden>Agregar todos los nuevos</button>
+              </div>
+              <div>
+                <h3>Ruta de un video o de una carpeta</h3>
+                <p class="sub mini">Con una carpeta se agregan todos sus videos (sin copiarlos) en una carpeta con ese nombre.</p>
+                <form id="formRuta" class="fila-form">
+                  <input id="inpRuta" type="text" placeholder="C:\Users\vos\Videos\viaje" aria-label="Ruta del video o de la carpeta">
+                  <button class="primario" type="submit">Agregar</button>
+                </form>
+              </div>
+            </div>
+          </div>
+          <div id="bibSubidas" class="bib-subidas"></div>
+          <div class="bib-filtros">
+            <div class="seg" id="bibFiltro" role="radiogroup" aria-label="Mostrar">
+              <button data-v="todos" class="on">Todos</button><button data-v="sin">Sin analizar</button><button data-v="listos">Analizados</button>
+            </div>
+            <input id="bibBuscar" type="search" placeholder="Buscar…" aria-label="Buscar clips">
+            <span class="espacio"></span>
+            <button id="btnAnalizarPend" class="chico" hidden></button>
+            <button id="btnSelTodo" class="chico">Seleccionar todo</button>
+          </div>
+          <div id="bibBarra" class="bib-barra" hidden>
+            <b id="bibSelN"></b>
+            <button id="bibAnalizar" class="chico">⚙ Analizar</button>
+            <label class="sr" for="bibMover">Mover a</label>
+            <select id="bibMover" class="chico"></select>
+            <label class="sr" for="bibASec">Agregar a secuencia</label>
+            <select id="bibASec" class="chico"></select>
+            <button id="bibBorrar" class="chico peligro">🗑 Borrar</button>
+            <span class="espacio"></span>
+            <button id="bibDesel" class="chico">✕</button>
+          </div>
+          <div id="bibGrilla" class="bib-grilla"></div>
+          <div id="bibVacio" class="bib-vacio" hidden>
+            <h2>Optical flow, seguimiento, estabilización y color</h2>
+            <p class="sub">Agregá tus videos: si traen giroscopio (GoPro, DJI O4…) la app lo detecta para estabilizar; también
+              podés sumar un blackbox. Corregís el lente, separa las tomas, reconoce a los sujetos, elegís a quién seguir,
+              hacés el color y renderizás en 9:16 (o 4:5, 1:1) con cámaras lentas suaves, en 4K y hasta ProRes.</p>
+          </div>
         </div>
       </div>
     </section>
@@ -390,7 +444,8 @@
             <select id="selCal"><option value="maxima">Máxima</option><option value="alta" selected>Alta</option><option value="liviana">Liviana</option></select></label>
           <label class="check"><input type="checkbox" id="chkColor" checked> Aplicar el color</label>
           <label class="check"><input type="checkbox" id="chkAudio" checked> Incluir audio original <span id="lblAudio" class="sub"></span></label>
-          <label class="check" title="Mide la temperatura de la placa: si se acerca a 80 °C baja el ritmo y, si sigue subiendo, hace una pausa para que se enfríe. Así la notebook no se recalienta ni se apaga."><input type="checkbox" id="chkRegular" checked> Cuidar la temperatura (frena si la GPU se recalienta)</label>
+          <label title="Mide la temperatura de la placa. Normal: frena solo cerca del límite propio de la placa (unos grados antes de que ella misma se frene), así no se apaga y casi no pierde velocidad. Fuerte: frena desde 80 °C y con la potencia al máximo (más fresco y más lento).">Cuidar la temperatura
+            <select id="selRegular"><option value="normal" selected>Normal: frena solo cerca del límite</option><option value="fuerte">Fuerte: frena desde 80 °C (más lento)</option><option value="apagado">Apagado</option></select></label>
           <button id="btnRender" class="primario grande">Renderizar</button>
         </div>
 
@@ -460,7 +515,8 @@
               <select id="secCal"><option value="maxima">Máxima</option><option value="alta" selected>Alta</option><option value="liviana">Liviana</option></select></label>
             <label class="check"><input type="checkbox" id="secColor" checked> Aplicar el color</label>
             <label class="check"><input type="checkbox" id="secAudio" checked> Incluir audio original</label>
-            <label class="check" title="Mide la temperatura de la placa: si se acerca a 80 °C baja el ritmo y, si sigue subiendo, hace una pausa para que se enfríe."><input type="checkbox" id="secRegular" checked> Cuidar la temperatura (frena si la GPU se recalienta)</label>
+            <label title="Mide la temperatura de la placa. Normal: frena solo cerca del límite propio de la placa (unos grados antes de que ella misma se frene), así no se apaga y casi no pierde velocidad. Fuerte: frena desde 80 °C y con la potencia al máximo (más fresco y más lento).">Cuidar la temperatura
+            <select id="secRegular"><option value="normal" selected>Normal: frena solo cerca del límite</option><option value="fuerte">Fuerte: frena desde 80 °C (más lento)</option><option value="apagado">Apagado</option></select></label>
             <button id="btnSecRender" class="primario grande">Renderizar secuencia</button>
             <p class="sub mini">Los clips que no cambiaron desde el último render de la secuencia no se vuelven a renderizar.</p>
             <div id="secTrab" class="lista-trab"></div>
@@ -501,5 +557,7 @@
   <script src="montaje.js"></script>
   <script src="red.js"></script>
   <script src="secuencia.js"></script>
+  <script src="biblioteca.js"></script>
+  <script src="actualizar.js"></script>
 </body>
 </html>

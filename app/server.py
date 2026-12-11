@@ -20,13 +20,13 @@ APP = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.dirname(APP)
 sys.path.insert(0, APP)
 
-from fastapi import Body, FastAPI, File, HTTPException, Request, UploadFile  # noqa: E402
+from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile  # noqa: E402
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 
 import numpy as np  # noqa: E402
 
-from motor import analisis, color, correccion, encuadre, ffm, geometria, giro, gpu, lente, modelos, render, secuencia, tiempo  # noqa: E402
+from motor import actualizar, analisis, color, correccion, encuadre, ffm, geometria, giro, gpu, lente, modelos, render, secuencia, tiempo  # noqa: E402
 
 # Windows: sin ventana propia (app instalada) Windows nos pasaría a "modo eficiencia" y todo iría más lento
 ffm.sin_ahorro()
@@ -57,7 +57,7 @@ _limpiar_salidas()
 
 EXT_VIDEO = (".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mts", ".m2ts", ".webm", ".lrv", ".insv")
 EXT_SALIDA = (".mp4", ".mov")
-VERSION = "1.7.0"
+VERSION = "1.8.0"
 DETECCION = 2  # versión de la detección de giroscopio/lente (al subirla se re-detecta en proyectos viejos)
 N_LUT = 41
 
@@ -386,47 +386,204 @@ def guardar_preferencias(datos: dict = Body(...)):
     return {"idioma": _idioma()}
 
 
-@app.get("/api/entrada")
-def listar_entrada():
-    out = []
-    for f in sorted(os.listdir(ENTRADA)):
-        if f.lower().endswith(EXT_VIDEO):
-            fp = os.path.join(ENTRADA, f)
-            out.append({"nombre": f, "ruta": fp, "mb": round(os.path.getsize(fp) / 2 ** 20, 1)})
-    return out
-
-
-@app.get("/api/proyectos")
-def listar():
+def _todos_proyectos():
     out = []
     for pid in os.listdir(PROY):
         f = os.path.join(PROY, pid, "proyecto.json")
         if os.path.exists(f):
             try:
                 with open(f, encoding="utf-8") as fh:
-                    p = json.load(fh)
-                out.append({"id": p["id"], "nombre": p["nombre"], "estado": p["estado"], "creado": p["creado"],
-                            "duracion": p["info"]["duracion"]})
+                    out.append(json.load(fh))
             except Exception:
                 pass
+    return out
+
+
+@app.get("/api/entrada")
+def listar_entrada():
+    ya = {os.path.normcase(os.path.abspath(p["fuente"])): p["id"] for p in _todos_proyectos()}
+    out = []
+    for f in sorted(os.listdir(ENTRADA)):
+        if f.lower().endswith(EXT_VIDEO):
+            fp = os.path.join(ENTRADA, f)
+            out.append({"nombre": f, "ruta": fp, "mb": round(os.path.getsize(fp) / 2 ** 20, 1),
+                        "proyecto": ya.get(os.path.normcase(os.path.abspath(fp)))})
+    return out
+
+
+@app.get("/api/proyectos")
+def listar():
+    out = []
+    for p in _todos_proyectos():
+        inf = p["info"]
+        out.append({"id": p["id"], "nombre": p["nombre"], "estado": p["estado"], "creado": p["creado"],
+                    "duracion": inf["duracion"], "carpeta": p.get("carpeta") or "", "ancho": inf.get("ancho"),
+                    "alto": inf.get("alto"), "fps": inf.get("fps"), "giro": bool(p.get("giro")),
+                    "falta": not os.path.exists(p["fuente"])})
     return sorted(out, key=lambda x: -x["creado"])
+
+
+# ------------------------------------------------------------------ biblioteca: carpetas de clips
+CARPETAS = os.path.join(RAIZ, "carpetas.json")
+
+
+def _carpetas_guardadas():
+    try:
+        with open(CARPETAS, encoding="utf-8") as fh:
+            return [str(c) for c in json.load(fh) if str(c).strip()]
+    except Exception:
+        return []
+
+
+def _guardar_carpetas(lista):
+    lista = sorted({c.strip()[:60] for c in lista if c and c.strip()}, key=str.lower)
+    with _guardar_lock:
+        with open(CARPETAS + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump(lista, fh, ensure_ascii=False)
+        os.replace(CARPETAS + ".tmp", CARPETAS)
+    return lista
+
+
+def _nombre_carpeta(c):
+    return re.sub(r"\s+", " ", str(c or "")).strip()[:60]
+
+
+@app.get("/api/carpetas")
+def listar_carpetas():
+    usadas = {p.get("carpeta") for p in _todos_proyectos() if p.get("carpeta")}
+    return sorted(set(_carpetas_guardadas()) | usadas, key=str.lower)
+
+
+@app.post("/api/carpetas")
+def crear_carpeta(datos: dict = Body(...)):
+    c = _nombre_carpeta(datos.get("nombre"))
+    if not c:
+        raise HTTPException(400, "Poné un nombre para la carpeta")
+    return _guardar_carpetas(_carpetas_guardadas() + [c])
+
+
+@app.put("/api/carpetas")
+def renombrar_carpeta(datos: dict = Body(...)):
+    viejo, nuevo = _nombre_carpeta(datos.get("viejo")), _nombre_carpeta(datos.get("nuevo"))
+    if not viejo or not nuevo:
+        raise HTTPException(400, "Falta el nombre")
+    for p in _todos_proyectos():
+        if p.get("carpeta") == viejo:
+            p["carpeta"] = nuevo
+            _guardar(p)
+    return _guardar_carpetas([nuevo if c == viejo else c for c in _carpetas_guardadas()] + [nuevo])
+
+
+@app.delete("/api/carpetas")
+def borrar_carpeta(nombre: str):
+    """Borra la carpeta, no los clips: quedan en 'Sin carpeta'."""
+    c = _nombre_carpeta(nombre)
+    for p in _todos_proyectos():
+        if p.get("carpeta") == c:
+            p["carpeta"] = ""
+            _guardar(p)
+    return _guardar_carpetas([x for x in _carpetas_guardadas() if x != c])
+
+
+@app.post("/api/proyectos/mover")
+def mover_proyectos(datos: dict = Body(...)):
+    c = _nombre_carpeta(datos.get("carpeta"))
+    n = 0
+    for pid in datos.get("ids") or []:
+        try:
+            p = _leer(pid)
+        except HTTPException:
+            continue
+        p["carpeta"] = c
+        _guardar(p)
+        n += 1
+    if c:
+        _guardar_carpetas(_carpetas_guardadas() + [c])
+    return {"movidos": n}
+
+
+@app.post("/api/proyectos/analizar")
+def analizar_varios(datos: dict = Body(...)):
+    """Pone en cola el análisis de varios clips (uno detrás de otro, con la corrección que tenga cada uno)."""
+    out = []
+    for pid in datos.get("ids") or []:
+        try:
+            p = _leer(pid)
+        except HTTPException:
+            continue
+        if p["estado"] == "listo" and not datos.get("rehacer"):
+            continue
+        out.append(analizar(pid))
+    return out
+
+
+@app.get("/api/proyectos/{pid}/portada.jpg")
+def portada(pid: str):
+    """Miniatura para la biblioteca (un cuadro al 10 % del clip, 320 px), guardada para no decodificar cada vez."""
+    p = _leer(pid)
+    f = os.path.join(_pdir(pid), "portada.jpg")
+    if not os.path.exists(f):
+        inf = p["info"]
+        aw = 320
+        ah = int(round(aw * inf["alto"] / inf["ancho"] / 2)) * 2
+        t = min(max(0.0, inf["duracion"] * 0.1), max(0.0, inf["duracion"] - 0.2))
+        try:
+            b = next(ffm.leer(p["fuente"], aw, ah, "bgr24", inicio=t or None, cuadros=1))
+        except StopIteration:
+            raise HTTPException(404, "No hay cuadro")
+        except Exception as e:
+            raise HTTPException(404, "No pude leer el video: %s" % e)
+        import cv2
+        ok, buf = cv2.imencode(".jpg", np.frombuffer(b, np.uint8).reshape(ah, aw, 3), [cv2.IMWRITE_JPEG_QUALITY, 82])
+        if not ok:
+            raise HTTPException(500)
+        with open(f + ".tmp", "wb") as fh:
+            fh.write(buf.tobytes())
+        os.replace(f + ".tmp", f)
+    return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "max-age=3600"})
+
+
+def _importar(ruta, carpeta):
+    p = _nuevo_proyecto(os.path.abspath(ruta), os.path.basename(ruta), False)
+    if carpeta:
+        p["carpeta"] = carpeta
+        _guardar(p)
+        _guardar_carpetas(_carpetas_guardadas() + [carpeta])
+    return p
 
 
 @app.post("/api/proyectos/ruta")
 async def crear_desde_ruta(req: Request):
+    """Un video, o una carpeta entera (todos sus videos, sin subcarpetas: van a una carpeta con ese nombre)."""
     body = await req.json()
     ruta = (body.get("ruta") or "").strip().strip('"').strip("'")
+    carpeta = _nombre_carpeta(body.get("carpeta"))
+    if ruta and os.path.isdir(ruta):
+        videos = sorted(f for f in os.listdir(ruta) if f.lower().endswith(EXT_VIDEO) and not f.startswith("."))
+        if not videos:
+            raise HTTPException(400, "No hay videos en esa carpeta: %s" % ruta)
+        carpeta = carpeta or _nombre_carpeta(os.path.basename(os.path.normpath(ruta)))
+        ya = {os.path.normcase(os.path.abspath(p["fuente"])) for p in _todos_proyectos()}
+        hechos, errores = [], []
+        for f in videos:
+            fp = os.path.join(ruta, f)
+            if os.path.normcase(os.path.abspath(fp)) in ya:
+                continue
+            try:
+                hechos.append(_importar(fp, carpeta))
+            except Exception as e:
+                errores.append("%s: %s" % (f, e))
+        return {"varios": hechos, "errores": errores, "carpeta": carpeta}
     if not ruta or not os.path.isfile(ruta):
         raise HTTPException(400, "No encuentro ese archivo: %s" % ruta)
     try:
-        p = _nuevo_proyecto(os.path.abspath(ruta), os.path.basename(ruta), False)
+        return _importar(ruta, carpeta)
     except Exception as e:
         raise HTTPException(400, "No pude leer el video: %s" % e)
-    return p
 
 
 @app.post("/api/proyectos/subir")
-async def crear_desde_subida(archivo: UploadFile = File(...)):
+async def crear_desde_subida(archivo: UploadFile = File(...), carpeta: str = Form("")):
     nombre = os.path.basename(archivo.filename or "video.mp4")
     pid_tmp = uuid.uuid4().hex[:8]
     dst = os.path.join(ENTRADA, "%s_%s" % (pid_tmp, nombre))
@@ -437,10 +594,16 @@ async def crear_desde_subida(archivo: UploadFile = File(...)):
                 break
             fh.write(b)
     try:
-        return _nuevo_proyecto(dst, nombre, True)
+        p = _nuevo_proyecto(dst, nombre, True)
     except Exception as e:
         os.remove(dst)
         raise HTTPException(400, "No pude leer el video: %s" % e)
+    c = _nombre_carpeta(carpeta)
+    if c:
+        p["carpeta"] = c
+        _guardar(p)
+        _guardar_carpetas(_carpetas_guardadas() + [c])
+    return p
 
 
 @app.get("/api/proyectos/{pid}")
@@ -1334,6 +1497,90 @@ def mostrar(nombre: str, request: Request):
     return {"ok": True}
 
 
+# ------------------------------------------------------------------ actualizar desde la app
+ACT = {"estado": "sin_datos", "actual": VERSION, "ultima": None, "hay": False, "notas": None, "error": None,
+       "avance": 0.0, "texto": "", "t": 0.0, "tipo": actualizar.tipo_instalacion(RAIZ), "pagina": actualizar.PAGINA}
+_act_lock = threading.Lock()
+
+
+def _buscar_actualizacion(forzar=False):
+    if not forzar and time.time() - ACT["t"] < 6 * 3600:
+        return
+    try:
+        info = actualizar.consultar()
+        ACT.update(info=info, ultima=info.get("version"), notas=info.get("notas"), t=time.time(), error=None,
+                   hay=actualizar.numero(info.get("version")) > actualizar.numero(VERSION))
+        if ACT["estado"] in ("sin_datos", "sin_conexion"):
+            ACT["estado"] = "listo"
+    except Exception as e:
+        ACT.update(t=time.time() - 5.5 * 3600, error=str(e)[:200])  # sin internet: se vuelve a probar en media hora
+        if ACT["estado"] == "sin_datos":
+            ACT["estado"] = "sin_conexion"
+
+
+def _act_publico():
+    return {k: v for k, v in ACT.items() if k != "info"}
+
+
+@app.get("/api/actualizacion")
+def ver_actualizacion(buscar: int = 0):
+    if buscar:
+        _buscar_actualizacion(True)
+    return _act_publico()
+
+
+def _hacer_actualizacion():
+    def aviso(txt):
+        ACT["texto"] = txt
+
+    def avance(f):
+        ACT["avance"] = round(f, 3)
+
+    try:
+        info = ACT.get("info") or {}
+        tipo = ACT["tipo"]
+        if tipo == "git":
+            actualizar.actualizar_git(RAIZ, aviso)
+            if os.name == "nt":  # Pinokio en Windows: el servidor lo maneja Pinokio
+                ACT.update(estado="reiniciar_pinokio", texto="Listo: cerrá y abrí Retimorph desde Pinokio (Stop y Start).")
+                return
+            ACT.update(estado="reiniciando", texto="Reiniciando…")
+            time.sleep(1.5)
+            os.execv(sys.executable, [sys.executable] + sys.argv)
+        elif tipo == "windows":
+            exe = actualizar.preparar_windows(RAIZ, info, aviso, avance)
+            ACT.update(estado="reiniciando", texto="Instalando la versión %s: la app se vuelve a abrir sola." % info.get("version"))
+            if not os.environ.get("REENCUADRE_LANZADOR"):
+                actualizar.instalar_windows_sin_lanzador(exe, RAIZ)
+            time.sleep(1.5)
+            os._exit(0)  # el lanzador ve que se cerró, corre el instalador y vuelve a abrir el servidor
+        elif tipo == "mac":
+            actualizar.instalar_mac(RAIZ, info, aviso, avance)
+            ACT.update(estado="reiniciando", texto="Abriendo la versión %s…" % info.get("version"))
+            time.sleep(1.0)
+            os._exit(0)
+        else:
+            ACT.update(estado="manual", texto="Bajá la versión nueva de la página de descargas.")
+    except Exception as e:
+        ACT.update(estado="error", error=str(e)[:500], texto="")
+
+
+@app.post("/api/actualizar")
+def hacer_actualizacion():
+    with _act_lock:
+        if ACT["estado"] in ("bajando", "reiniciando"):
+            return _act_publico()
+        if any(j["estado"] in ("en cola", "corriendo") for j in TRABAJOS.values()):
+            raise HTTPException(409, "Hay trabajos en curso: esperá a que terminen (o cancelalos) para actualizar")
+        if not ACT.get("info"):
+            _buscar_actualizacion(True)
+        if not ACT.get("hay"):
+            raise HTTPException(409, "Ya tenés la última versión")
+        ACT.update(estado="bajando", avance=0.0, error=None, texto="Preparando…")
+        threading.Thread(target=_hacer_actualizacion, daemon=True, name="actualizar").start()
+        return _act_publico()
+
+
 app.mount("/", StaticFiles(directory=os.path.join(APP, "web"), html=True), name="web")
 
 
@@ -1354,6 +1601,8 @@ if __name__ == "__main__":
         threading.Thread(target=_autoapagar, args=(max(60, int(os.environ["REENCUADRE_AUTOAPAGAR"])),), daemon=True).start()
     port = int(os.environ.get("PORT") or _puerto_libre())
     PUERTO[0] = port
+    if os.environ.get("REENCUADRE_SIN_ACTUALIZAR") != "1":
+        threading.Thread(target=lambda: (time.sleep(8), _buscar_actualizacion()), daemon=True).start()
     g = modelos.info_gpu()
     print("Retimorph %s — GPU: %s — torch %s" % (VERSION, g.get("nombre") or "no (CPU, va a ser lento)", g.get("torch", "?")), flush=True)
     if g.get("motivo"):

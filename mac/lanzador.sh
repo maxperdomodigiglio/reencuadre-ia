@@ -77,6 +77,11 @@ for p in range(7870, 7920):
 fi
 
 URL="http://127.0.0.1:$PUERTO/"
+# después de actualizar desde la app: la ventana que estaba abierta se recarga sola, no hace falta otra
+if [ -f "$RAIZ/no_abrir_ventana" ]; then
+  rm -f "$RAIZ/no_abrir_ventana"
+  exit 0
+fi
 CHROME="/Applications/Google Chrome.app"
 if [ -d "$CHROME" ]; then
   /usr/bin/open -na "$CHROME" --args --app="$URL" --user-data-dir="$RAIZ/perfil-ventana" --no-first-run --no-default-browser-check

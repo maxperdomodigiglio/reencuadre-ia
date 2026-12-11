@@ -54,7 +54,7 @@ su propia ventana y al cerrarla se apaga. Tus videos van en **Documentos\Retimor
 Como el instalador no está firmado, Windows puede mostrar "Windows protegió tu PC": *Más información* → *Ejecutar de
 todas formas*. El instalador es NSIS (`windows/reencuadre-ia.nsi`): lo compila GitHub Actions al publicar una versión
 (`git tag vX.Y.Z`, o a mano en Actions → *Instalador de Windows* → *Run workflow*), o en Linux/Windows con
-`makensis -DVERSION=1.7.0 -DUV=ruta/a/uv.exe windows/reencuadre-ia.nsi`.
+`makensis -DVERSION=1.8.0 -DUV=ruta/a/uv.exe windows/reencuadre-ia.nsi`.
 
 ### Usarlo desde el iPad o el celular (misma red)
 
@@ -83,8 +83,14 @@ Sin Pinokio ni instalador: `python -m venv env`, activar, `pip install -r requir
 
 ## 2. Cómo se usa
 
-1. **Abrir un video**: copialo a la **Carpeta de entrada** (menú de Pinokio) y tocalo en la lista, pegá la ruta del
-   archivo (`C:\Users\vos\Videos\toma.mov`) o subilo desde el navegador.
+1. **Biblioteca de clips** (la pantalla de inicio, botón **📁 Clips** arriba): **+ Agregar videos** sube varios a la
+   vez (o soltalos en cualquier lugar de la pantalla), los toma de la **Carpeta de entrada** o de una ruta: la de un
+   video (`C:\Users\vos\Videos\toma.mov`) o la de una **carpeta**, que suma todos sus videos sin copiarlos en una
+   carpeta de la biblioteca con ese nombre. Con *Analizar al agregar* cada video se analiza solo (uno detrás de otro,
+   con la corrección automática) y la tarjeta muestra el avance. Las **carpetas** de la izquierda ordenan los clips
+   (arrastrá tarjetas encima para moverlas); el círculo de cada tarjeta selecciona varios para **Analizar**, **Mover
+   a** una carpeta, mandarlos **A secuencia** o **Borrar** (borra el análisis y la edición, no el video original). Un
+   toque en la tarjeta abre el clip. Arriba se filtra por *Sin analizar* / *Analizados* y se busca por nombre.
 2. **Corrección** (antes de analizar; la vista previa muestra un cuadro corregido y podés compararlo con el original):
    - **Giroscopio y estabilización**: si el video trae giroscopio aparece *Giroscopio encontrado*. Si no, **Subir
      archivo de giroscopio** (blackbox, `.gcsv`, `.csv` o un video con giroscopio). Tocá **Sincronizar** (o analizá
@@ -146,10 +152,12 @@ Sin Pinokio ni instalador: `python -m venv env`, activar, `pip install -r requir
      renderizar. Cada filtro cambia solo lo creativo; tu exposición y tu balance se mantienen.
 5. **Exportar**: formato de archivo, resolución 1080 o 4K, optical flow, fps, cámara lenta, encoder y calidad →
    **Renderizar**. Los videos quedan en **Videos exportados**. Un trabajo en curso se puede **Pausar** y **Seguir**
-   (la PC descansa y no se pierde nada). Con *Cuidar la temperatura*, si la placa llega a 6 °C sobre su objetivo
-   (unos 86 °C en una notebook) hace una **pausa para enfriar** hasta que baja unos 14 °C (como mucho 4 minutos) y
-   sigue más despacio; avisa si la notebook está a batería. Cada parte terminada queda anotada en el registro
-   (`logs/servidor.log`) con su velocidad y temperatura.
+   (la PC descansa y no se pierde nada). **Cuidar la temperatura**: *Normal* (lo de siempre) frena solo cerca del
+   límite propio de la placa: el tope queda entre 80 y 87 °C según lo que informe la placa, y si lo pasa por 5 °C hace
+   una **pausa para enfriar** corta. Ni el uso al 100 % ni la potencia al máximo frenan (mientras renderiza es lo
+   normal). *Fuerte* es más conservador (frena desde 80 °C y con la potencia al máximo) y *Apagado* no frena. Avisa si
+   la notebook está a batería. Cada parte terminada queda anotada en el registro (`logs/servidor.log`) con su
+   velocidad, la temperatura y el tope; al terminar, el trabajo dice qué parte del tiempo frenó.
 6. **Secuencia** (varios clips en un video): **🎞 Secuencia** arriba (o *+ Nueva secuencia* en el inicio).
    **Agregar clips** suma proyectos al final (el mismo puede ir más de una vez); arrastrá las tarjetas o usá ◀ ▶ para
    ordenarlas, **✎ Editar** abre el clip en el editor y ✕ lo saca. Entre dos clips hay un botón con la transición:
@@ -158,6 +166,16 @@ Sin Pinokio ni instalador: `python -m venv env`, activar, `pip install -r requir
    secuencia** renderiza cada clip con su propia edición y las opciones de la secuencia (formato, 9:16 / 4:5 / 1:1 /
    16:9, 1080 o 4K, fps, calidad) y los une; los clips que no cambiaron desde el último render no se vuelven a
    hacer. Si son todos cortes y los clips coinciden en fps, se unen sin recodificar.
+
+7. **Actualizar**: cuando hay una versión nueva aparece **⬆ Actualizar a …** arriba, con las novedades. *Actualizar
+   ahora* la baja y la instala sola (instalador de Windows y app de Mac: se cierra y vuelve a abrir en la misma
+   ventana; Pinokio: `git pull` y, en Windows, reiniciá desde Pinokio). Tocando el chip de la GPU (donde dice la
+   versión) se busca a mano. Solo se lee `version.json` de la página de descargas; no se manda nada de la PC.
+
+**Seguimiento**: el recorrido del recuadro se calcula como el de un camarógrafo, con toda la toma a la vista: sin
+tirones (penaliza la aceleración), empieza a moverse antes si el sujeto va a salir del recuadro y llega
+desacelerando a los bordes de la imagen. Si el sujeto sale de cuadro y vuelve, el recuadro se queda donde lo perdió
+y recién al final va, suave, hacia donde reaparece (sin ir al centro ni alejarse con el zoom).
 
 **Atajos**: espacio = reproducir/pausar · J / K / L = reproducir al revés / parar / reproducir · R = dar vuelta la selección · ← → = cuadro a cuadro (Shift = de a 10) · Inicio/Fin = corte anterior/siguiente ·
 I / O = inicio/fin de la selección en el cursor · Supr = borrar · S = cortar · Ctrl+C / V / D = copiar / pegar / duplicar ·
@@ -174,7 +192,7 @@ Ctrl+Z = deshacer · + / − o Ctrl + rueda = zoom · Esc = quitar la selección
 | Curva de velocidad | Rampas de velocidad dibujadas en la línea de tiempo; RIFE genera los cuadros intermedios. Se exporta sin audio. |
 | 60 / 120 fps | Genera cuadros intermedios para subir los fps (por ejemplo 30 → 60). |
 | Cámara lenta x2 / x4 | Alarga todo el video generando cuadros intermedios (sin audio). |
-| 4K · IA / Rápido | Real-ESRGAN sobre el recorte (más nítido) o escalado bicúbico. |
+| 4K · IA / Rápido | Real-ESRGAN sobre el recorte (más nítido) o escalado bicúbico. La IA se usa solo si hay que agrandar ~2x o más (de una fuente 4K a 4K vertical alcanza con bicúbico). |
 | Aplicar el color | Desmarcado exporta sin la corrección de color (por ejemplo para hacer el color en otro programa). |
 
 ### Cómo se procesa cada cuadro
@@ -214,19 +232,24 @@ reencuadre-ia/
 ├── app/
 │   ├── server.py              ← servidor local (FastAPI) y trabajos en segundo plano
 │   ├── datos/lentes.json.gz   ← base de perfiles de lentes (CC0)
-│   ├── motor/                 ← análisis, encuadre, tiempo, RIFE, Real-ESRGAN, render, secuencia,
+│   ├── motor/                 ← análisis, encuadre, tiempo, RIFE, Real-ESRGAN, render, secuencia, actualizar,
 │   │                            giro (sincronización y estabilización), lente, geometria, color
 │   └── web/                   ← editor (HTML + JS + WebGL, sin dependencias)
 ├── entrada/      ← poné acá tus videos            (no se sube a GitHub)
 ├── salidas/      ← videos exportados              (no se sube a GitHub)
 ├── proyectos/    ← análisis y ediciones           (no se sube a GitHub)
 ├── secuencias/   ← secuencias y sus clips ya renderizados (no se sube a GitHub)
+├── carpetas.json ← carpetas de la biblioteca de clips   (no se sube a GitHub)
 ├── luts/         ← tus LUTs .cube                 (no se sube a GitHub)
 └── modelos/      ← YOLO, RIFE y Real-ESRGAN       (no se sube a GitHub)
 ```
 
 ## 7. Problemas comunes
 
+- **El render va lento**: mirá en `logs/servidor.log` la línea de cada parte: *regulando al N %* o muchas *pausas
+  para enfriar* indican que frenó por temperatura (probá *Cuidar la temperatura: Normal* o mejorá la ventilación);
+  *esperando al encoder N %* indica que el cuello de botella es la codificación (H.264/H.265 con la placa es lo más
+  rápido; ProRes usa el procesador).
 - **Dice "Sin GPU"**: en el menú, **Reset** y después **Instalar** de nuevo (reinstala PyTorch con CUDA).
 - **DJI (O4 Pro, Avata, Osmo)**: guardan la orientación de la cámara como cuaterniones en lugar del giroscopio
   crudo; la app los usa igual (dice "Orientación de la cámara encontrada").
