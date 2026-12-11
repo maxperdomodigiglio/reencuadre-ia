@@ -45,7 +45,8 @@ fi
 
 # --- ¿ya está corriendo?
 PUERTO="$(cat "$LOGS/puerto.txt" 2>/dev/null)"
-vivo() { [ -n "$PUERTO" ] && /usr/bin/curl -s -m 2 -o /dev/null "http://127.0.0.1:$PUERTO/api/sistema"; }
+# cualquier respuesta cuenta (mientras renderiza puede tardar: se le dan unos segundos)
+vivo() { [ -n "$PUERTO" ] && /usr/bin/curl -s -m 6 -o /dev/null "http://127.0.0.1:$PUERTO/api/vivo"; }
 
 if ! vivo; then
   PUERTO="$("$PY" -c "
@@ -68,6 +69,9 @@ for p in range(7870, 7920):
   for i in $(seq 1 120); do
     vivo && break
     if ! kill -0 "$(cat "$LOGS/servidor.pid")" 2>/dev/null; then
+      # ya había otra copia abierta (el servidor sale avisando su puerto): se usa esa
+      OTRO="$(tail -n 5 "$LOGS/servidor.log" | grep -o 'YA_ABIERTO [0-9]*' | tail -1 | cut -d' ' -f2)"
+      if [ -n "$OTRO" ]; then PUERTO="$OTRO"; echo "$PUERTO" > "$LOGS/puerto.txt"; break; fi
       aviso "El servidor no arrancó. Mirá el archivo de registro en: $LOGS/servidor.log. Si el problema sigue, borrá la carpeta env dentro de $RAIZ y abrí la app de nuevo para reinstalar."
       /usr/bin/open -R "$LOGS/servidor.log"
       exit 1

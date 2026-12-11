@@ -2,6 +2,7 @@
 
 Abrí la URL que muestra la terminal (Pinokio la abre con "Abrir Retimorph").
 """
+import atexit
 import ipaddress
 import json
 import os
@@ -26,7 +27,7 @@ from fastapi.staticfiles import StaticFiles  # noqa: E402
 
 import numpy as np  # noqa: E402
 
-from motor import actualizar, analisis, color, correccion, encuadre, ffm, geometria, giro, gpu, lente, modelos, render, secuencia, tiempo  # noqa: E402
+from motor import actualizar, analisis, instancias, color, correccion, encuadre, ffm, geometria, giro, gpu, lente, modelos, render, secuencia, tiempo  # noqa: E402
 
 # Windows: sin ventana propia (app instalada) Windows nos pasaría a "modo eficiencia" y todo iría más lento
 ffm.sin_ahorro()
@@ -57,7 +58,7 @@ _limpiar_salidas()
 
 EXT_VIDEO = (".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mts", ".m2ts", ".webm", ".lrv", ".insv")
 EXT_SALIDA = (".mp4", ".mov")
-VERSION = "1.8.3"
+VERSION = "1.8.4"
 # versión del motor de render: entra en la firma de las partes ya renderizadas (para retomar un render cortado). Se
 # cambia solo cuando cambia cómo sale el video; así actualizar la app no tira lo que ya estaba hecho. (1.8.2: el
 # optical flow a escala de salida cambia apenas los cuadros intermedios; no alcanza para tirar partes hechas.)
@@ -653,10 +654,13 @@ def descartar_render(pid: str):
     """Borra lo hecho de un render cortado (las partes) y el aviso de "Retomar"."""
     if _render_activo(pid):
         raise HTTPException(409, "Hay un render de este proyecto en curso")
+    if render.en_uso(_partes_render(pid)):
+        raise HTTPException(409, "Ese render se está haciendo en otra ventana de Retimorph: detenelo primero")
     shutil.rmtree(_partes_render(pid), ignore_errors=True)
     p = _leer(pid)
     p.pop("render_pendiente", None)
     _guardar(p)
+    _renders_cache["t"] = 0.0
     return {"ok": True}
 
 
@@ -1114,6 +1118,7 @@ async def renderizar(pid: str, req: Request):
     p = _leer(pid)
     if p["estado"] != "listo":
         raise HTTPException(409, "Primero analizá el video")
+    _renders_cache["t"] = 0.0
     return _publico(_nuevo_trabajo("render", pid, op))
 
 
@@ -1585,6 +1590,110 @@ def hacer_actualizacion():
         return _act_publico()
 
 
+# ------------------------------------------------------------------ renders reales (también de otra copia) y apagar
+_renders_cache = {"t": 0.0, "v": None}
+
+
+def _render_de_otro(partes):
+    info = render.en_uso(partes)
+    if info and info.get("pid") != os.getpid():
+        return info
+    return None
+
+
+@app.get("/api/renders")
+def renders_reales():
+    """Lo que de verdad está pasando con los renders, mirando el disco: los que hace otra copia de Retimorph
+    (aunque esta ventana no los haya lanzado) y los que quedaron a medias (para retomarlos desde cualquier lado)."""
+    if time.time() - _renders_cache["t"] < 1.5 and _renders_cache["v"] is not None:
+        return _renders_cache["v"]
+    activos = {j["proyecto"] for j in TRABAJOS.values() if j["estado"] in ("en cola", "corriendo")}
+    externos, cortados = [], []
+    for p in _todos_proyectos():
+        pid = p["id"]
+        partes = _partes_render(pid)
+        if not os.path.isdir(partes):
+            continue
+        otro = _render_de_otro(partes)
+        if otro:
+            externos.append({"proyecto": pid, "nombre": p["nombre"], "progreso": otro.get("progreso", 0.0),
+                             "texto": otro.get("texto", ""), "pid": otro.get("pid")})
+            continue
+        rp = p.get("render_pendiente")
+        if rp and pid not in activos:
+            av = render.avance(partes)
+            if av and av.get("fraccion", 0) > 0:
+                cortados.append({"proyecto": pid, "nombre": p["nombre"], "avance": av, "op": rp.get("op") or {},
+                                 "edicion_cambiada": _huella(p["edicion"]) != rp.get("ed")})
+    if os.path.isdir(SECS):
+        for sid in os.listdir(SECS):
+            d = os.path.join(SECS, sid, "partes")
+            if not os.path.isdir(d):
+                continue
+            for clip in os.listdir(d):
+                otro = _render_de_otro(os.path.join(d, clip))
+                if otro:
+                    try:
+                        nom = _leer_sec(sid).get("nombre", "Secuencia")
+                    except HTTPException:
+                        nom = "Secuencia"
+                    externos.append({"proyecto": "sec:" + sid, "nombre": nom, "progreso": otro.get("progreso", 0.0),
+                                     "texto": otro.get("texto", ""), "pid": otro.get("pid"), "secuencia": True})
+    v = {"externos": externos, "cortados": cortados, "copias": len(instancias.listar(RAIZ))}
+    _renders_cache.update(t=time.time(), v=v)
+    return v
+
+
+@app.post("/api/renders/detener")
+def detener_render_externo(datos: dict = Body(...)):
+    """Detiene un render que está haciendo otra copia de Retimorph (las partes hechas quedan para retomarlo)."""
+    pid = str(datos.get("proyecto") or "")
+    if pid.startswith("sec:"):
+        d = os.path.join(_sdir(pid[4:]), "partes")
+        carpetas = [os.path.join(d, x) for x in os.listdir(d)] if os.path.isdir(d) else []
+    else:
+        _leer(pid)
+        carpetas = [_partes_render(pid)]
+    n = 0
+    for c in carpetas:
+        if render.en_uso(c):
+            render.pedir_parar(c)
+            n += 1
+    _renders_cache["t"] = 0.0
+    if not n:
+        raise HTTPException(409, "Ese render ya no está corriendo")
+    return {"ok": True}
+
+
+@app.post("/api/copias/cerrar_otras")
+def cerrar_otras_copias():
+    """Apaga las otras copias de Retimorph abiertas (las que quedaron de antes); esta sigue."""
+    n = instancias.apagar_otros(RAIZ)
+    _renders_cache["t"] = 0.0
+    return {"cerradas": n}
+
+
+@app.post("/api/apagar")
+def apagar():
+    """Cerrar Retimorph: corta los trabajos (las partes hechas quedan para retomar), apaga las demás copias y se
+    apaga. El lanzador de Windows, al ver el código 4, cierra también la ventana."""
+    def chau():
+        time.sleep(0.4)
+        for j in TRABAJOS.values():
+            if j["estado"] in ("en cola", "corriendo"):
+                j["_cancel"].set()
+                if getattr(j["_cancel"], "pausa", None) is not None:
+                    j["_cancel"].pausa.clear()
+        t0 = time.time()
+        while time.time() - t0 < 8 and any(j["estado"] == "corriendo" for j in TRABAJOS.values()):
+            time.sleep(0.2)
+        instancias.apagar_otros(RAIZ)
+        instancias.quitar(RAIZ)
+        os._exit(4)
+    threading.Thread(target=chau, daemon=True).start()
+    return {"ok": True}
+
+
 @app.get("/api/vivo")
 def vivo():
     """Para el lanzador: contesta enseguida aunque haya un render corriendo."""
@@ -1611,6 +1720,14 @@ if __name__ == "__main__":
         threading.Thread(target=_autoapagar, args=(max(60, int(os.environ["REENCUADRE_AUTOAPAGAR"])),), daemon=True).start()
     port = int(os.environ.get("PORT") or _puerto_libre())
     PUERTO[0] = port
+    # una sola copia por instalación: si ya hay una abierta, avisa dónde y sale (código 3; el lanzador abre esa)
+    otras = [e for e in instancias.listar(RAIZ) if e["pid"] != os.getpid()]
+    if otras and os.environ.get("REENCUADRE_OTRA_COPIA") != "1":
+        print("Retimorph ya está abierto en http://127.0.0.1:%d" % otras[-1]["puerto"], flush=True)
+        print("YA_ABIERTO %d" % otras[-1]["puerto"], flush=True)
+        sys.exit(3)
+    instancias.registrar(RAIZ, port, VERSION)
+    atexit.register(instancias.quitar, RAIZ)
     if os.environ.get("REENCUADRE_SIN_ACTUALIZAR") != "1":
         threading.Thread(target=lambda: (time.sleep(8), _buscar_actualizacion()), daemon=True).start()
     g = modelos.info_gpu()

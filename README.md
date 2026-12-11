@@ -54,7 +54,7 @@ su propia ventana y al cerrarla se apaga. Tus videos van en **Documentos\Retimor
 Como el instalador no está firmado, Windows puede mostrar "Windows protegió tu PC": *Más información* → *Ejecutar de
 todas formas*. El instalador es NSIS (`windows/reencuadre-ia.nsi`): lo compila GitHub Actions al publicar una versión
 (`git tag vX.Y.Z`, o a mano en Actions → *Instalador de Windows* → *Run workflow*), o en Linux/Windows con
-`makensis -DVERSION=1.8.3 -DUV=ruta/a/uv.exe windows/reencuadre-ia.nsi`.
+`makensis -DVERSION=1.8.4 -DUV=ruta/a/uv.exe windows/reencuadre-ia.nsi`.
 
 ### Usarlo desde el iPad o el celular (misma red)
 
@@ -168,6 +168,14 @@ Sin Pinokio ni instalador: `python -m venv env`, activar, `pip install -r requir
    16:9, 1080 o 4K, fps, calidad) y los une; los clips que no cambiaron desde el último render no se vuelven a
    hacer. Si son todos cortes y los clips coinciden en fps, se unen sin recodificar.
 
+**Cerrar**: cerrar la ventana de Retimorph (o el botón **⏻** arriba a la derecha) apaga **todos** sus procesos,
+también copias que hayan quedado abiertas, con sus FFmpeg. Si hay un render en curso pregunta antes; lo ya renderizado
+queda y se retoma después. Retimorph abre una sola copia por instalación: si lo abrís de nuevo mientras renderiza,
+espera a que conteste y abre otra ventana de la misma copia en vez de arrancar otra.
+**Trabajos** (pestaña Exportar) muestra los renders reales, mirando el disco: los de esta ventana, los que esté
+haciendo otra copia (con su avance y **Detener**), los que quedaron a medias en cualquier proyecto (**Retomar** /
+**Descartar**) y un aviso con **Cerrar las otras copias** si hay más de una abierta. Un render no arranca si otra
+copia ya está haciendo ese mismo render.
 7. **Actualizar**: cuando hay una versión nueva aparece **⬆ Actualizar a …** arriba, con las novedades. *Actualizar
    ahora* la baja y la instala sola (instalador de Windows y app de Mac: se cierra y vuelve a abrir en la misma
    ventana; Pinokio: `git pull` y, en Windows, reiniciá desde Pinokio). Tocando el chip de la GPU (donde dice la

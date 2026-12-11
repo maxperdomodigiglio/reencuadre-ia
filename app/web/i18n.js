@@ -216,6 +216,21 @@ const I18N = (() => {
       "If the app doesn't reopen by itself, open it again from the Start menu, the desktop, Applications or Pinokio.",
     'El archivo bajado no coincide con el publicado (huella distinta). Probá de nuevo más tarde.':
       "The downloaded file doesn't match the published one (different checksum). Try again later.",
+    // cerrar Retimorph y renders reales
+    'Cerrar Retimorph: apaga todo (también las copias que hayan quedado abiertas). Un render en curso se corta y después se puede retomar.':
+      'Close Retimorph: shuts everything down (including copies left open). A running render stops and can be resumed later.',
+    'Retimorph se cerró': 'Retimorph is closed', 'Se apagaron todos sus procesos. Ya podés cerrar esta ventana.': 'All its processes were shut down. You can close this window now.',
+    'Si hacen el mismo render a la vez la placa trabaja el doble y el video sale roto.': 'If they do the same render at once the card works twice as hard and the video comes out broken.',
+    'Cerrar las otras copias': 'Close the other copies', 'en otra ventana de Retimorph': 'in another Retimorph window', 'Detener': 'Stop',
+    'Render a medias': 'Half-done render', 'Pedido de detener enviado': 'Stop request sent', 'Se cerró 1 copia': '1 copy closed',
+    '¿Detener ese render? Lo ya hecho queda guardado y después podés retomarlo.': 'Stop that render? What is done stays saved and you can resume it later.',
+    'Hay un trabajo en curso: si cerrás se corta (lo ya renderizado queda y después podés retomarlo). ¿Cerrar Retimorph?':
+      'A job is running: closing stops it (what is rendered stays and you can resume later). Close Retimorph?',
+    '¿Cerrar Retimorph? Se apagan todos sus procesos.': 'Close Retimorph? All its processes will shut down.',
+    'Ese render ya no está corriendo': "That render isn't running anymore",
+    'Ese render se está haciendo en otra ventana de Retimorph: detenelo primero': 'That render is running in another Retimorph window: stop it first',
+    'Este render ya se está haciendo en otra ventana de Retimorph. Cerrá las copias de más (o reiniciá la PC), abrí Retimorph una sola vez y tocá Retomar.':
+      'This render is already running in another Retimorph window. Close the extra copies (or restart the PC), open Retimorph once and tap Resume.',
     // biblioteca de clips
     'Biblioteca de clips: agregar, analizar y ordenar en carpetas': 'Clip library: add, analyze and sort into folders',
     '📁 Clips': '📁 Clips', '+ Carpeta': '+ Folder', '🎞 Secuencias': '🎞 Sequences', 'Todos los clips': 'All clips',
@@ -334,6 +349,8 @@ const I18N = (() => {
   // ---------------------------------------------------------------- textos con partes variables
   const x = (s) => tr1(s);  // traduce un pedazo (o lo deja igual)
   const P = [
+    [/^Hay (\d+) copias de Retimorph abiertas$/, (m, n) => `${n} copies of Retimorph are open`],
+    [/^Se cerraron (\d+) copias$/, (m, n) => `${n} copies closed`],
     [/^(\d+) clips?$/, (m, n) => m],
     [/^(\d+) seleccionados?$/, (m, n) => `${n} selected`],
     [/^⚙ Analizar los (\d+) sin analizar$/, (m, n) => `⚙ Analyze the ${n} not analyzed`],

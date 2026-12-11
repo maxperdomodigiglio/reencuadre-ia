@@ -82,10 +82,72 @@ def tomado(puerto):
             return True
 
 
+SERVIDORES = os.path.join(LOGS, "servidores")
+
+
+def copias():
+    """Servidores de Retimorph de esta instalación que siguen vivos: [(pid, puerto)] (los anota cada servidor)."""
+    out = []
+    try:
+        import psutil
+    except Exception:
+        return out
+    try:
+        nombres = os.listdir(SERVIDORES)
+    except OSError:
+        return out
+    for n in nombres:
+        if not n.endswith(".json"):
+            continue
+        try:
+            import json
+            e = json.load(open(os.path.join(SERVIDORES, n), encoding="utf-8"))
+            if abs(psutil.Process(int(e["pid"])).create_time() - float(e["creado"])) < 2.0:
+                out.append((int(e["pid"]), int(e["puerto"])))
+        except Exception:
+            continue
+    return out
+
+
+def apagar_todo(srv=None):
+    """Cerrar Retimorph = apagar todas sus copias (con sus FFmpeg), no solo la de esta ventana."""
+    pids = [p for p, _ in copias()]
+    if srv is not None and srv.poll() is None:
+        pids.append(srv.pid)
+    for pid in set(pids):
+        subprocess.call(["taskkill", "/PID", str(pid), "/T", "/F"], creationflags=SIN_CONSOLA,
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def cerrar_ventanas():
+    """Cierra las ventanas de Retimorph (Edge con el perfil propio de la app; no toca el Edge de siempre)."""
+    try:
+        import psutil
+        for p in psutil.process_iter(["name", "cmdline"]):
+            try:
+                if (p.info["name"] or "").lower() == "msedge.exe" and any(PERFIL.lower() in (a or "").lower()
+                                                                         for a in (p.info["cmdline"] or [])):
+                    p.kill()
+            except Exception:
+                continue
+    except Exception:
+        pass
+
+
 def ya_abierto(f_puerto, cartel):
     """Dirección del servidor que ya está abierto, si hay uno. Mientras renderiza puede tardar en contestar: si su
     puerto sigue tomado se le dan hasta ~25 s antes de decidir que no está (así no se abre un segundo servidor que
     haga el mismo render a la vez)."""
+    vivos = copias()
+    if vivos:  # anotado y vivo: es ese, aunque tarde en contestar
+        url = "http://127.0.0.1:%d" % vivos[-1][1]
+        t0 = time.time()
+        while time.time() - t0 < 40:
+            if responde(url, espera=4):
+                return url
+            cartel.texto("Retimorph ya está abierto y ocupado: esperando que conteste… %d s" % int(time.time() - t0))
+            time.sleep(1)
+        return url
     try:
         viejo = int(open(f_puerto).read().strip())
     except Exception:
@@ -228,13 +290,18 @@ def main():
                                 stderr=subprocess.STDOUT, creationflags=SIN_CONSOLA)
 
     srv = arrancar()
-    estado = {"srv": srv}
+    estado = {"srv": srv, "abierta": False}
     fin = threading.Event()
 
     def vigilar():
-        """Si el servidor se cierra para actualizarse, instala y lo vuelve a arrancar (la ventana sigue abierta)."""
+        """Si el servidor se cierra para actualizarse, instala y lo vuelve a arrancar (la ventana sigue abierta). Si
+        se cerró con el botón ⏻ (código 4), cierra también las ventanas."""
         while not fin.is_set():
             if estado["srv"].poll() is not None:
+                if estado["srv"].returncode == 4:
+                    apagar_todo()
+                    cerrar_ventanas()
+                    return
                 if instalar_pendiente() and not fin.is_set():
                     log.write("\n==== %s actualizado\n" % time.strftime("%Y-%m-%d %H:%M:%S"))
                     log.flush()
@@ -246,6 +313,13 @@ def main():
     try:
         t0 = time.time()
         while not responde(url):
+            if srv.poll() is not None and srv.returncode == 3:  # ya había otra copia abierta: se usa esa
+                vivos = copias()
+                cartel.cerrar()
+                log.close()
+                if vivos:
+                    abrir_ventana("http://127.0.0.1:%d" % vivos[-1][1])
+                return
             if srv.poll() is not None:
                 cartel.cerrar()
                 log.close()
@@ -260,6 +334,7 @@ def main():
             time.sleep(0.4)
         with open(f_puerto, "w") as fh:
             fh.write(str(port))
+        estado["abierta"] = True
         cartel.cerrar()
         threading.Thread(target=vigilar, daemon=True).start()
         ventana = abrir_ventana(url)
@@ -282,15 +357,19 @@ def main():
                 estado["srv"].wait()
     finally:
         fin.set()
+        if estado["abierta"]:
+            try:
+                os.remove(f_puerto)
+            except Exception:
+                pass
+            apagar_todo(estado["srv"])  # cerrar la (última) ventana apaga todas las copias, no solo esta
+        elif estado["srv"].poll() is None:  # no llegó a abrir: solo el servidor de este intento
+            subprocess.call(["taskkill", "/PID", str(estado["srv"].pid), "/T", "/F"], creationflags=SIN_CONSOLA,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
-            os.remove(f_puerto)
+            log.close()
         except Exception:
             pass
-        srv = estado["srv"]
-        if srv.poll() is None:
-            subprocess.call(["taskkill", "/PID", str(srv.pid), "/T", "/F"], creationflags=SIN_CONSOLA,
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        log.close()
 
 
 if __name__ == "__main__":

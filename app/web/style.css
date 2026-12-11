@@ -381,3 +381,8 @@ body.pest-color #vertical { height: min(58vh, 560px); }
 .bib-info .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bib-vacio { background: var(--bg2); border: 1px solid var(--borde); border-radius: var(--radio); padding: 18px 20px; }
 .bib-vacio h2 { margin: 0 0 6px; font-size: 18px; }
+
+.btn-apagar { font-size: 16px; padding: 4px 10px; color: var(--sub); }
+.btn-apagar:hover { color: #fff; background: #7a2626; border-color: #a33; }
+.trab.otra { border-left: 3px solid var(--amarillo); }
+.trab.copias { border-left: 3px solid #a33; }

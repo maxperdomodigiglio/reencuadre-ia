@@ -17,6 +17,7 @@
     <button id="btnNuevo" class="primario" title="Biblioteca de clips: agregar, analizar y ordenar en carpetas">📁 Clips</button>
     <button id="btnSecuencia" title="Unir varios clips en un solo video final, con transiciones">🎞 Secuencia</button>
     <button id="btnActualizar" class="btn-act" hidden title="Hay una versión nueva de Retimorph">⬆ Actualizar</button>
+    <button id="btnApagar" class="btn-apagar" title="Cerrar Retimorph: apaga todo (también las copias que hayan quedado abiertas). Un render en curso se corta y después se puede retomar.">⏻</button>
     <div class="espacio"></div>
     <button id="btnRed" class="chico" title="Abrir el programa desde el iPad o el celular, dentro de tu red" hidden>📱 iPad</button>
     <div class="seg idioma" id="segIdioma" role="radiogroup" title="Idioma / Language" translate="no">
@@ -34,6 +35,8 @@
     <div class="fila-btn"><button id="actCerrar">Ahora no</button><a id="actPagina" class="boton" target="_blank" hidden>Página de descargas</a>
       <button id="actYa" class="primario">Actualizar ahora</button></div>
   </dialog>
+  <div id="apagadoVelo" class="act-velo" hidden><div><b>Retimorph se cerró</b>
+    <p class="sub">Se apagaron todos sus procesos. Ya podés cerrar esta ventana.</p></div></div>
   <div id="actVelo" class="act-velo" hidden><div><div class="giro"></div><b id="actVeloTit">Actualizando Retimorph…</b>
     <p class="sub" id="actVeloTxt">La app se vuelve a abrir sola en un momento. No cierres esta ventana.</p></div></div>
   <dialog id="dlgRed" class="dlg">

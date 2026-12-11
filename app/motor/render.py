@@ -494,35 +494,98 @@ class LectorFuente:
         self.ad = None
 
 
-class _Candado:
-    """Marca "en_uso" en la carpeta de partes, renovada cada 10 s desde otro hilo (también durante las pausas para
-    enfriar). Si al empezar hay una renovada hace menos de 45 s, otra copia de Retimorph está haciendo este mismo
-    render: se avisa en vez de pisarle las partes. Si quedó de un corte (apagón, se cerró), ya está vieja y se ignora."""
+CANDADO_VIEJO = 45  # segundos sin renovar: el candado quedó de un corte y ya no vale
 
-    VIEJO = 45
+
+def _hora_proceso(pid):
+    try:
+        import psutil
+        return psutil.Process(int(pid)).create_time()
+    except Exception:
+        return None
+
+
+def _proceso_vivo(d):
+    """El proceso que puso el candado sigue corriendo (y no es otro que reusó el número). Sin psutil, se confía en
+    la hora del archivo."""
+    import importlib.util
+    if importlib.util.find_spec("psutil") is None:
+        return True
+    if not d.get("pid"):
+        return True
+    h = _hora_proceso(d["pid"])
+    return h is not None and (not d.get("creado") or abs(h - float(d["creado"])) < 2.0)
+
+
+def en_uso(partes):
+    """Si alguna copia de Retimorph está haciendo el render de esa carpeta de partes: {pid, progreso, texto}; si no,
+    None. Lo lee la lista de renders (también los de otra ventana). Un candado de un proceso que ya no existe (se
+    cerró de golpe, apagón) no cuenta."""
+    f = os.path.join(partes, "en_uso")
+    try:
+        if time.time() - os.path.getmtime(f) >= CANDADO_VIEJO:
+            return None
+        with open(f, encoding="utf-8") as fh:
+            txt = fh.read()
+    except OSError:
+        return None
+    try:
+        d = json.loads(txt)
+        d = d if isinstance(d, dict) else {"pid": int(txt)}
+    except Exception:
+        d = {"pid": None, "progreso": 0.0, "texto": ""}
+    return d if _proceso_vivo(d) else None
+
+
+def pedir_parar(partes):
+    """Le pide al render de esa carpeta (sea de esta copia o de otra) que se detenga; las partes hechas quedan."""
+    with open(os.path.join(partes, "parar"), "w") as fh:
+        fh.write(str(time.time()))
+
+
+class _Candado:
+    """Marca "en_uso" en la carpeta de partes, renovada cada 5 s desde otro hilo (también durante las pausas para
+    enfriar) con el avance del render. Si al empezar hay una renovada hace menos de 45 s, otra copia de Retimorph
+    está haciendo este mismo render: se avisa en vez de pisarle las partes. Si quedó de un corte (apagón, se cerró),
+    ya está vieja y se ignora."""
+
+    VIEJO = CANDADO_VIEJO
 
     def __init__(self, partes):
         import threading
         os.makedirs(partes, exist_ok=True)
         self.f = os.path.join(partes, "en_uso")
+        self.f_parar = os.path.join(partes, "parar")
+        if en_uso(partes):
+            raise RuntimeError("Este render ya se está haciendo en otra ventana de Retimorph. Cerrá las copias de "
+                               "más (o reiniciá la PC), abrí Retimorph una sola vez y tocá Retomar.")
         try:
-            if time.time() - os.path.getmtime(self.f) < self.VIEJO:
-                raise RuntimeError("Este render ya se está haciendo en otra ventana de Retimorph. Cerrá las copias de "
-                                   "más (o reiniciá la PC), abrí Retimorph una sola vez y tocá Retomar.")
+            os.remove(self.f_parar)  # un pedido de parar viejo no corta este render
         except OSError:
             pass
-        with open(self.f, "w") as fh:
-            fh.write(str(os.getpid()))
+        self.info = {"pid": os.getpid(), "creado": _hora_proceso(os.getpid()), "progreso": 0.0, "texto": "Empezando…"}
+        self._escribir()
         self.fin = threading.Event()
         self.h = threading.Thread(target=self._latir, daemon=True, name="candado")
         self.h.start()
 
+    def _escribir(self):
+        try:
+            with open(self.f, "w", encoding="utf-8") as fh:
+                json.dump(self.info, fh, ensure_ascii=False)
+        except OSError:
+            pass
+
     def _latir(self):
-        while not self.fin.wait(10):
-            try:
-                os.utime(self.f, None)
-            except OSError:
-                pass
+        while not self.fin.wait(5):
+            self._escribir()
+
+    def avance(self, f, texto):
+        self.info["progreso"] = round(float(f), 4)
+        self.info["texto"] = texto
+
+    def parar_pedido(self):
+        return os.path.exists(self.f_parar)
 
     def soltar(self):
         if self.fin.is_set():
@@ -577,7 +640,7 @@ def _preparar_partes(partes, firma, total, P, ext):
     est = _leer_estado(partes)
     nuevo = not est or est.get("firma") != firma
     for x in os.listdir(partes):
-        if x == "en_uso":  # el candado de este mismo render
+        if x in ("en_uso", "parar"):  # el candado de este mismo render
             continue
         if nuevo or ".tmp" in x:
             try:
@@ -661,6 +724,12 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
         partes = os.path.splitext(salida)[0] + "_partes"
     firma = _firma(firma_extra, src, inf, ana, len(muestras), edicion, op, enc, fmt, ow, oh, str(fps_out), total, P)
     candado = _Candado(partes)  # antes de tocar las partes: si otra copia está en este mismo render, no se pisa
+    progreso_ui = progreso
+
+    def progreso(f, texto):  # noqa: F811 — también queda en el candado (la lista de renders de otra ventana lo ve)
+        candado.avance(f, texto)
+        progreso_ui(f, texto)
+
     try:
         est, hechas = _preparar_partes(partes, firma, total, P, ext)
     except BaseException:
@@ -871,6 +940,8 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
             reg.paso()
             if k % 10 == 0:
                 if cancel.is_set():
+                    raise Cancelado()
+                if candado.parar_pedido():  # lo pidieron desde otra ventana o desde la lista de renders
                     raise Cancelado()
                 el = time.time() - t0
                 rap = (k - k0 + 1) / max(el, 1e-6)

@@ -664,6 +664,22 @@ try {  // "normal" y "fuerte" eran de la 1.8.0/1.8.1: pasan a "seguro"
   else if (r) localStorage.setItem('regular', 'seguro');
 } catch (e) { /* nada */ }
 $('#selRegular').addEventListener('change', (e) => { try { localStorage.setItem('regular', e.target.value); } catch (er) { /* nada */ } });
+// cerrar Retimorph (⏻): apaga todo, también las copias que hayan quedado abiertas
+$('#btnApagar').onclick = async () => {
+  const corriendo = (S.trabajos || []).some((j) => j.estado === 'corriendo' || j.estado === 'en cola');
+  if (!confirm(corriendo ? 'Hay un trabajo en curso: si cerrás se corta (lo ya renderizado queda y después podés retomarlo). ¿Cerrar Retimorph?'
+    : '¿Cerrar Retimorph? Se apagan todos sus procesos.')) return;
+  S.cerrando = true;
+  try { await api('/api/apagar', { method: 'POST' }); } catch (e) { /* ya se estaba cerrando */ }
+  clearTimeout(pollT);
+  $('#apagadoVelo').hidden = false;
+  setTimeout(() => { try { window.close(); } catch (e) { /* nada */ } }, 1200);
+};
+// cerrar la ventana con un render en curso lo corta: se pregunta antes
+window.addEventListener('beforeunload', (e) => {
+  if (S.cerrando) return;
+  if ((S.trabajos || []).some((j) => j.estado === 'corriendo' || j.estado === 'en cola')) { e.preventDefault(); e.returnValue = ''; }
+});
 function playPausa() { if (reproduciendo()) detener(); else reproducir(1); }
 video.addEventListener('play', () => botonesPlay());
 video.addEventListener('pause', () => botonesPlay());
@@ -735,6 +751,9 @@ async function pollTrabajos() {
     const antes = Object.fromEntries(S.trabajos.map((j) => [j.id, j.estado]));
     S.trabajos = await api('/api/trabajos');
     activos = S.trabajos.some((j) => j.estado === 'corriendo' || j.estado === 'en cola');
+    // lo que pasa de verdad con los renders (también los de otra copia de Retimorph y los que quedaron a medias)
+    S.renders = await api('/api/renders').catch(() => S.renders || null);
+    if (S.renders && S.renders.externos.length) activos = true;
     marcarPestanaExportar();
     for (const j of S.trabajos) {
       if (antes[j.id] && antes[j.id] !== j.estado && j.estado === 'listo') {
@@ -766,29 +785,56 @@ async function actualizarPendiente() {
   } catch (e) { /* nada */ }
   renderTrabajos();
 }
-function tarjetaPendiente() {
-  // render cortado (apagón, cancelar o error): lo hecho quedó guardado en partes y se puede seguir
-  const rp = S.p && S.p.render_pendiente;
-  if (!rp || !rp.avance) return null;
-  const activo = S.trabajos.some((j) => j.tipo === 'render' && j.proyecto === S.p.id && (j.estado === 'corriendo' || j.estado === 'en cola'));
-  if (activo) return null;
-  const op = rp.op || {};
-  const pct = Math.round(100 * rp.avance.fraccion);
-  const d = document.createElement('div');
-  d.className = 'trab pendiente';
-  const aviso = rp.edicion_cambiada ? 'Cambiaste la edición después: si retomás, empieza de cero con la edición nueva.' :
-    'Se cortó antes de terminar. Retomar sigue desde donde quedó.';
-  d.innerHTML = `<div class="fila"><b>Render a medias ${esc(op.aspecto || '')} ${op.res === '4k' ? '4K' : '1080'}</b><span class="sub">${pct} % hecho</span></div>` +
-    `<div class="prog-barra"><i style="width:${pct}%"></i></div><div class="sub">${aviso}</div>` +
-    `<div class="fila"><button class="chico" data-retomar="1">Retomar</button><button class="chico" data-descartar="1">Descartar</button></div>`;
-  return d;
+function tarjetasReales() {
+  // renders que esta ventana no lanzó pero existen: los de otra copia de Retimorph y los que quedaron a medias
+  const out = [];
+  const R = S.renders;
+  if (!R) return out;
+  if (R.copias > 1) {
+    const d = document.createElement('div');
+    d.className = 'trab copias';
+    d.innerHTML = `<div class="fila"><b>Hay ${R.copias} copias de Retimorph abiertas</b></div>` +
+      '<div class="sub">Si hacen el mismo render a la vez la placa trabaja el doble y el video sale roto.</div>' +
+      '<div class="fila"><span></span><button class="chico" data-cerrar-otras="1">Cerrar las otras copias</button></div>';
+    out.push(d);
+  }
+  for (const x of R.externos) {
+    const d = document.createElement('div');
+    d.className = 'trab otra';
+    d.innerHTML = `<div class="fila"><b>${x.secuencia ? 'Secuencia' : 'Render'} · ${esc(x.nombre)}</b><span class="sub">en otra ventana de Retimorph</span>` +
+      `<span class="acciones"><button class="chico" data-detener="${esc(x.proyecto)}">Detener</button></span></div>` +
+      `<div class="prog-barra"><i style="width:${(100 * (x.progreso || 0)).toFixed(1)}%"></i></div><div class="sub">${esc(x.texto || '')}</div>`;
+    out.push(d);
+  }
+  for (const x of R.cortados) {
+    const op = x.op || {};
+    const pct = Math.round(100 * x.avance.fraccion);
+    const d = document.createElement('div');
+    d.className = 'trab pendiente';
+    const aviso = x.edicion_cambiada ? 'Cambiaste la edición después: si retomás, empieza de cero con la edición nueva.' :
+      'Se cortó antes de terminar. Retomar sigue desde donde quedó.';
+    d.innerHTML = `<div class="fila"><b>Render a medias · ${esc(x.nombre)} ${esc(op.aspecto || '')} ${op.res === '4k' ? '4K' : '1080'}</b><span class="sub">${pct} % hecho</span></div>` +
+      `<div class="prog-barra"><i style="width:${pct}%"></i></div><div class="sub">${aviso}</div>` +
+      `<div class="fila"><button class="chico" data-retomar="${esc(x.proyecto)}">Retomar</button><button class="chico" data-descartar="${esc(x.proyecto)}">Descartar</button></div>`;
+    out.push(d);
+  }
+  return out;
 }
+// con el mouse encima de la lista no se redibuja (si no, un botón puede cambiar justo cuando lo tocás), salvo que
+// aparezca o termine un trabajo
+let listaClave = '';
 function renderTrabajos() {
   const box = $('#listaTrabajos');
   const js = S.trabajos.filter((j) => j.tipo === 'render' || j.tipo === 'secuencia' || j.estado !== 'listo').slice(0, 8);
-  const pend = tarjetaPendiente();
-  box.innerHTML = js.length || pend ? '' : '<p class="vacio">Nada en curso.</p>';
-  if (pend) box.appendChild(pend);
+  const R = S.renders || { externos: [], cortados: [], copias: 1 };
+  const clave = js.map((j) => j.id + j.estado + (j.pausado ? 'p' : '')).join() + '|' + R.externos.map((x) => x.proyecto).join() +
+    '|' + R.cortados.map((x) => x.proyecto).join() + '|' + R.copias;
+  progresoCorreccion();
+  if (box.matches(':hover') && clave === listaClave) return;
+  listaClave = clave;
+  const reales = tarjetasReales();
+  box.innerHTML = js.length || reales.length ? '' : '<p class="vacio">Nada en curso.</p>';
+  for (const d of reales) box.appendChild(d);
   for (const j of js) {
     const d = document.createElement('div');
     d.className = 'trab' + (j.estado === 'error' ? ' error' : '');
@@ -811,6 +857,8 @@ function renderTrabajos() {
       `<div class="sub">${esc(j.texto || '')}</div>` + extra;
     box.appendChild(d);
   }
+}
+function progresoCorreccion() {
   // progreso del análisis / sincronización en la vista de corrección
   if (S.p && !$('#vistaCorreccion').hidden) {
     const ja = S.trabajos.find((j) => (j.tipo === 'analizar' || j.tipo === 'sincronizar') && j.proyecto === S.p.id && (j.estado === 'corriendo' || j.estado === 'en cola'));
@@ -829,15 +877,27 @@ $('#listaTrabajos').addEventListener('click', (e) => {
   if (c) api('/api/trabajos/' + c + '/cancelar', { method: 'POST' }).then(pollTrabajos);
   if (pz) api('/api/trabajos/' + pz + '/pausa', { method: 'POST', body: { pausado: e.target.dataset.v === '1' } }).then(pollTrabajos)
     .catch((er) => toast(er.message, true));
-  if (e.target.dataset.retomar && S.p && S.p.render_pendiente) {
+  const ret = e.target.dataset.retomar, desc = e.target.dataset.descartar, det = e.target.dataset.detener;
+  const corte = (pid) => S.renders && S.renders.cortados.find((x) => x.proyecto === pid);
+  if (ret && corte(ret)) {
     // mismas opciones y misma edición guardada: sigue desde la última parte terminada
-    api('/api/proyectos/' + S.p.id + '/render', { method: 'POST', body: S.p.render_pendiente.op })
-      .then(() => { toast('Retomando el render'); S.p.render_pendiente = null; pollTrabajos(); })
+    api('/api/proyectos/' + ret + '/render', { method: 'POST', body: corte(ret).op })
+      .then(() => { toast('Retomando el render'); if (S.p && S.p.id === ret) S.p.render_pendiente = null; S.renders = null; pollTrabajos(); })
       .catch((er) => toast(er.message, true));
   }
-  if (e.target.dataset.descartar && S.p && confirm('¿Descartar lo que ya estaba renderizado? Se borra y el próximo render empieza de cero.')) {
-    api('/api/proyectos/' + S.p.id + '/render_pendiente', { method: 'DELETE' })
-      .then(() => { S.p.render_pendiente = null; renderTrabajos(); })
+  if (desc && confirm('¿Descartar lo que ya estaba renderizado? Se borra y el próximo render empieza de cero.')) {
+    api('/api/proyectos/' + desc + '/render_pendiente', { method: 'DELETE' })
+      .then(() => { if (S.p && S.p.id === desc) S.p.render_pendiente = null; S.renders = null; pollTrabajos(); })
+      .catch((er) => toast(er.message, true));
+  }
+  if (det && confirm('¿Detener ese render? Lo ya hecho queda guardado y después podés retomarlo.')) {
+    api('/api/renders/detener', { method: 'POST', body: { proyecto: det } })
+      .then(() => { toast('Pedido de detener enviado'); setTimeout(pollTrabajos, 1500); })
+      .catch((er) => toast(er.message, true));
+  }
+  if (e.target.dataset.cerrarOtras) {
+    api('/api/copias/cerrar_otras', { method: 'POST' })
+      .then((r) => { toast(r.cerradas === 1 ? 'Se cerró 1 copia' : 'Se cerraron ' + r.cerradas + ' copias'); pollTrabajos(); })
       .catch((er) => toast(er.message, true));
   }
   if (m) api('/api/salidas/' + encodeURIComponent(m) + '/mostrar', { method: 'POST' }).catch((er) => toast(er.message, true));
