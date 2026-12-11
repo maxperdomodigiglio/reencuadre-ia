@@ -75,6 +75,7 @@ function botonesPlay() {
   $('#btnReversa').textContent = atras ? '⏸' : '◀︎';
 }
 function reproducir(dir) {
+  if (typeof SC !== 'undefined' && SC.on) sinCorregir(false);  // se compara en pausa
   if (!segs().length) { if (dir > 0) video.play(); return; }
   let p = progActual();
   const L = largoProg();

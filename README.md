@@ -193,6 +193,10 @@ El editor ocupa toda la ventana y se organiza en cuatro zonas: la **barra superi
 - **Ampliación**: el botón ⤢ (o las teclas **1** y **2**) amplía el original o el resultado; la otra vista se reduce a
   una miniatura sincronizada en una esquina. Esc, o ⤢ nuevamente, restablece la vista. El doble clic sobre el
   resultado también lo amplía.
+- **Corregido y sin corregir**: cuando el clip tiene corrección de lente, estabilización o estiramiento, la vista
+  previa ya la incluye y por eso se titula **Corregido**. El botón **Sin corregir** (o la tecla **C**) muestra el
+  cuadro actual tal como salió de la cámara, para compararlo; se actualiza al moverse cuadro a cuadro y se desactiva
+  al reproducir. No requiere una vista previa adicional.
 - **Inspector**: pestañas **Encuadre**, **Color** (con medidor y filtros) y **Exportar** (con las *Opciones
   avanzadas* contraídas). Cada bloque se contrae desde su título y el botón **⟩** oculta el inspector para ampliar
   los videos; se restablece desde la barra lateral. La pestaña *Exportar* indica el progreso del render aunque esté
@@ -206,7 +210,12 @@ El editor ocupa toda la ventana y se organiza en cuatro zonas: la **barra superi
 **Encuadre**
 
 - **Modo por toma**: *Automático*, *Seguir sujeto*, *Centrado* o *Fijo*, con ajustes de zoom máximo, tamaño del
-  sujeto, altura en el cuadro y suavidad.
+  sujeto, altura en el cuadro, suavidad y aire hacia adelante.
+- **Aire hacia adelante**: el recuadro deja espacio delante del sujeto, en la dirección en que se desplaza, como lo
+  haría un camarógrafo. La velocidad se calcula sobre la toma completa y suavizada, por lo que el desplazamiento no
+  tiene retraso ni sacudidas; si el sujeto está quieto, el recuadro no se desplaza. El valor predeterminado es 60 %
+  (hasta un 11 % del ancho del recuadro a velocidad alta); 0 % mantiene al sujeto centrado como en versiones
+  anteriores. Las restricciones que impiden que el sujeto salga del recuadro siguen vigentes.
 - **Sujetos**: un clic sobre un sujeto (en la lista o en el video) lo sigue desde ese momento; arrastrar el recuadro
   permite corregirlo manualmente.
 - **Perspectiva del recuadro**: en un gran angular, los elementos cercanos al borde aparecen estirados en sentido
@@ -240,6 +249,22 @@ El editor ocupa toda la ventana y se organiza en cuatro zonas: la **barra superi
 - **Reversa**: la opción de la barra de selección (o la tecla R) invierte esa parte; la de la barra del montaje
   invierte el clip completo. Las partes invertidas se muestran rayadas en naranja con el símbolo ⇄, se reproducen
   hacia atrás en el editor y se exportan invertidas, incluido el audio.
+
+**Sugerencias para tomas de acción**
+
+El botón **Sugerir** de la barra del montaje analiza la actividad de la cámara a lo largo del clip y propone:
+
+- **Recortar el comienzo y el final quietos**: el tiempo previo al despegue o posterior al aterrizaje o a un choque,
+  con medio segundo de margen.
+- **Cámara lenta en los momentos de acción**: flips, giros bruscos o saltos, con una rampa corta de entrada y de
+  salida y una velocidad a elegir (50 %, 33 % o 25 %).
+
+La actividad se mide con el giroscopio sincronizado (promediado dentro de cada cuadro, lo que cancela la vibración de
+los motores) o, si el clip no tiene giroscopio, con el movimiento de la imagen en la vista previa, sin contar los
+cambios de toma. Los umbrales se calculan para cada clip, de modo que funcionan tanto en freestyle (flips de más de
+800 °/s) como en tomas más tranquilas. El panel muestra la curva de actividad con las zonas detectadas; cada momento
+puede previsualizarse antes de aplicar y todo se deshace con Ctrl+Z. La primera medición de un clip sin giroscopio
+tarda algunos segundos; luego queda guardada. La cámara lenta agrega trabajo de optical flow al render.
 
 **Velocidad**
 
@@ -332,6 +357,7 @@ desplaza suavemente hacia el punto de reaparición, sin volver al centro ni alej
 | ← / → | Cuadro anterior o siguiente (con Mayús, de a 10) |
 | Inicio / Fin | Corte anterior o siguiente |
 | 1 / 2 | Ampliar el original o el resultado |
+| C | Ver el cuadro actual sin corregir |
 | I / O | Inicio o fin de la selección en el cursor |
 | S | Cortar en el cursor |
 | R | Invertir la selección |

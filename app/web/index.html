@@ -304,12 +304,15 @@
         <div class="vv-zona" id="visorVistas">
           <figure class="vv vv-orig" id="vvOrig">
             <figcaption class="vv-cab"><span class="vv-tit">Original</span>
+              <button class="vv-btn" id="btnSinCorr" hidden aria-pressed="false" title="Ver el cuadro actual tal como salió de la cámara, sin la corrección de lente ni la estabilización (tecla C). Se apaga al reproducir.">Sin corregir</button>
               <span class="espacio"></span>
               <button class="vv-amp" id="btnAmpOrig" title="Ampliar el original (tecla 1). El resultado sigue a la vista, chico y sincronizado. Esc vuelve.">⤢</button></figcaption>
             <div class="caja-orig" id="cajaOrig">
               <video id="video" playsinline preload="auto" muted></video>
               <canvas id="glOrig" aria-hidden="true"></canvas>
               <canvas id="overlay" tabindex="0" aria-label="Video: tocá un sujeto para seguirlo desde ese momento, o arrastrá el recuadro para corregirlo"></canvas>
+              <img id="imgSinCorr" class="img-sin-corr" alt="Cuadro sin corregir" hidden>
+              <span id="lblSinCorr" class="lbl-sin-corr" hidden></span>
             </div>
           </figure>
           <figure class="vv vv-vert" id="vvVert">
@@ -338,7 +341,7 @@
             <summary>Atajos</summary>
             <div><p><b>En el original:</b> tocá a alguien para seguirlo desde ese momento; arrastrá el recuadro para corregir el encuadre.</p>
               <p><b>Teclado:</b> espacio reproducir · ← → cuadro a cuadro (con Mayús, de a 10) · J / K / L reversa, pausa, adelante ·
-                S cortar · R reversa de la selección · Ctrl+Z deshacer · 1 / 2 ampliar original o resultado · Esc volver.</p></div>
+                S cortar · R reversa de la selección · Ctrl+Z deshacer · 1 / 2 ampliar original o resultado · C ver sin corregir · Esc volver.</p></div>
           </details>
         </div>
       </div>
@@ -366,6 +369,7 @@
             <button class="chico" id="btnCuadroTrans" title="Cuadro de transiciones: elegí la transición general o tocá el rombo de una unión para darle la suya">▦</button>
             <span class="espacio"></span>
             <span id="lblSel" class="sub mini lbl-montaje"></span>
+            <button class="chico" id="btnSugerir" title="Busca, con el giroscopio o con el movimiento de la imagen, los momentos de acción (flips, giros, saltos) para ponerles cámara lenta y el tiempo quieto del principio y del final para recortarlo. Antes de aplicar se elige qué usar.">✨ Sugerir</button>
             <button class="chico" id="btnMostrarOriginal" title="Elegir un tramo del video original y agregarlo">+ Del original</button>
             <button class="chico" id="btnRestaurar" title="Volver al video original completo">Restaurar todo</button>
             <details class="ayuda-d ayuda-flot ayuda-arriba">
@@ -373,6 +377,20 @@
               <div><p>Regla de arriba: mover el cursor. Clic en una toma: seleccionarla. Arrastrar: seleccionar un tramo para borrarlo,
                 duplicarlo, copiarlo o darlo vuelta. Ctrl + rueda: zoom · Rueda: desplazar. El rombo de cada unión elige su transición.</p></div>
             </details>
+          </div>
+          <div id="panelSug" class="panel-sug" hidden role="dialog" aria-label="Sugerencias para el montaje">
+            <div class="ps-tit"><b>Sugerencias</b> <span id="psFuente" class="sub mini"></span><span class="espacio"></span>
+              <button class="chico" id="psCerrar" title="Cerrar (Esc)" aria-label="Cerrar">✕</button></div>
+            <canvas id="psCurva" aria-label="Actividad de la cámara a lo largo del clip: en ámbar los momentos de acción, en gris el tiempo quieto"></canvas>
+            <div id="psLista"></div>
+            <div class="ps-acc">
+              <label id="psVelFila" title="Velocidad en los momentos de acción (los cuadros que faltan se generan con optical flow al renderizar)">Cámara lenta
+                <select id="psVel"><option value="0.5">50 %</option><option value="0.33" selected>33 %</option><option value="0.25">25 %</option></select></label>
+              <span class="espacio"></span>
+              <button class="chico" id="psCancelar">Cancelar</button>
+              <button class="chico primario" id="psAplicar">Aplicar</button>
+            </div>
+            <p class="sub mini ps-nota">Se puede deshacer con Ctrl+Z. La cámara lenta agrega trabajo de optical flow al render.</p>
           </div>
           <div id="panelOriginal" class="panel-original" hidden>
             <div class="sub mini">Original completo (en verde lo que ya está en el montaje). Arrastrá para elegir un tramo y tocá
@@ -452,6 +470,7 @@
             <label title="Qué parte del alto del cuadro ocupa el sujeto">Tamaño del sujeto <output id="oTam">0.38</output><input type="range" id="rngTam" min="0.2" max="0.7" step="0.02" value="0.38"></label>
             <label title="Dónde queda el sujeto de arriba a abajo (más alto = más aire abajo)">Altura en el cuadro <output id="oAlt">0.55</output><input type="range" id="rngAlt" min="0.35" max="0.75" step="0.01" value="0.55"></label>
             <label title="Qué tan suave sigue la cámara al sujeto (más = movimientos más lentos y estables)">Suavidad <output id="oSuav">1.0</output><input type="range" id="rngSuav" min="0.4" max="2.5" step="0.1" value="1"></label>
+            <label title="Deja espacio delante del sujeto, hacia donde se mueve, como haría un camarógrafo. 0 % = siempre centrado.">Aire hacia adelante <output id="oAire">60 %</output><input type="range" id="rngAire" min="0" max="1" step="0.05" value="0.6"></label>
           </div>
           <div class="sub">Cambios dentro de la toma:</div>
           <div id="listaClaves" class="lista-claves"></div>
@@ -648,6 +667,7 @@
   <script src="color.js"></script>
   <script src="velocidad.js"></script>
   <script src="montaje.js"></script>
+  <script src="sugerencias.js"></script>
   <script src="red.js"></script>
   <script src="secuencia.js"></script>
   <script src="biblioteca.js"></script>

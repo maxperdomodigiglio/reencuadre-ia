@@ -9,7 +9,7 @@ Target amd64-unicode
 !include "LogicLib.nsh"
 
 !ifndef VERSION
-  !define VERSION "1.10.2"
+  !define VERSION "1.11.0"
 !endif
 ; VIProductVersion exige cuatro números (X.Y.Z.W). Con una versión que no sea solo números (por ejemplo 1.11.0-beta),
 ; pasar también -DVIVERSION=1.11.0.0; si no, se usa VERSION con ".0" al final.

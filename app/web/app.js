@@ -5,7 +5,11 @@ const CLASE = { 0: 'persona', 1: 'bici', 2: 'auto', 3: 'moto', 5: 'colectivo', 7
   30: 'esquís', 31: 'snowboard', 32: 'pelota', 36: 'skate', 37: 'surf' };
 const TABLAS = new Set([36, 37, 31, 30]);
 const ASP = { '9:16': 9 / 16, '4:5': 4 / 5, '1:1': 1, '16:9': 16 / 9 };
-const DEF = { modo: 'auto', sujeto: null, zoom_max: 1.3, tam: 0.38, altura: 0.55, suavidad: 1.0 };
+const DEF = { modo: 'auto', sujeto: null, zoom_max: 1.3, tam: 0.38, altura: 0.55, suavidad: 1.0, aire: 0.6 };
+// deslizadores de la toma: [control, clave, salida, cómo se muestra el valor]
+const DESL_TOMA = [['#rngZoom', 'zoom_max', '#oZoom', (v) => v.toFixed(2)], ['#rngTam', 'tam', '#oTam', (v) => v.toFixed(2)],
+  ['#rngAlt', 'altura', '#oAlt', (v) => v.toFixed(2)], ['#rngSuav', 'suavidad', '#oSuav', (v) => v.toFixed(1)],
+  ['#rngAire', 'aire', '#oAire', (v) => Math.round(v * 100) + ' %']];
 
 const S = {
   sistema: null, p: null, ana: null, muestras: null, tray: null, ed: null,
@@ -315,6 +319,7 @@ async function abrir(id, forzarCorreccion) {
   const geo = S.ana.geo || {};
   S.W = geo.ancho || S.W; S.H = geo.alto || S.H;
   $('#avisoCorr').hidden = !p.correccion_cambiada;
+  etiquetaOriginal();
   S.paso = S.ana.paso;
   S.cortes = S.ana.cortes;
   S.pistas = {};
@@ -405,6 +410,58 @@ function ajustarVertical() {
   po.style.width = Math.round(wo) + 'px'; po.style.height = Math.round(ho) + 'px';
   vert.style.width = Math.round(wv) + 'px'; vert.style.height = Math.round(hv) + 'px';
 }
+// ------------------------------------------------------------------ original sin corregir
+// Con corrección (lente, estabilización, estirado) la vista previa del editor ya viene corregida: se llama
+// «Corregido», y «Sin corregir» muestra el cuadro actual tal como salió de la cámara. Es un cuadro suelto que arma
+// la PC (como en la pantalla de Corrección): no hace falta otra vista previa ni más análisis.
+const SC = { on: false, pedido: 0, reloj: null };
+function etiquetaOriginal() {
+  const corr = !!(S.ana && S.ana.geo && S.ana.geo.corregido);
+  const tit = $('#vvOrig .vv-tit');
+  tit.textContent = corr ? 'Corregido' : 'Original';
+  if (corr) tit.title = 'La vista previa ya tiene aplicada la corrección (lente, estabilización, estirado). «Sin corregir» muestra el cuadro tal como salió de la cámara.';
+  else tit.removeAttribute('title');
+  $('#btnSinCorr').hidden = !corr;
+  sinCorregir(false);
+}
+function sinCorregir(on) {
+  SC.on = !!on && !$('#btnSinCorr').hidden;
+  $('#btnSinCorr').classList.toggle('on', SC.on);
+  $('#btnSinCorr').setAttribute('aria-pressed', String(SC.on));
+  if (!SC.on) {
+    SC.pedido++;
+    $('#imgSinCorr').hidden = true;
+    $('#lblSinCorr').hidden = true;
+    return;
+  }
+  if (window.detener) detener();
+  pedirSinCorregir();
+}
+function pedirSinCorregir() {
+  if (!SC.on || !S.p) return;
+  const n = ++SC.pedido;
+  const w = Math.max(320, Math.min(1920, Math.round($('#cajaOrig').clientWidth * (window.devicePixelRatio || 1))));
+  const lbl = $('#lblSinCorr');
+  lbl.hidden = false;
+  lbl.textContent = 'Cargando el cuadro sin corregir…';
+  const img = new Image();
+  img.onload = () => {
+    if (n !== SC.pedido || !SC.on) return;
+    $('#imgSinCorr').src = img.src;
+    $('#imgSinCorr').hidden = false;
+    lbl.textContent = 'Sin corregir';
+  };
+  img.onerror = () => { if (n === SC.pedido) lbl.textContent = 'No se pudo leer el cuadro original'; };
+  img.src = `/api/proyectos/${S.p.id}/vista.jpg?t=${(cuadroActual() / S.fps).toFixed(4)}&antes=1&ancho=${w}`;
+}
+$('#btnSinCorr').onclick = () => sinCorregir(!SC.on);
+video.addEventListener('seeked', () => {
+  if (!SC.on || (window.reproduciendo && reproduciendo())) return;
+  clearTimeout(SC.reloj);
+  SC.reloj = setTimeout(pedirSinCorregir, 120);
+});
+video.addEventListener('play', () => { if (SC.on) sinCorregir(false); });
+
 function redibujarEditor() {
   if ($('#vistaEditor').hidden || !S.ed) return;
   ajustarVertical();
@@ -684,9 +741,9 @@ function actualizarPanelToma(forzar) {
     };
     grid.appendChild(d);
   }
-  for (const [id, key, out, dec] of [['#rngZoom', 'zoom_max', '#oZoom', 2], ['#rngTam', 'tam', '#oTam', 2], ['#rngAlt', 'altura', '#oAlt', 2], ['#rngSuav', 'suavidad', '#oSuav', 1]]) {
+  for (const [id, key, out, fmt] of DESL_TOMA) {
     $(id).value = cfg[key];
-    $(out).textContent = Number(cfg[key]).toFixed(dec);
+    $(out).textContent = fmt(Number(cfg[key]));
   }
   // claves de la toma
   const lc = $('#listaClaves');
@@ -730,9 +787,9 @@ function fijoActual() {
   return { cx: +(r.cx / S.W).toFixed(4), cy: +(r.cy / S.H).toFixed(4), zoom: +Math.max(1, bw / r.cw).toFixed(3) };
 }
 $('#btnFijoActual').onclick = () => setCfgToma(tomaDe(cuadroActual()), { modo: 'fijo', fijo: fijoActual() });
-for (const [id, key, out, dec] of [['#rngZoom', 'zoom_max', '#oZoom', 2], ['#rngTam', 'tam', '#oTam', 2], ['#rngAlt', 'altura', '#oAlt', 2], ['#rngSuav', 'suavidad', '#oSuav', 1]]) {
+for (const [id, key, out, fmt] of DESL_TOMA) {
   $(id).oninput = () => {
-    $(out).textContent = Number($(id).value).toFixed(dec);
+    $(out).textContent = fmt(Number($(id).value));
     const si = tomaDe(cuadroActual());
     S.ed.tomas = S.ed.tomas || {};
     S.ed.tomas[si] = Object.assign({}, S.ed.tomas[si] || {}, { [key]: Number($(id).value) });
@@ -871,6 +928,7 @@ document.addEventListener('keydown', (e) => {
   if (k === 'Escape' && VIS.amp && !(typeof MJ !== 'undefined' && (MJ.sel || MJ.selF))) { e.preventDefault(); ampliar(VIS.amp); return; }
   if (window.teclaMontaje && teclaMontaje(e)) return;
   if ((k === '1' || k === '2') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); ampliar(k === '1' ? 'orig' : 'vert'); return; }
+  if ((k === 'c' || k === 'C') && !e.ctrlKey && !e.metaKey && !e.altKey && !$('#btnSinCorr').hidden) { e.preventDefault(); sinCorregir(!SC.on); return; }
   if (k === ' ') { e.preventDefault(); playPausa(); }
   else if (k === 'ArrowLeft') { e.preventDefault(); video.pause(); pasoProg(-(e.shiftKey ? 10 : 1)); }
   else if (k === 'ArrowRight') { e.preventDefault(); video.pause(); pasoProg(e.shiftKey ? 10 : 1); }

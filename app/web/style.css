@@ -564,3 +564,32 @@ body.en-editor main { padding: 10px 12px 12px; }
 .avanzado[open] > summary::before { content: '▾'; }
 .vv-cab { white-space: nowrap; }
 .vv.compacta .vv-tit { display: none; }
+/* original sin corregir (cuadro suelto sobre la vista corregida) */
+.vv-btn { padding: 0 8px; font-size: 11.5px; line-height: 20px; background: transparent; color: var(--sub); }
+.vv-btn:hover { color: var(--txt); background: var(--bg3); }
+.vv-btn.on { color: var(--amarillo); border-color: #6b5520; background: #2a2414; }
+.img-sin-corr { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; z-index: 3; pointer-events: none; }
+.lbl-sin-corr { position: absolute; left: 8px; top: 8px; z-index: 4; background: rgba(0, 0, 0, .72); color: var(--amarillo); padding: 2px 8px;
+  border-radius: 6px; font-size: 11.5px; pointer-events: none; }
+/* sugerencias para el montaje (acción y tiempo quieto) */
+.ed-montaje { position: relative; }
+#btnSugerir.on { border-color: var(--amarillo); color: var(--amarillo); }
+.panel-sug { position: absolute; right: 10px; bottom: calc(100% - 4px); z-index: 40; width: min(460px, calc(100% - 20px));
+  background: #1a1f28; border: 1px solid #343c49; border-radius: 10px; padding: 10px 12px; box-shadow: 0 16px 40px rgba(0,0,0,.55);
+  display: flex; flex-direction: column; gap: 8px; }
+.ps-tit { display: flex; align-items: center; gap: 8px; }
+#psCurva { width: 100%; height: 56px; background: #10141a; border-radius: 6px; border: 1px solid var(--borde); display: block; }
+#psLista { display: flex; flex-direction: column; gap: 6px; }
+.ps-fila { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; cursor: pointer; }
+.ps-fila input { margin-top: 3px; flex: 0 0 auto; }
+.ps-txt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
+.ps-chips { display: flex; flex-wrap: wrap; gap: 4px; width: 100%; margin-top: 3px; }
+.ps-chip { padding: 1px 8px; font-size: 11.5px; border-radius: 99px; background: #2a2414; border-color: #6b5520; color: var(--amarillo);
+  font-variant-numeric: tabular-nums; }
+.ps-chip:hover { background: #3b3014; }
+.ps-acc { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ps-acc label { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.ps-nota { margin: 0; }
+.ps-espera::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 50%;
+  border: 2px solid var(--cian); border-right-color: transparent; animation: gira .8s linear infinite; vertical-align: -1px; }
+@keyframes gira { to { transform: rotate(360deg); } }

@@ -20,8 +20,24 @@ from scipy.sparse.linalg import spsolve
 ASPECTOS = {"9:16": 9 / 16, "4:5": 4 / 5, "1:1": 1.0, "16:9": 16 / 9}
 TABLAS = (36, 37, 31, 30, 1, 3)        # skate, surf, snowboard, esquís, bici, moto
 NO_SUJETO_AUTO = (36, 37, 31, 30, 2, 5, 7, 8, 32)
-DEF_TOMA = {"modo": "auto", "sujeto": None, "zoom_max": 1.3, "altura": 0.55, "suavidad": 1.0, "tam": 0.38,
+DEF_TOMA = {"modo": "auto", "sujeto": None, "zoom_max": 1.3, "altura": 0.55, "suavidad": 1.0, "tam": 0.38, "aire": 0.6,
             "fijo": {"cx": 0.5, "cy": 0.5, "zoom": 1.0}}
+AIRE_MAX = 0.18     # con «aire» al 100 %, el centro del recuadro se adelanta hasta 18 % de su ancho
+AIRE_VEL = 3.0      # sensibilidad: a un tercio de recuadro por segundo ya deja ~75 % del aire máximo
+
+
+def aire_adelante(tx, valid, cw, sps, aire):
+    """Cuánto adelantar el centro del recuadro (px) en el sentido en que va el sujeto, para dejarle aire adelante
+    (como haría un camarógrafo). La velocidad sale del recorrido del sujeto suavizado (~0,4 s, viendo toda la toma,
+    sin retraso); donde no se lo ve o está quieto, no se adelanta. El signo es el del movimiento: si va a la derecha,
+    el recuadro se corre a la derecha y el sujeto queda a la izquierda, con espacio hacia donde va."""
+    n = len(tx)
+    if aire <= 0 or n < 3:
+        return np.zeros(n)
+    v = np.gradient(_smooth(np.asarray(tx, float), 0.4 * sps)) * sps  # px/s
+    v = np.where(valid, v, 0.0)
+    off = aire * AIRE_MAX * cw * np.tanh(AIRE_VEL * v / np.maximum(cw, 1.0))
+    return _smooth(off, 0.25 * sps)
 
 
 def base_crop(W, H, asp):
@@ -206,6 +222,7 @@ def calcular(inf, ana, muestras, edicion, cache=None, geo=None):
         zmax = max(1.0, float(cfg.get("zoom_max", 1.3)))
         alt = float(cfg.get("altura", 0.55))
         tam = float(cfg.get("tam", 0.38))
+        aire = min(1.0, max(0.0, float(cfg.get("aire", DEF_TOMA["aire"]))))
         modo = cfg.get("modo", "auto")
         if modo in ("fijo", "centro"):
             fj = cfg.get("fijo") or {}
@@ -285,6 +302,9 @@ def calcular(inf, ana, muestras, edicion, cache=None, geo=None):
                 # que el sujeto no se salga del recuadro ni el recuadro de la imagen: donde pasaría, el objetivo pasa
                 # a ser la posición más cercana que sirve y pesa más; como se resuelve toda la toma junta, se
                 # anticipa y llega suave, sin correcciones de golpe
+                # aire hacia donde va: el objetivo se adelanta en el sentido del movimiento (no con el sujeto
+                # cortado por el borde, que no es su velocidad real)
+                tx = tx + aire_adelante(tx, valid & ~borde, cw, sps, aire)
                 ox, pw = np.clip(tx, lo_x, hi_x), peso.copy()
                 cx = _camara(ox, pw, dt, 0.32 * suav)
                 for _ in range(8):

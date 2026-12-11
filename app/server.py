@@ -27,7 +27,7 @@ from fastapi.staticfiles import StaticFiles  # noqa: E402
 
 import numpy as np  # noqa: E402
 
-from motor import actualizar, analisis, instancias, color, correccion, encuadre, ffm, geometria, giro, gpu, lente, modelos, render, secuencia, tiempo  # noqa: E402
+from motor import actividad, actualizar, analisis, instancias, color, correccion, encuadre, ffm, geometria, giro, gpu, lente, modelos, render, secuencia, tiempo  # noqa: E402
 
 # Windows: sin ventana propia (app instalada) Windows nos pasaría a "modo eficiencia" y todo iría más lento
 ffm.sin_ahorro()
@@ -58,11 +58,11 @@ _limpiar_salidas()
 
 EXT_VIDEO = (".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mts", ".m2ts", ".webm", ".lrv", ".insv")
 EXT_SALIDA = (".mp4", ".mov")
-VERSION = "1.10.2"
+VERSION = "1.11.0"
 # versión del motor de render: entra en la firma de las partes ya renderizadas (para retomar un render cortado). Se
 # cambia solo cuando cambia cómo sale el video; así actualizar la app no tira lo que ya estaba hecho. (1.8.2: el
 # optical flow a escala de salida cambia apenas los cuadros intermedios; no alcanza para tirar partes hechas.)
-MOTOR_RENDER = "1.8.0"
+MOTOR_RENDER = "1.11.0"  # 1.11: aire hacia adelante en el encuadre (no se mezclan partes de antes)
 
 
 def _firma_motor():
@@ -932,6 +932,23 @@ def vista(pid: str, t: float = 0.0, antes: int = 0, ancho: int = 960):
     except StopIteration:
         raise HTTPException(404, "No hay cuadro en ese tiempo")
     return _jpeg(img)
+
+
+@app.get("/api/proyectos/{pid}/sugerencias")
+def sugerencias_montaje(pid: str):
+    """Momentos de acción (para cámara lenta) y tiempo quieto al principio y al final (para recortar), medidos con el
+    giroscopio sincronizado o, si no hay, con el movimiento de la imagen. La primera vez sin giroscopio tarda unos
+    segundos; después queda guardado."""
+    p = _leer(pid)
+    fa = os.path.join(_pdir(pid), "analisis.json")
+    if p.get("estado") != "listo" or not os.path.exists(fa):
+        raise HTTPException(400, "Primero hay que analizar el clip")
+    with open(fa, encoding="utf-8") as fh:
+        ana = json.load(fh)
+    try:
+        return actividad.calcular(_pdir(pid), p, ana)
+    except Exception as e:
+        raise HTTPException(400, "No pude medir el movimiento del clip: %s" % e)
 
 
 @app.post("/api/proyectos/{pid}/ca_auto")
