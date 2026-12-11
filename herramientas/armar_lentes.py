@@ -26,6 +26,8 @@ def main(carpeta):
     vistos = set()
     for f in sorted(glob.glob(os.path.join(carpeta, "**", "*.json"), recursive=True)):
         try:
+            if os.path.getsize(f) > 1_000_000:  # un perfil ocupa unos KB: algo mucho más grande no es un perfil
+                continue
             with open(f, encoding="utf-8") as fh:
                 d = json.load(fh)
         except Exception:
@@ -53,9 +55,15 @@ def main(carpeta):
         vistos.add(clave)
         out.append(e)
     dst = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app", "datos", "lentes.json.gz")
-    with gzip.open(dst, "wt", encoding="utf-8") as fh:
+    if not out:
+        sys.exit("No se encontró ningún perfil en %s: no se toca %s" % (carpeta, dst))
+    tmp = dst + ".tmp"  # se escribe aparte y se reemplaza al final: si se corta, el archivo anterior queda entero
+    with gzip.open(tmp, "wt", encoding="utf-8") as fh:
         json.dump({"fuente": "https://github.com/gyroflow/lens_profiles (CC0)", "perfiles": out}, fh,
                   ensure_ascii=False, separators=(",", ":"))
+    with gzip.open(tmp, "rt", encoding="utf-8") as fh:
+        json.load(fh)  # se comprueba que se lea completo
+    os.replace(tmp, dst)
     print(len(out), "perfiles ->", dst, os.path.getsize(dst) // 1024, "KB")
 
 

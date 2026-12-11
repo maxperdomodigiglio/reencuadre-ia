@@ -25,22 +25,42 @@ SIN_CONSOLA = 0x08000000  # CREATE_NO_WINDOW
 CONSOLA_NUEVA = 0x00000010  # CREATE_NEW_CONSOLE
 
 
-def carpeta_datos():
-    cfg = configparser.ConfigParser()
+def _datos_por_defecto():
+    docs = os.path.join(os.path.expanduser("~"), "Documents")
+    # instalaciones de antes del cambio de nombre: siguen usando su carpeta si tiene videos o carpetas propias
+    viejo = os.path.join(docs, "Reencuadre IA")
     try:
-        cfg.read(os.path.join(APP_DIR, "config.ini"), encoding="utf-8")
-        d = cfg.get("rutas", "datos", fallback="")
-    except Exception:
-        d = ""
-    if not d:
-        docs = os.path.join(os.path.expanduser("~"), "Documents")
-        # instalaciones de antes del cambio de nombre: siguen usando su carpeta
-        d = os.path.join(docs, "Reencuadre IA")
-        if not os.path.isdir(d):
-            d = os.path.join(docs, "Retimorph")
+        if os.path.isdir(viejo) and os.listdir(viejo):
+            return viejo
+    except OSError:
+        pass
+    return os.path.join(docs, "Retimorph")
+
+
+def _preparar_datos(d):
     for sub in ("entrada", "salidas", "luts"):
         os.makedirs(os.path.join(d, sub), exist_ok=True)
     return d
+
+
+def carpeta_datos():
+    """Carpeta de los videos: la de config.ini ([rutas] datos = ...) si es una ruta absoluta que se puede usar; si no,
+    Documentos\\Retimorph (o la de antes del cambio de nombre)."""
+    cfg = configparser.ConfigParser()
+    try:
+        cfg.read(os.path.join(APP_DIR, "config.ini"), encoding="utf-8")
+        d = os.path.expandvars(os.path.expanduser(cfg.get("rutas", "datos", fallback="").strip()))
+    except Exception:
+        d = ""
+    if d:
+        if os.path.isabs(d):
+            try:
+                return _preparar_datos(os.path.normpath(d))
+            except OSError:
+                pass
+        aviso("Retimorph", "La carpeta de videos de config.ini (%s) no se puede usar. Se usa la carpeta de siempre: %s"
+              % (d, _datos_por_defecto()))
+    return _preparar_datos(_datos_por_defecto())
 
 
 def aviso(titulo, texto):
@@ -110,14 +130,19 @@ def copias():
     return out
 
 
+_APAGANDO = threading.Lock()
+
+
 def apagar_todo(srv=None):
-    """Cerrar Retimorph = apagar todas sus copias (con sus FFmpeg), no solo la de esta ventana."""
-    pids = [p for p, _ in copias()]
-    if srv is not None and srv.poll() is None:
-        pids.append(srv.pid)
-    for pid in set(pids):
-        subprocess.call(["taskkill", "/PID", str(pid), "/T", "/F"], creationflags=SIN_CONSOLA,
-                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    """Cerrar Retimorph = apagar todas sus copias (con sus FFmpeg), no solo la de esta ventana. Si dos hilos lo piden a
+    la vez, el segundo espera al primero y después solo apaga lo que haya quedado."""
+    with _APAGANDO:
+        pids = [p for p, _ in copias()]
+        if srv is not None and srv.poll() is None:
+            pids.append(srv.pid)
+        for pid in set(pids):
+            subprocess.call(["taskkill", "/PID", str(pid), "/T", "/F"], creationflags=SIN_CONSOLA,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def cerrar_ventanas():
@@ -137,15 +162,21 @@ def ya_abierto(f_puerto, cartel):
     puerto sigue tomado se le dan hasta ~25 s antes de decidir que no está (así no se abre un segundo servidor que
     haga el mismo render a la vez)."""
     vivos = copias()
-    if vivos:  # anotado y vivo: es ese, aunque tarde en contestar
-        url = "http://127.0.0.1:%d" % vivos[-1][1]
+    if vivos:  # anotado y vivo: es ese, aunque tarde en contestar (si hubiera más de uno, el primero que conteste)
+        urls = ["http://127.0.0.1:%d" % p for _, p in reversed(vivos)]
         t0 = time.time()
         while time.time() - t0 < 40:
-            if responde(url, espera=4):
-                return url
+            for url in urls:
+                if responde(url, espera=3):
+                    return url
             cartel.texto("Retimorph ya está abierto y ocupado: esperando que conteste… %d s" % int(time.time() - t0))
             time.sleep(1)
-        return url
+            vivos = copias()
+            if not vivos:  # se cerró mientras esperaba: se abre uno nuevo
+                return None
+            urls = ["http://127.0.0.1:%d" % p for _, p in reversed(vivos)]
+        # sigue vivo pero no contesta (render muy pesado): se abre la ventana igual; la página carga cuando conteste
+        return urls[0]
     try:
         viejo = int(open(f_puerto).read().strip())
     except Exception:
@@ -259,17 +290,48 @@ def ventana_abierta():
         return True
 
 
+def _huella(ruta):
+    import hashlib
+    h = hashlib.sha256()
+    with open(ruta, "rb") as fh:
+        for b in iter(lambda: fh.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest().lower()
+
+
 def instalar_pendiente():
-    """Si el servidor se cerró para actualizar: corre el instalador nuevo en silencio. True si había uno."""
+    """Si el servidor se cerró para actualizar: corre el instalador nuevo en silencio. True si había uno.
+    Solo corre un Retimorph-Setup-*.exe de la carpeta actualizacion y, si el servidor dejó la huella SHA-256 que
+    verificó al bajarlo (pendiente.sha256), solo si el archivo sigue coincidiendo."""
     try:
         exe = open(PENDIENTE, encoding="utf-8").read().strip()
     except OSError:
         return False
+    f_huella = os.path.join(os.path.dirname(PENDIENTE), "pendiente.sha256")
     try:
-        os.remove(PENDIENTE)
+        huella = open(f_huella, encoding="utf-8").read().strip().lower()
     except OSError:
-        pass
+        huella = ""
+    for f in (PENDIENTE, f_huella):
+        try:
+            os.remove(f)
+        except OSError:
+            pass
     if not exe or not os.path.exists(exe):
+        return False
+    carpeta = os.path.normcase(os.path.realpath(os.path.dirname(PENDIENTE)))
+    nombre = os.path.basename(exe)
+    if (os.path.normcase(os.path.dirname(os.path.realpath(exe))) != carpeta or not nombre.lower().startswith("retimorph-setup-")
+            or not nombre.lower().endswith(".exe")):
+        aviso("Retimorph", "Se ignoró una actualización con un archivo fuera de lugar: %s" % exe)
+        return False
+    if huella and _huella(exe) != huella:
+        aviso("Retimorph", "El instalador de la actualización cambió desde que se bajó: no se instala. Probá "
+              "actualizar de nuevo.")
+        try:
+            os.remove(exe)
+        except OSError:
+            pass
         return False
     time.sleep(1.0)
     try:
@@ -289,7 +351,7 @@ def limpiar_actualizaciones():
     if os.path.exists(PENDIENTE) or not os.path.isdir(d):
         return
     for n in os.listdir(d):
-        if n.lower().endswith((".exe", ".part")):
+        if n.lower().endswith((".exe", ".part", ".sha256")):
             try:
                 os.remove(os.path.join(d, n))
             except OSError:
@@ -298,7 +360,6 @@ def limpiar_actualizaciones():
 
 def main():
     os.makedirs(LOGS, exist_ok=True)
-    limpiar_actualizaciones()
     if not (os.path.exists(PY) and os.path.exists(os.path.join(APP_DIR, "env", ".instalado"))):
         subprocess.call(["cmd", "/c", os.path.join(APP_DIR, "instalar.cmd")], cwd=APP_DIR, creationflags=CONSOLA_NUEVA)
         if not os.path.exists(os.path.join(APP_DIR, "env", ".instalado")):
@@ -312,14 +373,18 @@ def main():
         cartel.cerrar()
         abrir_ventana(url_viejo)
         return
+    limpiar_actualizaciones()  # recién acá: no hay otra copia que pueda estar bajando una actualización
     port = puerto_libre()
     url = "http://127.0.0.1:%d" % port
     env = dict(os.environ, PORT=str(port), REENCUADRE_DATOS=carpeta_datos(), PYTHONUTF8="1", PYTHONIOENCODING="utf-8",
                PYTHONUNBUFFERED="1")
     ruta_log = os.path.join(LOGS, "servidor.log")
     try:  # se agrega al registro anterior (sirve para ver por qué se frenó un render); si es muy grande, se rota
-        if os.path.getsize(ruta_log) > 5_000_000:
-            os.replace(ruta_log, os.path.join(LOGS, "servidor.anterior.log"))
+        if os.path.getsize(ruta_log) > 5_000_000:  # y se guardan los dos anteriores
+            ant1, ant2 = os.path.join(LOGS, "servidor.anterior.log"), os.path.join(LOGS, "servidor.anterior.2.log")
+            if os.path.exists(ant1):
+                os.replace(ant1, ant2)
+            os.replace(ruta_log, ant1)
     except OSError:
         pass
     log = open(ruta_log, "a", encoding="utf-8", errors="replace")

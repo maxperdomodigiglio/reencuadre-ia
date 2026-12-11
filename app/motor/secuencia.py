@@ -131,7 +131,7 @@ def unir(clips, uniones, op, salida, progreso, cancel=None):
             cv, ca = nv, na
         args += ["-filter_complex", ";".join(f), "-map", "[%s]" % cv] + (["-map", "[%s]" % ca] if con_audio else [])
         enc = render.elegir_encoder(fmt, op.get("encoder"), W, H)
-        args += render._args_encoder(fmt, enc, op.get("calidad", "alta"), W, H, fps)
+        args += render._limitar_hilos(render._args_encoder(fmt, enc, op.get("calidad", "alta"), W, H, fps), op)
         if con_audio:
             args += ["-c:a", "pcm_s24le"] if ext == ".mov" else ["-c:a", "aac", "-b:a", "320k"]
     if ext == ".mp4":

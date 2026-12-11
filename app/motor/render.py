@@ -25,7 +25,7 @@ import torch.nn.functional as F
 from . import color as C
 from . import encuadre, ffm, modelos, tiempo
 from .geometria import geo_perspectiva
-from .regulador import Regulador
+from .regulador import Regulador, nivel as nivel_regulador
 from . import gpu
 
 
@@ -260,6 +260,26 @@ def _args_encoder(fmt, enc, calidad, ow, oh, fps=30):
                 "-x265-params", "log-level=error"]
     return ["-c:v", "libx264", "-preset", "slow", "-crf", str(crf), "-profile:v", "high", "-x264-params", "aq-mode=3",
             "-pix_fmt", "yuv420p"]
+
+
+def _limitar_hilos(args, op):
+    """En «Cuidar la temperatura: Seguro», los encoders que trabajan con el procesador (ProRes, x264, x265) usan como
+    mucho la mitad de los núcleos. En una notebook el calor del procesador se suma al de la placa y lo que la apaga es
+    el calor de todo el equipo; NVENC y VideoToolbox no cambian (usan el motor de video del chip)."""
+    try:
+        codec = args[args.index("-c:v") + 1]
+    except (ValueError, IndexError):
+        return args
+    if codec not in ("prores_ks", "libx264", "libx265") or nivel_regulador(op.get("regular", True)) != "seguro":
+        return args
+    n = max(2, (os.cpu_count() or 4) // 2)
+    args = list(args)
+    if codec == "libx265" and "-x265-params" in args:
+        i = args.index("-x265-params") + 1
+        args[i] += ":pools=%d:frame-threads=%d" % (n, max(1, min(4, n // 2)))
+    else:
+        args += ["-threads", str(n)]
+    return args
 
 
 def elegir_encoder(fmt, pedido, ow, oh):
@@ -739,7 +759,7 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
     log_path = os.path.join(partes, "encoder.log")
     args_parte = ["-hide_banner", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", FORMATOS[fmt]["pix"],
                   "-s", "%dx%d" % (ow, oh), "-framerate", "%d/%d" % (fps_out.numerator, fps_out.denominator), "-i", "-"]
-    args_parte += _args_encoder(fmt, enc, op.get("calidad", "alta"), ow, oh, float(fps_out))
+    args_parte += _limitar_hilos(_args_encoder(fmt, enc, op.get("calidad", "alta"), ow, oh, float(fps_out)), op)
     args_parte += ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
 
     # ---- al final: unir las partes sin recodificar y ponerles el audio original recortado igual que el video

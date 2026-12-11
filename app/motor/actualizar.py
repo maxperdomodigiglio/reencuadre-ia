@@ -116,7 +116,16 @@ def preparar_windows(raiz, info, aviso, progreso):
     exe = os.path.join(raiz, "actualizacion", "Retimorph-Setup-%s.exe" % info.get("version", "nueva"))
     aviso("Bajando el instalador de la versión %s…" % info.get("version"))
     bajar(w["url"], exe, w.get("sha256"), progreso)
-    with open(os.path.join(raiz, "actualizacion", "pendiente.txt"), "w", encoding="utf-8") as fh:
+    # la huella verificada va aparte (el lanzador la vuelve a comprobar antes de correr el instalador); pendiente.txt
+    # sigue teniendo solo la ruta, así lo entiende también un lanzador de una versión anterior
+    h = hashlib.sha256()
+    with open(exe, "rb") as fh:
+        for b in iter(lambda: fh.read(1 << 20), b""):
+            h.update(b)
+    carpeta = os.path.join(raiz, "actualizacion")
+    with open(os.path.join(carpeta, "pendiente.sha256"), "w", encoding="utf-8") as fh:
+        fh.write(h.hexdigest())
+    with open(os.path.join(carpeta, "pendiente.txt"), "w", encoding="utf-8") as fh:
         fh.write(exe)
     return exe
 

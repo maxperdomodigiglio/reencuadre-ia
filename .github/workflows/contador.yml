@@ -39,7 +39,11 @@ jobs:
           import base64, csv, datetime, io, json, os, sys, urllib.error, urllib.request
 
           API = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
+          import re
+          NOMBRE_REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
           REPO = os.environ["REPO"]
+          if not NOMBRE_REPO.match(REPO):
+              sys.exit(f"REPO con formato inválido: {REPO!r}")
           DUENO = REPO.split("/")[0]
           TOKEN = os.environ["GH_TOKEN"]
           TRAFICO = (os.environ.get("TRAFICO_TOKEN") or "").strip()
@@ -63,7 +67,11 @@ jobs:
               if "=" in parte:
                   r, n = parte.split("=", 1)
                   r = r.strip()
-                  APPS.append((r if "/" in r else f"{DUENO}/{r}", n.strip()))
+                  r = r if "/" in r else f"{DUENO}/{r}"
+                  if not NOMBRE_REPO.match(r):  # solo nombres de repo válidos van a parar a una URL de la API
+                      print(f"::warning::APPS: se ignora {r!r} (no es owner/repo)")
+                      continue
+                  APPS.append((r, n.strip()))
           if not APPS or APPS[0][0] != REPO:
               APPS.insert(0, (REPO, REPO.split("/")[1]))
           AR = datetime.timezone(datetime.timedelta(hours=-3))
@@ -105,8 +113,13 @@ jobs:
 
 
           def leer_publico(url):
+              """Datos públicos (descargas de releases). Si el token de la acción no tiene acceso a otro repo, se lee
+              sin token, pero queda anotado en el tablero y en el registro (no se oculta un token rechazado)."""
               s, d = gh("GET", url)
               if s in (401, 403):
+                  aviso = f"el token fue rechazado (error {s}) al leer {url}: se leyó sin autenticar"
+                  print(f"::warning::{aviso}")
+                  avisos.append(aviso)
                   s, d = gh("GET", url, token="")
               return s, d
 
@@ -332,12 +345,21 @@ jobs:
 
 
           def nuevas_por_dia(serie):
+              """Nuevas por día. Si faltan días entre dos registros (la acción no corrió), la diferencia se reparte
+              en partes iguales entre esos días en vez de cargársela toda al día en que volvió a correr."""
               fechas = sorted(serie)
               out = {}
               for f0, f1 in zip(fechas, fechas[1:]):
                   t0 = sum(serie[f0].values())
                   t1 = sum(serie[f1].values())
-                  out[f1] = max(0, t1 - t0)
+                  d0 = datetime.date.fromisoformat(f0)
+                  d1 = datetime.date.fromisoformat(f1)
+                  dias_h = max(1, (d1 - d0).days)
+                  total = max(0, t1 - t0)
+                  base, resto = divmod(total, dias_h)
+                  for k in range(1, dias_h + 1):
+                      dia = (d0 + datetime.timedelta(days=k)).isoformat()
+                      out[dia] = out.get(dia, 0) + base + (1 if k <= resto else 0)
               return out
 
 

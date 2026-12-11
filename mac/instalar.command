@@ -34,11 +34,16 @@ reintentar() {
   return 1
 }
 
+# uv con versión fija y su huella SHA-256 oficial (la que publica astral-sh junto al archivo)
+UV_VER="0.13.14"
+UV_SHA="698daab0890891db80485b6f400c1952b322c651f0a2a0213ce933da91e6a368"
+
 echo "[1/5] uv"
 if [ ! -x "$UV" ]; then
   T="$(mktemp -d)"
   reintentar /usr/bin/curl -fL --retry 5 -o "$T/uv.tar.gz" \
-    "https://github.com/astral-sh/uv/releases/latest/download/uv-aarch64-apple-darwin.tar.gz" || falla "no se pudo bajar uv"
+    "https://github.com/astral-sh/uv/releases/download/$UV_VER/uv-aarch64-apple-darwin.tar.gz" || falla "no se pudo bajar uv"
+  [ "$(/usr/bin/shasum -a 256 "$T/uv.tar.gz" | cut -d' ' -f1)" = "$UV_SHA" ] || { rm -rf "$T"; falla "uv bajado no coincide con el publicado (huella distinta)"; }
   tar -xzf "$T/uv.tar.gz" -C "$T" || falla "uv dañado"
   cp "$T"/uv-aarch64-apple-darwin/uv "$UV" && chmod +x "$UV" || falla "no se pudo copiar uv"
   rm -rf "$T"

@@ -58,7 +58,7 @@ _limpiar_salidas()
 
 EXT_VIDEO = (".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mts", ".m2ts", ".webm", ".lrv", ".insv")
 EXT_SALIDA = (".mp4", ".mov")
-VERSION = "1.10.1"
+VERSION = "1.10.2"
 # versión del motor de render: entra en la firma de las partes ya renderizadas (para retomar un render cortado). Se
 # cambia solo cuando cambia cómo sale el video; así actualizar la app no tira lo que ya estaba hecho. (1.8.2: el
 # optical flow a escala de salida cambia apenas los cuadros intermedios; no alcanza para tirar partes hechas.)

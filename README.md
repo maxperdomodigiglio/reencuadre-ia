@@ -56,10 +56,18 @@ modelos: alrededor de 4 GB la primera vez. El progreso se muestra en una ventana
   archivo inexistente). La opción **Reparar instalación** del menú Inicio, o **Modificar** en *Aplicaciones
   instaladas* de Windows, completa los componentes y crea esos accesos al terminar correctamente. Los archivos ya
   descargados no se vuelven a descargar.
-- No se permite instalar en la raíz de un disco ni directamente en carpetas del sistema o del usuario (Documentos,
-  Escritorio, AppData, Archivos de programa); el desinstalador verifica la carpeta antes de borrar.
+- La carpeta de instalación debe ser nueva, estar vacía o corresponder a una instalación anterior de Retimorph. No se
+  permite instalar en la raíz de un disco ni en carpetas del sistema o del usuario (Documentos, Escritorio, AppData,
+  Archivos de programa). De este modo, el desinstalador solo elimina contenido creado por la aplicación y, además,
+  verifica la carpeta antes de borrar.
+- Las actualizaciones automáticas solo ejecutan instaladores descargados en la carpeta `actualizacion` de la
+  aplicación cuya huella SHA-256 coincide con la publicada en la página de descargas. Los paquetes de PyTorch
+  descargados durante la instalación se comparan con la huella publicada por download.pytorch.org.
 - Como el instalador no está firmado digitalmente, Windows puede mostrar el aviso «Windows protegió su PC». Para
   continuar, seleccione *Más información* y luego *Ejecutar de todas formas*.
+- La carpeta de videos puede cambiarse en `config.ini`, dentro de la carpeta de instalación (sección `[rutas]`,
+  clave `datos`, con una ruta absoluta). Si la ruta indicada no puede utilizarse, la aplicación lo informa y usa la
+  carpeta predeterminada.
 - El instalador está hecho con NSIS (`windows/reencuadre-ia.nsi`). Se compila en Linux o Windows con
   `makensis -DVERSION=X.Y.Z -DUV=ruta/a/uv.exe windows/reencuadre-ia.nsi`. Si la versión no es exclusivamente
   numérica (por ejemplo, `1.11.0-beta`), debe indicarse además `-DVIVERSION=1.11.0.0`.
@@ -71,7 +79,8 @@ El archivo **Retimorph-Mac.zip** se descarga desde la misma
 **Retimorph** a la carpeta Aplicaciones (puede eliminar una versión anterior llamada *Reencuadre IA*) y ábralo.
 
 - La primera vez se abre la Terminal y se descargan Python, PyTorch y los modelos (alrededor de 1,5 GB); al terminar,
-  la aplicación se abre automáticamente.
+  la aplicación se abre automáticamente. La herramienta de instalación `uv` se descarga en una versión fija y se
+  verifica con su huella SHA-256 oficial antes de ejecutarse.
 - Utiliza la **GPU del chip** (Metal/MPS) para el seguimiento, el optical flow y el escalado a 4K, y el **motor de
   video del chip** (VideoToolbox) para exportar H.264, H.265 de 10 bits y ProRes 422 HQ. El regulador de intensidad
   reduce la carga cuando macOS informa que el equipo está caliente.
@@ -259,7 +268,9 @@ cámara lenta, el encoder y la calidad, y se inicia el proceso con **Renderizar*
 
 - *Seguro* (predeterminado): reduce la carga a partir de unos 80 °C (8 °C por debajo del umbral de la placa) y cuando
   la placa trabaja cerca de su límite de potencia; si la temperatura se excede, realiza una **pausa de enfriamiento**.
-  En una notebook, el apagado suele deberse al calor del equipo completo (procesador y placa), no solo de la GPU.
+  Además, los encoders que utilizan el procesador (ProRes, x264 y x265) se limitan a la mitad de los núcleos. En una
+  notebook, el apagado suele deberse al calor del equipo completo (procesador y placa), no solo de la GPU; los
+  encoders por hardware (NVENC y VideoToolbox) no se ven afectados.
 - *Rápido*: reduce la carga solo cerca del límite de la GPU, sin considerar la potencia. Es adecuado para una PC de
   escritorio bien ventilada, pero puede provocar el apagado de una notebook.
 - *Apagado*: no aplica ninguna reducción.
@@ -398,6 +409,14 @@ reencuadre-ia/
 ├── luts/         ← archivos LUT .cube                      (excluido del repositorio)
 └── modelos/      ← YOLO, RIFE y Real-ESRGAN                (excluido del repositorio)
 ```
+
+### Publicación
+
+La compilación genera archivos con la versión en el nombre (`Retimorph-Setup-X.Y.Z.exe`, `Retimorph-Mac-X.Y.Z.zip`;
+los flujos de GitHub Actions generan además `Retimorph-Mac-X.Y.Z.dmg` para Releases). En la página de descargas se
+publican copias con nombre fijo, `Retimorph-Windows.exe` y `Retimorph-Mac.zip`, para que los enlaces no cambien entre
+versiones. `herramientas/version_json.py` calcula las huellas SHA-256 de esas copias y genera `version.json`, que es
+el archivo que consulta la aplicación para actualizarse.
 
 ## 7. Solución de problemas
 

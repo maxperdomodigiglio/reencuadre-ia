@@ -21,6 +21,8 @@ set "UV_CONCURRENT_DOWNLOADS=2"
 set PYTHONUTF8=1
 set PYTHONIOENCODING=utf-8
 if not exist "%APPDIR%logs" mkdir "%APPDIR%logs"
+rem la marca de "instalado" se quita mientras se instala; si algo falla y el entorno anterior sigue funcionando,
+rem se vuelve a poner (ver :error), asi una reparacion cortada no deja inutilizable una instalacion que andaba
 if exist "%APPDIR%env\.instalado" del "%APPDIR%env\.instalado" >nul 2>nul
 echo ==== %date% %time% >> "%LOG%"
 
@@ -50,7 +52,7 @@ if not defined NVIDIA (
   if not errorlevel 1 set "NVIDIA=nvidia-smi"
 )
 if not defined NVIDIA (
-  powershell -NoProfile -ExecutionPolicy Bypass -Command "if ((Get-CimInstance Win32_VideoController).Name -match 'NVIDIA') { exit 0 } else { exit 1 }" >nul 2>nul
+  powershell -NoProfile -Command "if ((Get-CimInstance Win32_VideoController).Name -match 'NVIDIA') { exit 0 } else { exit 1 }" >nul 2>nul
   if not errorlevel 1 set "NVIDIA=windows"
 )
 :tarjeta_lista
@@ -109,6 +111,14 @@ echo error >> "%LOG%"
 echo.
 echo   Hubo un error (mira el mensaje de arriba). Revisa la conexion a internet y volve a correr
 echo   "Reparar instalacion" desde el menu Inicio. Lo ya descargado no se vuelve a bajar.
+if exist "%PY%" (
+  "%PY%" -c "import fastapi, uvicorn, numpy, cv2, psutil, torch, torchvision, ultralytics" >nul 2>nul
+  if not errorlevel 1 (
+    echo anterior> "%APPDIR%env\.instalado"
+    echo entorno anterior en condiciones: se mantiene >> "%LOG%"
+    echo   Mientras tanto, Retimorph sigue funcionando con los componentes que ya estaban instalados.
+  )
+)
 pause
 exit /b 1
 
@@ -121,7 +131,7 @@ exit /b 0
 
 rem ---------------------------------------------------------------- accesos directos de la app (escritorio e Inicio)
 :accesos
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$w = New-Object -ComObject WScript.Shell; $q = [char]34; $dirs = @([Environment]::GetFolderPath('Desktop'), (Join-Path ([Environment]::GetFolderPath('Programs')) 'Retimorph')); foreach ($d in $dirs) { if (-not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d | Out-Null }; $s = $w.CreateShortcut((Join-Path $d 'Retimorph.lnk')); $s.TargetPath = $env:APPDIR + 'env\Scripts\pythonw.exe'; $s.Arguments = $q + $env:APPDIR + 'lanzador.pyw' + $q; $s.WorkingDirectory = $env:APPDIR; $s.IconLocation = $env:APPDIR + 'icono.ico'; $s.Save() }" >nul 2>nul
+powershell -NoProfile -Command "$w = New-Object -ComObject WScript.Shell; $q = [char]34; $dirs = @([Environment]::GetFolderPath('Desktop'), (Join-Path ([Environment]::GetFolderPath('Programs')) 'Retimorph')); foreach ($d in $dirs) { if (-not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d | Out-Null }; $s = $w.CreateShortcut((Join-Path $d 'Retimorph.lnk')); $s.TargetPath = $env:APPDIR + 'env\Scripts\pythonw.exe'; $s.Arguments = $q + $env:APPDIR + 'lanzador.pyw' + $q; $s.WorkingDirectory = $env:APPDIR; $s.IconLocation = $env:APPDIR + 'icono.ico'; $s.Save() }" >nul 2>nul
 if not errorlevel 1 del "%APPDIR%accesos_pendientes" >nul 2>nul
 echo accesos directos creados >> "%LOG%"
 exit /b 0
@@ -160,7 +170,17 @@ if not exist "%DESC%" mkdir "%DESC%"
 set "N=0"
 :bajar_otra
 "%PY%" -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).close()" "%DEST%" >nul 2>nul
-if not errorlevel 1 exit /b 0
+if not errorlevel 1 goto :bajar_verificar
+rem lo bajado no es un wheel (por ejemplo una pagina de error o de un portal WiFi): se borra y se usa uv
+if not exist "%DEST%" goto :bajar_seguir
+"%PY%" -c "import sys; sys.exit(0 if open(sys.argv[1], 'rb').read(2) in (b'PK', b'') else 1)" "%DEST%" >nul 2>nul
+if errorlevel 1 (
+  echo   Lo descargado no es el archivo de PyTorch: lo borro y pruebo de otra forma
+  echo descarga invalida: %URL% >> "%LOG%"
+  del "%DEST%" >nul 2>nul
+  exit /b 1
+)
+:bajar_seguir
 set /a N+=1
 if %N% gtr 40 exit /b 1
 if %N% gtr 1 echo   La descarga se corto: sigo desde donde quedo, intento %N%
@@ -174,6 +194,14 @@ if "%COD%"=="404" exit /b 1
 if "%COD%"=="403" exit /b 1
 timeout /t 3 >nul
 goto :bajar_otra
+
+rem Zip completo: se compara con la huella SHA-256 que publica PyTorch.
+:bajar_verificar
+"%PY%" "%APPDIR%verificar_wheel.py" "%DEST%" "%URL%"
+if not errorlevel 1 exit /b 0
+echo huella distinta: %URL% >> "%LOG%"
+del "%DEST%" >nul 2>nul
+exit /b 1
 
 rem Corre un comando hasta 3 veces (cortes de red).
 :reintentar

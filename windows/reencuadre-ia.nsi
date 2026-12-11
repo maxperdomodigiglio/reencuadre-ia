@@ -9,7 +9,7 @@ Target amd64-unicode
 !include "LogicLib.nsh"
 
 !ifndef VERSION
-  !define VERSION "1.10.1"
+  !define VERSION "1.10.2"
 !endif
 ; VIProductVersion exige cuatro números (X.Y.Z.W). Con una versión que no sea solo números (por ejemplo 1.11.0-beta),
 ; pasar también -DVIVERSION=1.11.0.0; si no, se usa VERSION con ".0" al final.
@@ -51,6 +51,7 @@ VIAddVersionKey "LegalCopyright" "MIT - github.com/maxperdomodigiglio/reencuadre
 !define MUI_FINISHPAGE_RUN_TEXT "Abrir ${NOMBRE}"
 
 !insertmacro MUI_PAGE_WELCOME
+!define MUI_DIRECTORYPAGE_TEXT_TOP "Elegí una carpeta nueva o vacía (o la de una instalación anterior de ${NOMBRE}). No se puede instalar en la raíz de un disco ni en carpetas con otros archivos."
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
@@ -93,10 +94,38 @@ FunctionEnd
   ${EndIf}
 !macroend
 
+; La carpeta tiene que ser nueva, estar vacía o ser una instalación anterior de la app: así el desinstalador solo
+; puede borrar lo que puso Retimorph (aunque haya carpetas con nombres comunes como proyectos o logs).
+Function CarpetaPropia  ; $R9 = 1 si $INSTDIR sirve
+  StrCpy $R9 1
+  ${If} ${FileExists} "$INSTDIR\lanzador.pyw"
+    Return
+  ${EndIf}
+  ${IfNot} ${FileExists} "$INSTDIR\*.*"
+    Return
+  ${EndIf}
+  FindFirst $R6 $R7 "$INSTDIR\*.*"
+  cp_otro:
+    StrCmp $R7 "" cp_fin
+    StrCmp $R7 "." cp_sig
+    StrCmp $R7 ".." cp_sig
+    StrCpy $R9 0
+    Goto cp_fin
+  cp_sig:
+    FindNext $R6 $R7
+    Goto cp_otro
+  cp_fin:
+  FindClose $R6
+FunctionEnd
+
 Function .onVerifyInstDir
   !insertmacro RUTA_PELIGROSA "$INSTDIR" $R9
   ${If} $R9 == 1
     Abort  ; deshabilita «Instalar» hasta que se elija una carpeta propia (por ejemplo ...\Retimorph)
+  ${EndIf}
+  Call CarpetaPropia
+  ${If} $R9 == 0
+    Abort  ; carpeta con archivos de otra cosa
   ${EndIf}
 FunctionEnd
 
@@ -119,6 +148,7 @@ Section "Retimorph" SecPrincipal
   File "/oname=uv.exe" "${UV}"
   File "instalar.cmd"
   File "lanzador.pyw"
+  File "verificar_wheel.py"
   File "icono.ico"
   CreateDirectory "$INSTDIR\modelos"
   CreateDirectory "$INSTDIR\proyectos"
