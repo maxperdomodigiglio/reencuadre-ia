@@ -11,8 +11,8 @@ numpy>=1.24
 scipy>=1.10
 opencv-python>=4.8
 
-# Reconocimiento y seguimiento de sujetos (YOLO11 + ByteTrack)
-ultralytics>=8.3.0
+# Reconocimiento y seguimiento de sujetos (YOLO26 + ByteTrack; con 8.3 usa YOLO11)
+ultralytics>=8.4.0
 lap>=0.5.12
 
 # Lectura de información del video
@@ -26,6 +26,9 @@ colour-science>=0.4.4
 
 # Temperatura, uso y potencia de la placa NVIDIA (regulador del render)
 nvidia-ml-py>=12.0
+
+# Procesos: una sola copia abierta, cerrar todo al salir
+psutil>=5.9
 
 # FFmpeg incluido (binario estático con libx264, x265 y NVENC): no hace falta instalarlo aparte
 imageio-ffmpeg>=0.5

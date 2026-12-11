@@ -1,4 +1,4 @@
-"""RIFE (optical flow con IA) — red IFNet, arquitectura 4.7 (pesos rife4.9).
+"""RIFE (optical flow con IA) — red IFNet: arquitectura 4.7 (pesos rife4.9) y 4.25/4.26 (pesos rife4.26, 5 niveles).
 
 Basado en hzwer/Practical-RIFE (MIT). Los pesos se cargan con torch.load(weights_only=True).
 Funciona en GPU (CUDA en fp16, o Apple con MPS) o CPU.
@@ -102,10 +102,89 @@ class IFNet(nn.Module):
         return out[:, :, :h, :w]
 
 
+class Head(nn.Module):
+    """Codificador de rasgos de la 4.25/4.26 (4 canales a resolución completa)."""
+
+    def __init__(self):
+        super().__init__()
+        self.cnn0 = nn.Conv2d(3, 16, 3, 2, 1)
+        self.cnn1 = nn.Conv2d(16, 16, 3, 1, 1)
+        self.cnn2 = nn.Conv2d(16, 16, 3, 1, 1)
+        self.cnn3 = nn.ConvTranspose2d(16, 4, 4, 2, 1)
+        self.relu = nn.LeakyReLU(0.2, True)
+
+    def forward(self, x):
+        x = self.relu(self.cnn0(x))
+        x = self.relu(self.cnn1(x))
+        x = self.relu(self.cnn2(x))
+        return self.cnn3(x)
+
+
+class IFBlock426(nn.Module):
+    """Como IFBlock, pero además de flujo y máscara devuelve 8 canales de rasgos para el nivel siguiente."""
+
+    def __init__(self, in_planes, c=64):
+        super().__init__()
+        self.conv0 = nn.Sequential(conv(in_planes, c // 2, 3, 2, 1), conv(c // 2, c, 3, 2, 1))
+        self.convblock = nn.Sequential(*[ResConv(c) for _ in range(8)])
+        self.lastconv = nn.Sequential(nn.ConvTranspose2d(c, 4 * 13, 4, 2, 1), nn.PixelShuffle(2))
+
+    def forward(self, x, flow=None, scale=1):
+        x = F.interpolate(x, scale_factor=1.0 / scale, mode='bilinear', align_corners=False)
+        if flow is not None:
+            flow = F.interpolate(flow, scale_factor=1.0 / scale, mode='bilinear', align_corners=False) / scale
+            x = torch.cat((x, flow), 1)
+        tmp = self.lastconv(self.convblock(self.conv0(x)))
+        tmp = F.interpolate(tmp, scale_factor=scale, mode='bilinear', align_corners=False)
+        return tmp[:, :4] * scale, tmp[:, 4:5], tmp[:, 5:]
+
+
+class IFNet426(nn.Module):
+    """IFNet de Practical-RIFE 4.25/4.26: 5 niveles (de 1/16 a resolución completa). Las escalas que recibe son las
+    mismas que la 4.7 (8, 4, 2, 1): delante se agrega un nivel al doble de la primera."""
+
+    def __init__(self):
+        super().__init__()
+        self.block0 = IFBlock426(7 + 8, c=192)
+        self.block1 = IFBlock426(8 + 4 + 8 + 8, c=128)
+        self.block2 = IFBlock426(8 + 4 + 8 + 8, c=96)
+        self.block3 = IFBlock426(8 + 4 + 8 + 8, c=64)
+        self.block4 = IFBlock426(8 + 4 + 8 + 8, c=32)
+        self.encode = Head()
+
+    @torch.inference_mode()
+    def forward(self, img0, img1, t=0.5, scale_list=(8, 4, 2, 1), ensemble=False):
+        escalas = [scale_list[0] * 2] + list(scale_list)
+        n, c, h, w = img0.shape
+        m = max(128, int(16 * escalas[0]))
+        ph, pw = ((h - 1) // m + 1) * m, ((w - 1) // m + 1) * m
+        pad = (0, pw - w, 0, ph - h)
+        img0 = gpu.a_red(F.pad(img0.clamp(0, 1), pad))
+        img1 = gpu.a_red(F.pad(img1.clamp(0, 1), pad))
+        ts = img0[:, :1] * 0 + t
+        f0, f1 = self.encode(img0), self.encode(img1)
+        blocks = [self.block0, self.block1, self.block2, self.block3, self.block4]
+        flow = mask = feat = None
+        wi0, wi1 = img0, img1
+        for i, blk in enumerate(blocks):
+            if flow is None:
+                flow, mask, feat = blk(torch.cat((img0, img1, f0, f1, ts), 1), None, scale=escalas[i])
+            else:
+                wf0, wf1 = warp(f0, flow[:, :2]), warp(f1, flow[:, 2:4])
+                fd, mask, feat = blk(torch.cat((wi0, wi1, wf0, wf1, ts, mask, feat), 1), flow, scale=escalas[i])
+                flow = flow + fd
+            wi0, wi1 = warp(img0, flow[:, :2]), warp(img1, flow[:, 2:4])
+        m_ = torch.sigmoid(mask)
+        out = wi0 * m_ + wi1 * (1 - m_)
+        return out[:, :, :h, :w]
+
+
 def cargar(path, device="cpu", half=False):
-    net = IFNet()
     sd = torch.load(path, map_location="cpu", weights_only=True)
     sd = {k.replace("module.", ""): v for k, v in sd.items()}
+    # la 4.25/4.26 se reconoce por el quinto nivel; sus partes de entrenamiento (teacher, caltime) no se usan
+    net = IFNet426() if any(k.startswith("block4.") for k in sd) else IFNet()
+    sd = {k: v for k, v in sd.items() if not k.startswith(("teacher.", "caltime."))}
     res = net.load_state_dict(sd, strict=False)
     if res.missing_keys:
         raise RuntimeError("Pesos de RIFE incompletos: %s" % res.missing_keys[:5])

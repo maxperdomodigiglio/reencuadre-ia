@@ -167,7 +167,6 @@ def _cubicos(t, A=-0.75):
 
 def _bicubico_borde(x, g, align_corners):
     """grid_sample bicúbico con borde replicado, solo con gather (sirve en MPS)."""
-    import torch
     N, C, H, W = x.shape
     gx, gy = g[..., 0].float(), g[..., 1].float()
     if align_corners:

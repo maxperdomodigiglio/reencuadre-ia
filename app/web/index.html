@@ -5,6 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Retimorph</title>
   <link rel="icon" href="icon.png">
+  <script>
+    // en un celular (pantalla chica y táctil) se abre la versión liviana; «Completa» vuelve a esta
+    (function () {
+      try {
+        var q = new URLSearchParams(location.search);
+        if (q.get('completa') === '1') localStorage.setItem('versionCompleta', '1');
+        if (q.get('completa') === '0') localStorage.removeItem('versionCompleta');
+        var chico = Math.min(screen.width, screen.height) < 600 && window.matchMedia('(pointer: coarse)').matches;
+        if (chico && localStorage.getItem('versionCompleta') !== '1') location.replace('/movil.html');
+      } catch (e) { /* nada */ }
+    })();
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -17,6 +29,7 @@
     <button id="btnNuevo" class="primario" title="Biblioteca de clips: agregar, analizar y ordenar en carpetas">📁 Clips</button>
     <button id="btnSecuencia" title="Unir varios clips en un solo video final, con transiciones">🎞 Secuencia</button>
     <button id="btnActualizar" class="btn-act" hidden title="Hay una versión nueva de Retimorph">⬆ Actualizar</button>
+    <a id="lnkLight" class="btn-light" href="/?completa=0" title="Versión liviana para el celular">📱 Light</a>
     <button id="btnApagar" class="btn-apagar" title="Cerrar Retimorph: apaga todo (también las copias que hayan quedado abiertas). Un render en curso se corta y después se puede retomar.">⏻</button>
     <div class="espacio"></div>
     <button id="btnRed" class="chico" title="Abrir el programa desde el iPad o el celular, dentro de tu red" hidden>📱 iPad</button>
@@ -46,8 +59,10 @@
     <label class="fila-chk"><input type="checkbox" id="chkRed"> Permitir el acceso desde otros dispositivos de esta red</label>
     <div id="redActiva" hidden>
       <div class="red-qr"><img id="imgRedQr" alt="Código QR para abrir el programa"></div>
-      <p>Escaneá el código con la <b>cámara del iPad</b> y tocá el enlace. Queda guardado: la próxima vez entrás directo con
+      <p>Escaneá el código con la <b>cámara del iPad o del iPhone</b> y tocá el enlace. Queda guardado: la próxima vez entrás directo con
         <span id="redUrl" class="mono"></span></p>
+      <p class="sub">En el iPhone se abre la <b>versión Light</b>: subir clips, analizar, elegir el formato, exportar y guardar
+        el video en el teléfono. Para montaje, color y sujetos, tocá «Completa».</p>
       <p class="sub">El código trae una clave: alguien más en tu WiFi sin el código no puede entrar.
         <button id="btnRedClave" class="chico">Cambiar la clave</button> (los dispositivos ya conectados tienen que escanear de nuevo).</p>
       <p class="sub">¿No carga? En Windows, cuando aparezca el aviso del Firewall para Python, tocá <b>Permitir</b>. Si tu WiFi

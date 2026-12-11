@@ -216,6 +216,22 @@ const I18N = (() => {
       "If the app doesn't reopen by itself, open it again from the Start menu, the desktop, Applications or Pinokio.",
     'El archivo bajado no coincide con el publicado (huella distinta). Probá de nuevo más tarde.':
       "The downloaded file doesn't match the published one (different checksum). Try again later.",
+    // versión liviana (celular)
+    'cámara del iPad o del iPhone': 'iPad or iPhone camera', 'En el iPhone se abre la': 'On the iPhone the', 'versión Light': 'Light version',
+    ': subir clips, analizar, elegir el formato, exportar y guardar el video en el teléfono. Para montaje, color y sujetos, tocá «Completa».': ' opens: upload clips, analyze, pick the format, export and save the video to the phone. For montage, color and subjects, tap «Full».',
+    'Retimorph Light': 'Retimorph Light', 'Estado de la PC': 'PC status', 'Idioma': 'Language', 'Completa': 'Full',
+    'Abrir la versión completa (para pantallas grandes)': 'Open the full version (for big screens)', '＋ Subir videos': '＋ Upload videos',
+    'Analizar al subir': 'Analyze on upload', 'Carpetas': 'Folders',
+    'Todavía no hay clips. Subí videos desde el iPhone o agregalos en la PC.': 'No clips yet. Upload videos from the iPhone or add them on the PC.',
+    'Trabajos': 'Jobs', 'Videos': 'Videos', 'Clips': 'Clips', 'Volver': 'Back', 'Posición': 'Position', 'Archivo': 'File', 'Más opciones': 'More options',
+    'Este clip todavía no está analizado: hace falta para encontrar al sujeto y armar el encuadre.': "This clip isn't analyzed yet: it's needed to find the subject and build the framing.",
+    'Seguro (recomendado)': 'Safe (recommended)', 'Rápido (puede apagar una notebook)': 'Fast (may shut down a laptop)',
+    'Se renderiza en la PC; el video aparece en «Videos» para verlo o guardarlo en el iPhone.': 'It renders on the PC; the video shows up in «Videos» to watch it or save it to the iPhone.',
+    'Editar en la versión completa (montaje, color, sujetos…)': 'Edit in the full version (montage, color, subjects…)',
+    'Video subido': 'Video uploaded', 'No se pudo cargar la vista previa': "Couldn't load the preview",
+    'Exportación en cola: seguila en Trabajos': 'Export queued: follow it in Jobs', 'Renderizando en otra ventana de Retimorph': 'Rendering in another Retimorph window',
+    'Análisis': 'Analysis', '▶ Ver el video': '▶ Watch the video', '▶ Ver': '▶ Watch', '⬇ Guardar': '⬇ Save', 'Trabajando': 'Working',
+    'Conectado a la PC': 'Connected to the PC', 'Sin conexión con la PC': 'No connection to the PC', 'Versión liviana para el celular': 'Light version for phones',
     // cerrar Retimorph y renders reales
     'Cerrar Retimorph: apaga todo (también las copias que hayan quedado abiertas). Un render en curso se corta y después se puede retomar.':
       'Close Retimorph: shuts everything down (including copies left open). A running render stops and can be resumed later.',
@@ -349,6 +365,9 @@ const I18N = (() => {
   // ---------------------------------------------------------------- textos con partes variables
   const x = (s) => tr1(s);  // traduce un pedazo (o lo deja igual)
   const P = [
+    [/^(\d+) videos subidos$/, (m, n) => `${n} videos uploaded`],
+    [/^Video listo: (.+)$/, (m, v) => `Video ready: ${v}`],
+    [/^No hay conexión con la PC: (.+)$/, (m, v) => `No connection to the PC: ${v}`],
     [/^Hay (\d+) copias de Retimorph abiertas$/, (m, n) => `${n} copies of Retimorph are open`],
     [/^Se cerraron (\d+) copias$/, (m, n) => `${n} copies closed`],
     [/^(\d+) clips?$/, (m, n) => m],

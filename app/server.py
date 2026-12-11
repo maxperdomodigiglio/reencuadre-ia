@@ -22,7 +22,7 @@ RAIZ = os.path.dirname(APP)
 sys.path.insert(0, APP)
 
 from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile  # noqa: E402
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse  # noqa: E402
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response, StreamingResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 
 import numpy as np  # noqa: E402
@@ -58,11 +58,17 @@ _limpiar_salidas()
 
 EXT_VIDEO = (".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mts", ".m2ts", ".webm", ".lrv", ".insv")
 EXT_SALIDA = (".mp4", ".mov")
-VERSION = "1.8.4"
+VERSION = "1.9.0"
 # versión del motor de render: entra en la firma de las partes ya renderizadas (para retomar un render cortado). Se
 # cambia solo cuando cambia cómo sale el video; así actualizar la app no tira lo que ya estaba hecho. (1.8.2: el
 # optical flow a escala de salida cambia apenas los cuadros intermedios; no alcanza para tirar partes hechas.)
 MOTOR_RENDER = "1.8.0"
+
+
+def _firma_motor():
+    """Motor + optical flow elegido (si alguien cambia a RIFE 4.26, las partes hechas con 4.9 no se mezclan)."""
+    return MOTOR_RENDER + ("" if modelos.RIFE == "rife49.pth" else "+" + modelos.RIFE)
+
 DETECCION = 2  # versión de la detección de giroscopio/lente (al subirla se re-detecta en proyectos viejos)
 N_LUT = 41
 
@@ -416,10 +422,27 @@ def listar_entrada():
     return out
 
 
+def _analisis_huerfano(p):
+    """Un clip que quedó «analizando» porque se cortó la luz o se cerró la app a mitad: vuelve a su estado real."""
+    if p.get("estado") != "analizando":
+        return p
+    if any(j["proyecto"] == p["id"] and j["tipo"] == "analizar" and j["estado"] in ("corriendo", "en cola") for j in list(TRABAJOS.values())):
+        return p
+    if any(e["pid"] != os.getpid() for e in instancias.listar(RAIZ)):
+        return p  # otra copia abierta: puede estar analizándolo ella
+    p["estado"] = "listo" if os.path.exists(os.path.join(_pdir(p["id"]), "analisis.json")) else "nuevo"
+    try:
+        _guardar(p)
+    except Exception:
+        pass
+    return p
+
+
 @app.get("/api/proyectos")
 def listar():
     out = []
     for p in _todos_proyectos():
+        p = _analisis_huerfano(p)
         inf = p["info"]
         out.append({"id": p["id"], "nombre": p["nombre"], "estado": p["estado"], "creado": p["creado"],
                     "duracion": inf["duracion"], "carpeta": p.get("carpeta") or "", "ancho": inf.get("ancho"),
@@ -613,7 +636,7 @@ async def crear_desde_subida(archivo: UploadFile = File(...), carpeta: str = For
 
 @app.get("/api/proyectos/{pid}")
 def ver(pid: str):
-    p = _leer(pid)
+    p = _analisis_huerfano(_leer(pid))
     p["correccion"] = _corr(p)
     p["firma_correccion"] = correccion.firma(p, p["correccion"])
     if p["estado"] == "listo":
@@ -1061,7 +1084,7 @@ def _ejecutar(j):
         _guardar(p2)
         geo = _geo_analisis(pid, p, ana)
         r = render.renderizar(p["fuente"], p["info"], ana, mu, p["edicion"], op, salida, prog, j["_cancel"], cache, geo,
-                              LUTS, partes=_partes_render(pid), firma_extra=MOTOR_RENDER)
+                              LUTS, partes=_partes_render(pid), firma_extra=_firma_motor())
         p2 = _leer(pid)
         p2.pop("render_pendiente", None)
         _guardar(p2)
@@ -1348,7 +1371,7 @@ def _render_secuencia(sid, op, prog, cancel):
     for i, (p, w) in enumerate(zip(proys, pesos)):
         pid = p["id"]
         fa = os.path.join(_pdir(pid), "analisis.json")
-        h = _huella({"ed": p["edicion"], "op": op_clip, "v": MOTOR_RENDER, "f": p["fuente"], "corr": p.get("correccion"),
+        h = _huella({"ed": p["edicion"], "op": op_clip, "v": _firma_motor(), "f": p["fuente"], "corr": p.get("correccion"),
                      "giro": p.get("giro_sinc"), "ana": os.path.getmtime(fa) if os.path.exists(fa) else 0})
         archivo = os.path.join(cdir, "%s_%s%s" % (pid, h, ext))
         nombre = os.path.splitext(p["nombre"])[0][:40]
@@ -1367,7 +1390,7 @@ def _render_secuencia(sid, op, prog, cancel):
             ana, mu, cache = _analisis(pid)
             geo = _geo_analisis(pid, p, ana)
             render.renderizar(p["fuente"], p["info"], ana, mu, p["edicion"], op_clip, archivo, sub, cancel, cache, geo,
-                              LUTS, partes=os.path.join(_sdir(sid), "partes", pid), firma_extra=MOTOR_RENDER + h)
+                              LUTS, partes=os.path.join(_sdir(sid), "partes", pid), firma_extra=_firma_motor() + h)
         hechos.append(secuencia.sondear(archivo))
         acum += w
         prog(acum / tot, "Clip %d de %d listo" % (i + 1, len(proys)))
@@ -1437,11 +1460,39 @@ def salidas():
 
 
 @app.get("/salidas/{nombre}")
-def bajar(nombre: str, req: Request):
+def bajar(nombre: str, req: Request, descargar: int = 0):
     fp = os.path.join(SALIDAS, os.path.basename(nombre))
     if not os.path.exists(fp):
         raise HTTPException(404)
-    return _rango(fp, req, "video/quicktime" if fp.lower().endswith(".mov") else "video/mp4")
+    r = _rango(fp, req, "video/quicktime" if fp.lower().endswith(".mov") else "video/mp4")
+    if descargar:  # en el celular: se guarda como archivo en vez de abrirse en el reproductor
+        r.headers["Content-Disposition"] = 'attachment; filename="%s"' % os.path.basename(fp).replace('"', "")
+    return r
+
+
+@app.get("/api/salidas/{nombre}/miniatura.jpg")
+def miniatura_salida(nombre: str):
+    """Un cuadro del video exportado (para la lista de videos del celular), guardado para no decodificar cada vez."""
+    fp = os.path.join(SALIDAS, os.path.basename(nombre))
+    if not os.path.exists(fp):
+        raise HTTPException(404)
+    d = os.path.join(RAIZ, "cache", "miniaturas_salidas")
+    os.makedirs(d, exist_ok=True)
+    f = os.path.join(d, "%s_%d.jpg" % (re.sub(r"[^\w\-.]+", "_", os.path.basename(fp)), int(os.path.getmtime(fp))))
+    if not os.path.exists(f):
+        try:
+            inf = ffm.info(fp)
+            aw = 240
+            ah = int(round(aw * inf["alto"] / inf["ancho"] / 2)) * 2
+            b = next(ffm.leer(fp, aw, ah, "bgr24", inicio=inf["duracion"] * 0.4 or None, cuadros=1))
+        except Exception:
+            raise HTTPException(404, "No pude leer el video")
+        import cv2
+        ok, buf = cv2.imencode(".jpg", np.frombuffer(b, np.uint8).reshape(ah, aw, 3), [cv2.IMWRITE_JPEG_QUALITY, 80])
+        with open(f + ".tmp", "wb") as fh:
+            fh.write(buf.tobytes())
+        os.replace(f + ".tmp", f)
+    return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "max-age=86400"})
 
 
 @app.get("/api/red")

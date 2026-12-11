@@ -13,7 +13,24 @@ URLS = {
     "rife49.pth": "https://github.com/Fannovel16/ComfyUI-Frame-Interpolation/releases/download/models/rife49.pth",
     "realesr-general-x4v3.pth": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-general-x4v3.pth",
 }
-YOLO = os.environ.get("REENCUADRE_YOLO", "yolo11m.pt")  # yolo11s.pt = más rápido, yolo11l.pt = más preciso
+# se bajan solo si se piden (no los baja la instalación)
+OPCIONALES = {
+    "rife426.pth": "https://github.com/Fannovel16/ComfyUI-Frame-Interpolation/releases/download/models/rife426.pth",
+}
+# REENCUADRE_RIFE=rife426.pth usa RIFE 4.26 (más nuevo, ~1,5x más lento; en nuestras pruebas no mejora parejo)
+RIFE = os.environ.get("REENCUADRE_RIFE") or "rife49.pth"
+def _yolo_por_defecto():
+    """YOLO26 (ultralytics 8.4+: sin NMS, sigue mejor a personas y vehículos); YOLO11 si la librería es vieja."""
+    try:
+        from importlib.metadata import version
+        v = tuple(int(x) for x in version("ultralytics").split(".")[:2])
+        return "yolo26m.pt" if v >= (8, 4) else "yolo11m.pt"
+    except Exception:
+        return "yolo11m.pt"
+
+
+# REENCUADRE_YOLO=yolo26s.pt = más rápido, yolo26l.pt = más preciso
+YOLO = os.environ.get("REENCUADRE_YOLO") or _yolo_por_defecto()
 
 _lock = threading.Lock()
 _cache = {}
@@ -25,7 +42,7 @@ def descargar(nombre, progreso=None):
     if os.path.exists(dst) and os.path.getsize(dst) > 100_000:
         return dst
     tmp = dst + ".part"
-    req = urllib.request.Request(URLS[nombre], headers={"User-Agent": "reencuadre-ia"})
+    req = urllib.request.Request(URLS.get(nombre) or OPCIONALES[nombre], headers={"User-Agent": "reencuadre-ia"})
     with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "wb") as fh:
         total = int(r.headers.get("Content-Length") or 0)
         got = 0
@@ -122,7 +139,7 @@ def rife():
         if "rife" not in _cache:
             from . import rife as R
             dev = dispositivo()
-            _cache["rife"] = gpu.preparar_red(R.cargar(descargar("rife49.pth"), dev, half=gpu.media_precision(dev, "rife")), dev)
+            _cache["rife"] = gpu.preparar_red(R.cargar(descargar(RIFE), dev, half=gpu.media_precision(dev, "rife")), dev)
         return _cache["rife"]
 
 

@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Retimorph">
+  <meta name="theme-color" content="#0f1115">
+  <title>Retimorph Light</title>
+  <link rel="icon" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="stylesheet" href="movil.css">
+</head>
+<body>
+  <header class="m-cab">
+    <span class="m-marca" translate="no">RETIMORPH <i>light</i></span>
+    <span id="mEstado" class="m-estado" title="Estado de la PC"></span>
+    <span class="espacio"></span>
+    <div class="m-seg" id="segIdioma" role="radiogroup" aria-label="Idioma"><button data-v="es" class="on">ES</button><button data-v="en">EN</button></div>
+    <a class="m-completa" href="/?completa=1" id="lnkCompleta" title="Abrir la versión completa (para pantallas grandes)">Completa</a>
+  </header>
+
+  <main class="m-main">
+    <!-- Clips -->
+    <section id="pClips" class="m-pest">
+      <div class="m-fila">
+        <label class="m-boton primario" for="mArchivo">＋ Subir videos</label>
+        <input id="mArchivo" type="file" accept="video/*" multiple hidden>
+        <label class="m-check"><input type="checkbox" id="mAuto" checked> Analizar al subir</label>
+      </div>
+      <div id="mSubidas" class="m-subidas"></div>
+      <div id="mCarpetas" class="m-chips" role="radiogroup" aria-label="Carpetas"></div>
+      <div id="mGrilla" class="m-grilla"></div>
+      <p id="mVacio" class="m-vacio" hidden>Todavía no hay clips. Subí videos desde el iPhone o agregalos en la PC.</p>
+    </section>
+
+    <!-- Trabajos -->
+    <section id="pTrab" class="m-pest" hidden>
+      <h2>Trabajos</h2>
+      <div id="mTrab" class="m-lista"></div>
+    </section>
+
+    <!-- Videos -->
+    <section id="pVideos" class="m-pest" hidden>
+      <h2>Videos exportados</h2>
+      <div id="mVideos" class="m-lista"></div>
+    </section>
+  </main>
+
+  <!-- Clip abierto -->
+  <div id="mHoja" class="m-hoja" hidden>
+    <div class="m-hoja-cab">
+      <button id="mVolver" class="m-icono" aria-label="Volver">‹</button>
+      <b id="mNombre"></b>
+      <span class="espacio"></span>
+    </div>
+    <div class="m-hoja-cuerpo">
+      <div id="mPrev" class="m-prev">
+        <canvas id="mLienzo"></canvas>
+        <img id="mPortada" alt="" hidden>
+        <div id="mPrevAviso" class="m-prev-aviso" hidden></div>
+        <button id="mPlay" class="m-play" aria-label="Reproducir">▶</button>
+      </div>
+      <video id="mVideo" muted playsinline preload="auto" hidden></video>
+      <div id="mTiempo" class="m-tiempo">
+        <input id="mBarra" type="range" min="0" max="1000" value="0" aria-label="Posición">
+        <span id="mT" class="sub">0:00</span>
+      </div>
+      <div id="mSinAna" class="m-caja" hidden>
+        <p class="sub">Este clip todavía no está analizado: hace falta para encontrar al sujeto y armar el encuadre.</p>
+        <button id="mAnalizar" class="m-boton primario ancho">⚙ Analizar</button>
+        <div id="mAnaProg" hidden><div class="m-barra"><i></i></div><p class="sub" id="mAnaTxt"></p></div>
+      </div>
+      <div id="mListo" hidden>
+        <div class="m-tit">Formato</div>
+        <div class="m-seg ancho" id="mAspecto" role="radiogroup" aria-label="Formato">
+          <button data-v="9:16" class="on">9:16</button><button data-v="4:5">4:5</button><button data-v="1:1">1:1</button><button data-v="16:9">16:9</button>
+        </div>
+        <div class="m-tit">Exportar</div>
+        <div class="m-form">
+          <label>Resolución <select id="mRes"><option value="1080">1080</option><option value="4k">4K</option></select></label>
+          <label>Archivo <select id="mFormato"></select></label>
+          <details>
+            <summary>Más opciones</summary>
+            <label>Calidad <select id="mCal"><option value="maxima">Máxima</option><option value="alta" selected>Alta</option><option value="liviana">Liviana</option></select></label>
+            <label>Cuadros por segundo <select id="mFps"><option value="">Igual que el original</option><option value="60">60 fps (optical flow)</option></select></label>
+            <label>Cuidar la temperatura <select id="mReg"><option value="seguro" selected>Seguro (recomendado)</option><option value="rapido">Rápido (puede apagar una notebook)</option><option value="apagado">Apagado</option></select></label>
+            <label class="m-check"><input type="checkbox" id="mColor" checked> Aplicar el color</label>
+            <label class="m-check"><input type="checkbox" id="mAudio" checked> Incluir audio original</label>
+          </details>
+          <button id="mExportar" class="m-boton primario ancho">Exportar</button>
+          <p class="sub mini">Se renderiza en la PC; el video aparece en «Videos» para verlo o guardarlo en el iPhone.</p>
+        </div>
+      </div>
+      <a id="mEnCompleta" class="m-link" href="#">Editar en la versión completa (montaje, color, sujetos…)</a>
+    </div>
+  </div>
+
+  <nav class="m-nav">
+    <button data-pest="pClips" class="on"><span>🎬</span>Clips</button>
+    <button data-pest="pTrab"><span>⏳</span>Trabajos<b id="mInsignia" hidden></b></button>
+    <button data-pest="pVideos"><span>▶︎</span>Videos</button>
+  </nav>
+  <div id="mToast" class="m-toast" hidden></div>
+
+  <script src="i18n.js"></script>
+  <script src="movil.js"></script>
+</body>
+</html>

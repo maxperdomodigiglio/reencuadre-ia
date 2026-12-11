@@ -386,3 +386,6 @@ body.pest-color #vertical { height: min(58vh, 560px); }
 .btn-apagar:hover { color: #fff; background: #7a2626; border-color: #a33; }
 .trab.otra { border-left: 3px solid var(--amarillo); }
 .trab.copias { border-left: 3px solid #a33; }
+
+.btn-light { display: none; font-size: 13px; color: var(--sub); text-decoration: none; border: 1px solid var(--borde); border-radius: 8px; padding: 5px 9px; }
+@media (max-width: 700px) { .btn-light { display: inline-block; } }

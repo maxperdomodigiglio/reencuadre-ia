@@ -64,6 +64,12 @@ dispositivos de tu red local, y con la clave que trae el QR (queda guardada en e
 a todos). Desde internet no se puede entrar. En Windows, la primera vez aceptá el aviso del Firewall para Python; si
 tu WiFi figura como red pública, pasala a privada.
 
+**En el iPhone se abre la versión Light**, armada para pantalla chica: pestañas abajo (Clips · Trabajos · Videos),
+subir videos desde el carrete (con análisis automático), vista previa del encuadre con el formato elegido (9:16, 4:5,
+1:1, 16:9), exportar con lo básico (resolución, archivo, calidad, temperatura) y bajar el video terminado al teléfono
+con «Guardar». El render siempre lo hace la PC. Para montaje, color o elegir sujetos, el botón **Completa** abre el
+editor entero (y **📱 Light** vuelve). En el iPad se abre la versión completa.
+
 ### App para Mac con chip Apple (M1 en adelante)
 
 En [Releases](https://github.com/maxperdomodigiglio/reencuadre-ia/releases) está **Retimorph-Mac-x.y.z.dmg**
@@ -274,7 +280,11 @@ reencuadre-ia/
   hecho en ese modo o usá el lente genérico.
 - **Video log que se ve lavado**: elegí el espacio de la cámara en el panel de color (o su LUT de entrada).
 - **Un sujeto no aparece en la lista**: arrastrá el recuadro para encuadrarlo a mano o usá el modo *Fijo*.
-- **Modelo de sujetos**: por defecto YOLO11m. Con la variable `REENCUADRE_YOLO=yolo11l.pt` usa uno más preciso (más lento).
+- **Clip que quedó «analizando» para siempre** (se cortó la luz a mitad): desde 1.9.0 vuelve solo a su estado real
+  al abrir la biblioteca; tocá Analizar de nuevo.
+- **Optical flow**: por defecto RIFE 4.9. Con la variable `REENCUADRE_RIFE=rife426.pth` usa RIFE 4.26 (lo baja solo), pero en
+  nuestras pruebas con drone, skate y moto no fue mejor en forma pareja y es más lento, así que no es el predeterminado.
+- **Modelo de sujetos**: por defecto YOLO26m (ultralytics 8.4+, sin NMS; si la librería es más vieja usa YOLO11m). Con la variable `REENCUADRE_YOLO=yolo26l.pt` usa uno más preciso (más lento) y con `yolo26s.pt` uno más rápido.
 
 ## Licencias
 

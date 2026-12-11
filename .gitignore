@@ -35,3 +35,6 @@ red.json
 red.json.tmp
 preferencias.json
 preferencias.json.tmp
+
+# miniaturas y otros temporales
+cache/

@@ -1,4 +1,4 @@
-// Retimorph — actualizar: baja la última versión de GitHub, actualiza dependencias y vuelve a poner torch con CUDA
+// Retimorph — actualizar: baja la última versión de GitHub, actualiza dependencias, vuelve a poner torch con CUDA y baja los modelos nuevos
 module.exports = {
   run: [
     {
@@ -21,6 +21,17 @@ module.exports = {
         params: {
           venv: "env"
         }
+      }
+    },
+    // modelos nuevos (por ejemplo YOLO26): se bajan ahora y no en el primer análisis
+    {
+      method: "shell.run",
+      params: {
+        venv: "env",
+        env: { PYTHONUTF8: "1", PYTHONIOENCODING: "utf-8", PYTHONUNBUFFERED: "1" },
+        message: [
+          "python app/descargar_modelos.py"
+        ]
       }
     }
   ]
