@@ -58,7 +58,7 @@ _limpiar_salidas()
 
 EXT_VIDEO = (".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mts", ".m2ts", ".webm", ".lrv", ".insv")
 EXT_SALIDA = (".mp4", ".mov")
-VERSION = "1.9.0"
+VERSION = "1.10.0"
 # versión del motor de render: entra en la firma de las partes ya renderizadas (para retomar un render cortado). Se
 # cambia solo cuando cambia cómo sale el video; así actualizar la app no tira lo que ya estaba hecho. (1.8.2: el
 # optical flow a escala de salida cambia apenas los cuadros intermedios; no alcanza para tirar partes hechas.)
@@ -479,6 +479,7 @@ def _nombre_carpeta(c):
 @app.get("/api/carpetas")
 def listar_carpetas():
     usadas = {p.get("carpeta") for p in _todos_proyectos() if p.get("carpeta")}
+    usadas |= {s.get("carpeta") for s in _todas_secuencias() if s.get("carpeta")}
     return sorted(set(_carpetas_guardadas()) | usadas, key=str.lower)
 
 
@@ -499,6 +500,10 @@ def renombrar_carpeta(datos: dict = Body(...)):
         if p.get("carpeta") == viejo:
             p["carpeta"] = nuevo
             _guardar(p)
+    for sq in _todas_secuencias():
+        if sq.get("carpeta") == viejo:
+            sq["carpeta"] = nuevo
+            _guardar_sec(sq)
     return _guardar_carpetas([nuevo if c == viejo else c for c in _carpetas_guardadas()] + [nuevo])
 
 
@@ -510,6 +515,10 @@ def borrar_carpeta(nombre: str):
         if p.get("carpeta") == c:
             p["carpeta"] = ""
             _guardar(p)
+    for sq in _todas_secuencias():
+        if sq.get("carpeta") == c:
+            sq["carpeta"] = ""
+            _guardar_sec(sq)
     return _guardar_carpetas([x for x in _carpetas_guardadas() if x != c])
 
 
@@ -1202,6 +1211,8 @@ def _limpiar_sec(datos, previa=None):
         s["trans"] = _trans_ok(datos.get("trans")) or {"tipo": "corte", "dur": 0.5}
     if isinstance(datos.get("op"), dict):
         s["op"] = datos["op"]
+    if "carpeta" in datos:
+        s["carpeta"] = _nombre_carpeta(datos.get("carpeta"))
     s.setdefault("nombre", "Secuencia")
     s.setdefault("clips", [])
     s.setdefault("trans", {"tipo": "fundido", "dur": 0.5})
@@ -1261,18 +1272,28 @@ def _sec_publica(s):
     return out
 
 
-@app.get("/api/secuencias")
-def listar_secuencias():
+def _todas_secuencias():
     out = []
     for f in os.listdir(SECS):
         if f.endswith(".json"):
             try:
                 with open(os.path.join(SECS, f), encoding="utf-8") as fh:
-                    s = json.load(fh)
-                out.append({"id": s["id"], "nombre": s.get("nombre", "Secuencia"), "creado": s.get("creado", 0),
-                            "clips": len(s.get("clips") or [])})
+                    out.append(json.load(fh))
             except Exception:
                 pass
+    return out
+
+
+@app.get("/api/secuencias")
+def listar_secuencias():
+    out = []
+    for s in _todas_secuencias():
+        try:
+            out.append({"id": s["id"], "nombre": s.get("nombre", "Secuencia"), "creado": s.get("creado", 0),
+                        "clips": len(s.get("clips") or []), "carpeta": s.get("carpeta") or "",
+                        "pids": [c.get("pid") for c in (s.get("clips") or [])][:60]})
+        except Exception:
+            pass
     return sorted(out, key=lambda x: -x["creado"])
 
 

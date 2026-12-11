@@ -93,10 +93,23 @@ Sin Pinokio ni instalador: `python -m venv env`, activar, `pip install -r requir
    vez (o soltalos en cualquier lugar de la pantalla), los toma de la **Carpeta de entrada** o de una ruta: la de un
    video (`C:\Users\vos\Videos\toma.mov`) o la de una **carpeta**, que suma todos sus videos sin copiarlos en una
    carpeta de la biblioteca con ese nombre. Con *Analizar al agregar* cada video se analiza solo (uno detrás de otro,
-   con la corrección automática) y la tarjeta muestra el avance. Las **carpetas** de la izquierda ordenan los clips
-   (arrastrá tarjetas encima para moverlas); el círculo de cada tarjeta selecciona varios para **Analizar**, **Mover
-   a** una carpeta, mandarlos **A secuencia** o **Borrar** (borra el análisis y la edición, no el video original). Un
-   toque en la tarjeta abre el clip. Arriba se filtra por *Sin analizar* / *Analizados* y se busca por nombre.
+   con la corrección automática) y la tarjeta muestra el avance.
+   - **Vistas**: grilla en tres tamaños (**S** compacto, **M** normal, **L** grande; las columnas se acomodan solas al
+     ancho de la ventana) o **lista** (☰) con duración, resolución, carpeta, estado y fecha. Se ordena por más recientes,
+     más antiguos, nombre o duración, se filtra por *Sin analizar* / *Analizados* y se busca por nombre.
+   - **Carpetas = proyectos**: cada carpeta de la izquierda guarda sus clips **y sus secuencias** (aparecen debajo de
+     ella al desplegarla; ▸/▾). Al lado de cada carpeta está la cantidad de clips y, en amarillo, los que faltan
+     analizar. Las secuencias que no están en ninguna carpeta van en *Secuencias*. La secuencia abierta (o la última
+     que abriste) se marca en celeste y, si se está renderizando, muestra el porcentaje.
+   - **Mover**: arrastrá clips a una carpeta (o a *Sin carpeta*), o a una secuencia para sumarlos al final; arrastrá
+     una secuencia a una carpeta, o a *Secuencias* para sacarla. También desde el menú.
+   - **Menú contextual**: clic derecho (o **⋯**) en un clip, una carpeta o una secuencia: abrir, analizar, crear una
+     secuencia, agregar a una secuencia, mover a carpeta, renombrar, duplicar (secuencias), ver los clips de una
+     secuencia, borrar.
+   - **Selección**: el círculo de cada tarjeta (o Ctrl / Mayús + clic) selecciona varios; la barra verde ofrece
+     **🎞 Crear secuencia** (con esos clips, en el orden en que se ven, dentro de la carpeta abierta), agregarlos a una
+     secuencia, moverlos, analizarlos o borrarlos (borra el análisis y la edición, no el video original). Esc
+     deselecciona. Un toque en la tarjeta abre el clip.
 2. **Corrección** (antes de analizar; la vista previa muestra un cuadro corregido y podés compararlo con el original):
    - **Giroscopio y estabilización**: si el video trae giroscopio aparece *Giroscopio encontrado*. Si no, **Subir
      archivo de giroscopio** (blackbox, `.gcsv`, `.csv` o un video con giroscopio). Tocá **Sincronizar** (o analizá
@@ -111,9 +124,18 @@ Sin Pinokio ni instalador: `python -m venv env`, activar, `pip install -r requir
    - **Aberración cromática y viñeteo**: rojo y azul por separado (o **Auto**) y viñeteo.
 3. **Analizar**: aplica la corrección, crea la vista previa, separa las tomas, detecta cuadros repetidos y
    reconoce los sujetos. Si después cambiás la corrección, la app te avisa que hay que volver a analizar.
-4. **Editar** (la vista vertical se actualiza en vivo y ya muestra el color). El panel de la derecha tiene tres
-   pestañas, **Encuadre**, **Color** y **Exportar**, y queda fijo al lado del video (no hace falta bajar para ver
-   la imagen mientras ajustás). En *Exportar* se ve cuánto falta del render aunque estés en otra pestaña.
+4. **Editar**. El editor ocupa toda la ventana en cuatro zonas: la **barra de arriba**, el **área de visualización**
+   (el **original** y el **resultado** uno al lado del otro, lo más grandes que entran, siempre sincronizados), el
+   **inspector** a la derecha y el **montaje** abajo (línea de tiempo y curva de velocidad).
+   - **Ampliar**: ⤢ (o las teclas **1** y **2**) agranda el original o el resultado; el otro queda chico en una esquina,
+     sincronizado. Esc (o ⤢ de nuevo) vuelve. Doble clic en el resultado también lo amplía.
+   - **Inspector**: pestañas **Encuadre**, **Color** (con medidor y filtros) y **Exportar** (con *Opciones avanzadas*
+     plegadas); cada bloque se pliega tocando su título y **⟩** oculta el inspector entero para ver los videos más
+     grandes (vuelve con el riel de la derecha). En *Exportar* se ve cuánto falta del render aunque estés en otra pestaña.
+   - El montaje y la velocidad también se pliegan (▾). En pantallas bajas la velocidad arranca plegada.
+   - Pasando el mouse sobre cualquier control aparece qué hace; las explicaciones largas están en los botones
+     **ⓘ Cómo se usa**, **Atajos** y **Qué hace**.
+   - En pantallas angostas (iPad vertical) todo va en una columna.
    - **Modo por toma**: *Automático*, *Seguir sujeto*, *Centrado* o *Fijo*; ajustes de zoom, tamaño, altura y suavidad.
    - **Miniaturas / video**: tocá un sujeto para seguirlo (o *desde acá*); arrastrá el recuadro para corregirlo.
    - **Perspectiva del recuadro**: en un gran angular, lo que está cerca del borde sale estirado a lo ancho; si el

@@ -21,6 +21,10 @@ function transUnion(k) {  // k = índice del clip que entra (1..n-1)
 // ------------------------------------------------------------------ lista (inicio y selector)
 async function cargarListaSecuencias() {
   SQ.lista = await api('/api/secuencias').catch(() => []);
+  const sel0 = $('#selSec');
+  sel0.innerHTML = SQ.lista.map((s) => `<option value="${s.id}">${esc(s.nombre)}</option>`).join('');
+  if (SQ.s) sel0.value = SQ.s.id;
+  if (typeof pintarArbol === 'function') { pintarArbol(); return; }  // biblioteca: árbol de carpetas y secuencias
   const box = $('#listaSecuencias');
   box.innerHTML = SQ.lista.length ? '' : '<p class="vacio">Todavía no armaste ninguna secuencia.</p>';
   for (const s of SQ.lista) {
@@ -33,8 +37,8 @@ async function cargarListaSecuencias() {
   sel.innerHTML = SQ.lista.map((s) => `<option value="${s.id}">${esc(s.nombre)}</option>`).join('');
   if (SQ.s) sel.value = SQ.s.id;
 }
-async function nuevaSecuencia(clips) {
-  const s = await api('/api/secuencias', { method: 'POST', body: { clips: (clips || []).map((pid) => ({ pid })) } });
+async function nuevaSecuencia(clips, carpeta) {
+  const s = await api('/api/secuencias', { method: 'POST', body: { clips: (clips || []).map((pid) => ({ pid })), carpeta: carpeta || '' } });
   await cargarListaSecuencias();
   await abrirSecuencia(s.id);
   if (!s.clips.length) abrirAgregar();

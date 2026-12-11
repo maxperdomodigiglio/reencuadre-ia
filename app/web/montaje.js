@@ -298,7 +298,7 @@ function dibujarTimeline() {
 
 function ubicarAcciones() {
   const box = $('#accionesSel');
-  $('#pistaSel').hidden = !!MJ.sel;
+  $('#pistaSel').hidden = true;
   if (!MJ.sel || MJ.drag) { box.hidden = true; return; }
   box.hidden = false;
   const fps = S.fps;
@@ -359,8 +359,8 @@ function etiquetaSel() {
   if (segs().length > 1) t += ` · ${segs().length} tramos`;
   if (MJ.sel) t += ` · selección ${fmt(MJ.sel.p0 / fps)} → ${fmt(MJ.sel.p1 / fps)}`;
   if (MJ.porta) t += ' · copiado ' + (MJ.porta.largo / fps).toFixed(2) + ' s (Pegar lo pone en el cursor)';
-  t += ' — Regla de arriba: mover el cursor · Clic en el video: seleccionar la toma · Arrastrar: seleccionar un tramo · Ctrl + rueda: zoom · Rueda: desplazar';
   $('#lblSel').textContent = t;
+  $('#lblSel').title = t;
   $('#btnPegar').disabled = !MJ.porta;
   $('#btnDeshacer').disabled = !MJ.hist.length;
   $('#btnRehacer').disabled = !MJ.fut.length;

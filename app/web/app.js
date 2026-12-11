@@ -20,6 +20,13 @@ const tl = $('#timeline');
 const glO = new VistaGL($('#glOrig'));
 const glV = new VistaGL(vert);
 if (glO.ok) $('#cajaOrig').classList.add('gl');
+// alto real de la barra de arriba (cambia si se parte en dos renglones): lo usan la biblioteca y el editor
+(function () {
+  const barra = document.querySelector('header.barra');
+  const poner = () => document.documentElement.style.setProperty('--barra-h', barra.offsetHeight + 'px');
+  poner();
+  if (window.ResizeObserver) new ResizeObserver(poner).observe(barra);
+})();
 
 // ------------------------------------------------------------------ utilidades
 async function api(url, opts = {}) {
@@ -55,6 +62,8 @@ function fmt(t) {
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function mostrar(v) {
   for (const id of ['vistaInicio', 'vistaCorreccion', 'vistaEditor', 'vistaSecuencia']) $('#' + id).hidden = (id !== v);
+  document.body.classList.toggle('en-editor', v === 'vistaEditor');
+  if (v === 'vistaEditor') requestAnimationFrame(redibujarEditor);
   if (v !== 'vistaSecuencia' && typeof cerrarPop === 'function') cerrarPop();
 }
 function idCorto(gid) { return gid % 10000; }
@@ -210,7 +219,8 @@ function pestana(p) {
   $('#filtros').hidden = p !== 'color';
   try { localStorage.setItem('reencuadre.pestana', p); } catch (e) { /* sin almacenamiento */ }
   if (S.ed) ajustarVertical();
-  $('#panelEditor').scrollTop = 0;
+  $('#inspCuerpo').scrollTop = 0;
+  for (const x of document.querySelectorAll('#inspRiel [data-p]')) x.classList.toggle('on', x.dataset.p === p);
 }
 $('#pestanas').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) pestana(b.dataset.p); });
 (function () { let p = 'encuadre'; try { p = localStorage.getItem('reencuadre.pestana') || p; } catch (e) { /* */ } pestana(p); })();
@@ -348,14 +358,174 @@ function ajustarCanvas(c) {
   const w = Math.round(c.clientWidth * dpr), h = Math.round(c.clientHeight * dpr);
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
 }
+// área de visualización: el original y el resultado lo más grandes posible en el espacio que queda (los dos se dibujan
+// del mismo video, así que van siempre sincronizados). Con "ampliar", uno ocupa todo y el otro queda chico en la esquina.
+const VIS = { amp: '' };
 function ajustarVertical() {
   const asp = ASP[S.ed ? S.ed.aspecto : '9:16'] || 9 / 16;
-  const enColor = document.body.classList.contains('pest-color');
-  const hmax = Math.min(window.innerHeight * (enColor ? 0.58 : 0.72), enColor ? 560 : 680);
-  const w = Math.min(hmax * asp, 440);
-  vert.style.width = Math.round(w) + 'px';
-  vert.style.height = Math.round(w / asp) + 'px';
+  const zona = $('#visorVistas');
+  const ro = (S.W || 16) / (S.H || 9);
+  // en pantallas angostas (una columna) el alto no viene dado: se usa hasta ~64 % de la ventana y la zona se ajusta al contenido
+  const apilado = window.matchMedia('(max-width: 1100px), (max-height: 600px)').matches;
+  const W = zona.clientWidth, H = (apilado ? Math.min(innerHeight * 0.64, 620) : zona.clientHeight) - 30;  // 30 = título de cada vista
+  if (W < 60 || H < 60) return;
+  const gap = 14;
+  // el título de cada vista (con el selector de formato) también ocupa: el ancho mínimo de cada figura
+  const minCab = (sel) => { const c = $(sel); let w = 0, n = 0; for (const x of c.children) if (!x.classList.contains('espacio')) { w += x.offsetWidth; n++; } return w + 8 * Math.max(0, n - 1) + 16; };
+  const vv = $('#vvVert');
+  vv.classList.remove('compacta');
+  let capV = VIS.amp === 'orig' ? 0 : minCab('#vvVert .vv-cab');
+  vv.classList.add('compacta');
+  const capVc = VIS.amp === 'orig' ? 0 : minCab('#vvVert .vv-cab');  // sin la palabra «Resultado»
+  vv.classList.remove('compacta');
+  const capO = VIS.amp === 'vert' ? 0 : minCab('#vvOrig .vv-cab');
+  let wo, ho, wv, hv;
+  if (VIS.amp === 'orig') {
+    ho = Math.min(H, W / ro); wo = ho * ro;
+    hv = Math.min(H * 0.42, 320); wv = hv * asp;
+    if (wv > W * 0.3) { wv = W * 0.3; hv = wv / asp; }
+  } else if (VIS.amp === 'vert') {
+    hv = Math.min(H, W / asp); wv = hv * asp;
+    wo = Math.min(W * 0.3, 440); ho = wo / ro;
+    if (ho > H * 0.42) { ho = H * 0.42; wo = ho * ro; }
+  } else {
+    // el resultado usa todo el alto (hasta ~40 % del ancho si es vertical); el original, lo que queda
+    wv = Math.min(H * asp, (W - gap) * (asp < 1 ? 0.4 : 0.5)); hv = wv / asp;
+    wo = Math.min(W - gap - Math.max(wv, capV), H * ro); ho = wo / ro;
+    if (ho < hv * 0.5 && asp < 1) {  // ventana angosta: se reparte para que el original no quede chiquito
+      const h = Math.min(H, (W - gap) / (ro + asp));
+      wo = h * ro; ho = h; wv = h * asp; hv = h;
+      if (wv < capV) { vv.classList.add('compacta'); capV = capVc; }
+      if (wv < capV) wo = Math.min(wo, W - gap - capV), ho = wo / ro;
+    }
+    wo = Math.max(wo, Math.min(capO, W - gap - Math.max(wv, capV))); ho = wo / ro;
+  }
+  const po = $('#cajaOrig');
+  zona.style.height = apilado ? Math.round((VIS.amp === 'orig' ? ho : VIS.amp === 'vert' ? hv : Math.max(ho, hv)) + 32) + 'px' : '';
+  po.style.width = Math.round(wo) + 'px'; po.style.height = Math.round(ho) + 'px';
+  vert.style.width = Math.round(wv) + 'px'; vert.style.height = Math.round(hv) + 'px';
 }
+function redibujarEditor() {
+  if ($('#vistaEditor').hidden || !S.ed) return;
+  ajustarVertical();
+  if (window.dibujarTimeline) dibujarTimeline();
+  if (window.dibujarVelocidad) dibujarVelocidad();
+}
+function ampliar(cual) {
+  VIS.amp = VIS.amp === cual ? '' : cual;
+  const z = $('#visorVistas');
+  z.classList.toggle('amp-orig', VIS.amp === 'orig');
+  z.classList.toggle('amp-vert', VIS.amp === 'vert');
+  $('#btnAmpOrig').title = VIS.amp === 'orig' ? 'Volver a ver los dos iguales (Esc)' : 'Ampliar el original (tecla 1). El resultado sigue a la vista, chico y sincronizado. Esc vuelve.';
+  $('#btnAmpVert').title = VIS.amp === 'vert' ? 'Volver a ver los dos iguales (Esc)' : 'Ampliar el resultado (tecla 2). El original sigue a la vista, chico y sincronizado. Esc vuelve.';
+  ajustarVertical();
+}
+$('#btnAmpOrig').onclick = () => ampliar('orig');
+$('#btnAmpVert').onclick = () => ampliar('vert');
+vert.addEventListener('dblclick', () => ampliar('vert'));
+// inspector: se puede ocultar (los videos crecen) y volver desde el riel
+function verInspector(si, p) {
+  $('#vistaEditor').classList.toggle('sin-insp', !si);
+  $('#inspRiel').hidden = si;
+  try { localStorage.setItem('ed.insp', si ? '1' : '0'); } catch (e) { /* nada */ }
+  if (p) pestana(p);
+  requestAnimationFrame(redibujarEditor);
+}
+$('#btnPlegInsp').onclick = () => verInspector(false);
+$('#inspRiel').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) verInspector(true, b.dataset.p); });
+// paneles que se pliegan: el montaje, la velocidad y cada bloque del inspector (queda guardado)
+function plegar(el, clase, clave, plegado, btn) {
+  el.classList.toggle(clase, plegado);
+  if (btn) { btn.textContent = plegado ? '▸' : '▾'; btn.setAttribute('aria-expanded', String(!plegado)); }
+  try { localStorage.setItem(clave, plegado ? '1' : '0'); } catch (e) { /* nada */ }
+  requestAnimationFrame(redibujarEditor);
+}
+function leerPlegado(clave, def) { try { const v = localStorage.getItem(clave); return v === null ? def : v === '1'; } catch (e) { return def; } }
+$('#btnPlegMontaje').onclick = () => plegar($('#edMontaje'), 'plegado-mont', 'ed.plegMontaje', !$('#edMontaje').classList.contains('plegado-mont'), $('#btnPlegMontaje'));
+$('#btnPlegVel').onclick = () => plegar($('#panelVel'), 'plegado', 'ed.plegVel', !$('#panelVel').classList.contains('plegado'), $('#btnPlegVel'));
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('.bloque.plegable > .bloque-tit');
+  if (!t || e.target.closest('button, select, input, label')) return;
+  const b = t.parentElement;
+  if (b.id) plegar(b, 'plegado', 'ed.pleg.' + b.id, !b.classList.contains('plegado'));
+});
+(function () {
+  plegar($('#edMontaje'), 'plegado-mont', 'ed.plegMontaje', leerPlegado('ed.plegMontaje', false), $('#btnPlegMontaje'));
+  // en pantallas bajas la velocidad arranca plegada (hasta que la abras)
+  plegar($('#panelVel'), 'plegado', 'ed.plegVel', leerPlegado('ed.plegVel', window.innerHeight < 860), $('#btnPlegVel'));
+  for (const b of document.querySelectorAll('.bloque.plegable[id]')) if (leerPlegado('ed.pleg.' + b.id, false)) b.classList.add('plegado');
+  let si = true;
+  try { si = localStorage.getItem('ed.insp') !== '0'; } catch (e) { /* nada */ }
+  if (!si) verInspector(false);
+  if (window.ResizeObserver) {
+    let pend = false;
+    new ResizeObserver(() => {
+      if (pend) return;
+      pend = true;
+      requestAnimationFrame(() => { pend = false; redibujarEditor(); });
+    }).observe($('#vistaEditor'));
+  }
+})();
+
+// ayudas flotantes («Cómo se usa», «Atajos»): una abierta por vez, ubicada dentro de la ventana; un clic afuera la cierra
+document.addEventListener('toggle', (e) => {
+  const d = e.target;
+  if (!d.classList || !d.classList.contains('ayuda-flot') || !d.open) return;
+  for (const x of document.querySelectorAll('details.ayuda-flot[open]')) if (x !== d) x.open = false;
+  const box = d.querySelector(':scope > div');
+  if (!box) return;
+  box.style.position = 'fixed'; box.style.right = 'auto'; box.style.bottom = 'auto'; box.style.left = '0px'; box.style.top = '0px';
+  const r = d.querySelector('summary').getBoundingClientRect(), bw = box.offsetWidth, bh = box.offsetHeight;
+  let y = r.top - bh - 8;
+  if (y < 8) y = r.bottom + 8;
+  box.style.left = Math.max(8, Math.min(r.right - bw, innerWidth - bw - 8)) + 'px';
+  box.style.top = Math.max(8, Math.min(y, innerHeight - bh - 8)) + 'px';
+}, true);
+document.addEventListener('mousedown', (e) => {
+  for (const x of document.querySelectorAll('details.ayuda-flot[open]')) if (!x.contains(e.target)) x.open = false;
+});
+document.addEventListener('scroll', () => { for (const x of document.querySelectorAll('details.ayuda-flot[open]')) x.open = false; }, true);
+
+// tooltips propios: aparecen enseguida, se leen mejor y respetan el idioma (toman el title de cada control)
+(function () {
+  if (!window.matchMedia || !matchMedia('(hover: hover)').matches) return;
+  const tip = document.createElement('div');
+  tip.className = 'tip';
+  tip.setAttribute('role', 'tooltip');
+  document.body.appendChild(tip);
+  let el = null, txt = '', reloj = null;
+  const quitar = () => {
+    clearTimeout(reloj);
+    tip.classList.remove('ver');
+    if (el && !el.hasAttribute('title') && txt) el.setAttribute('title', txt);
+    el = null; txt = '';
+  };
+  document.addEventListener('mouseover', (e) => {
+    if (el && el.contains(e.target)) return;
+    const x = e.target.closest('[title]');
+    quitar();
+    if (!x || x.closest('#menuCtx')) return;
+    const t = x.getAttribute('title');
+    if (!t || !t.trim()) return;
+    el = x; txt = t;
+    x.removeAttribute('title');
+    reloj = setTimeout(() => {
+      if (el !== x || !document.body.contains(x)) return;
+      tip.textContent = txt;
+      tip.style.left = '0px'; tip.style.top = '0px';
+      tip.classList.add('ver');
+      const r = x.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
+      let y = r.bottom + 8;
+      if (y + th > innerHeight - 6) y = r.top - th - 8;
+      tip.style.left = Math.max(6, Math.min(r.left + r.width / 2 - tw / 2, innerWidth - tw - 6)) + 'px';
+      tip.style.top = Math.max(6, y) + 'px';
+    }, 380);
+  });
+  document.addEventListener('mousedown', quitar, true);
+  document.addEventListener('scroll', quitar, true);
+  window.addEventListener('blur', quitar);
+  document.addEventListener('mouseleave', quitar);
+})();
 
 function recuadroVisible() {
   const f = video.currentTime * S.fps;
@@ -698,7 +868,9 @@ document.addEventListener('keydown', (e) => {
   if (tag === 'input' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
   if (tag === 'select' || tag === 'textarea') return;
   const k = e.key;
+  if (k === 'Escape' && VIS.amp && !(typeof MJ !== 'undefined' && (MJ.sel || MJ.selF))) { e.preventDefault(); ampliar(VIS.amp); return; }
   if (window.teclaMontaje && teclaMontaje(e)) return;
+  if ((k === '1' || k === '2') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); ampliar(k === '1' ? 'orig' : 'vert'); return; }
   if (k === ' ') { e.preventDefault(); playPausa(); }
   else if (k === 'ArrowLeft') { e.preventDefault(); video.pause(); pasoProg(-(e.shiftKey ? 10 : 1)); }
   else if (k === 'ArrowRight') { e.preventDefault(); video.pause(); pasoProg(e.shiftKey ? 10 : 1); }

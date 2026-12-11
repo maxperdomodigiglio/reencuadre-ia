@@ -81,19 +81,35 @@
             <div class="nombre">RETIMORPH</div>
             <div class="lema">ADVANCED VIDEO PROCESSING</div>
           </div>
-          <div class="bib-tit">Clips</div>
-          <div id="bibCarpetas" class="bib-carpetas"></div>
-          <button id="btnNuevaCarpeta" class="chico">+ Carpeta</button>
-          <div class="bib-tit">🎞 Secuencias</div>
-          <div id="listaSecuencias" class="lista-entrada"></div>
-          <button id="btnNuevaSec" class="chico">+ Nueva secuencia</button>
+          <div class="arbol" id="bibArbol">
+            <div class="arbol-sec">
+              <div class="arbol-tit"><span>Biblioteca</span></div>
+              <div id="bibRaiz" class="arbol-lista"></div>
+            </div>
+            <div class="arbol-sec">
+              <div class="arbol-tit"><span title="Cada carpeta funciona como un proyecto: guarda sus clips y sus secuencias. Arrastrá clips o secuencias encima para moverlos.">Carpetas</span>
+                <button id="btnNuevaCarpeta" class="arbol-mas" title="Carpeta nueva" aria-label="Carpeta nueva">＋</button></div>
+              <div id="bibCarpetas" class="arbol-lista"></div>
+            </div>
+            <div class="arbol-sec">
+              <div class="arbol-tit"><span title="Secuencias que no están en ninguna carpeta. Las de cada carpeta aparecen debajo de ella.">Secuencias</span>
+                <button id="btnNuevaSec" class="arbol-mas" title="Secuencia nueva (con los clips seleccionados, si hay)" aria-label="Secuencia nueva">＋</button></div>
+              <div id="listaSecuencias" class="arbol-lista" data-c=""></div>
+            </div>
+          </div>
+          <details class="ayuda-d arbol-ayuda">
+            <summary>Cómo organizar</summary>
+            <p>Arrastrá clips a una carpeta para moverlos, o a una secuencia para sumarlos al final. Las secuencias también se
+              arrastran a una carpeta. Clic derecho (o <b>⋯</b>) en una carpeta, una secuencia o un clip muestra sus acciones.</p>
+          </details>
         </aside>
         <div class="bib-main">
           <div class="bib-cab">
             <h1 id="bibTitulo">Todos los clips</h1>
             <span id="bibCuenta" class="sub"></span>
+            <span id="bibPend" class="pend" hidden></span>
+            <button id="btnCarpetaAcc" class="chico" hidden title="Acciones de esta carpeta">⋯</button>
             <span class="espacio"></span>
-            <button id="btnCarpetaAcc" class="chico" hidden title="Renombrar o borrar esta carpeta">⋯</button>
             <label class="check" title="Cada video que agregues se analiza solo (con la corrección automática); los análisis van uno detrás de otro">
               <input type="checkbox" id="chkAutoAnalizar" checked> Analizar al agregar</label>
             <button id="btnAgregarVideos" class="primario">+ Agregar videos</button>
@@ -127,22 +143,33 @@
               <button data-v="todos" class="on">Todos</button><button data-v="sin">Sin analizar</button><button data-v="listos">Analizados</button>
             </div>
             <input id="bibBuscar" type="search" placeholder="Buscar…" aria-label="Buscar clips">
-            <span class="espacio"></span>
             <button id="btnAnalizarPend" class="chico" hidden></button>
+            <span class="espacio"></span>
+            <label class="bib-orden" title="Orden de los clips">
+              <select id="bibOrden" aria-label="Ordenar">
+                <option value="recientes">Más recientes</option><option value="antiguos">Más antiguos</option>
+                <option value="nombre">Nombre</option><option value="duracion">Duración</option></select></label>
+            <div class="seg chico-seg" id="bibTam" role="radiogroup" aria-label="Tamaño de las miniaturas" title="Tamaño de las miniaturas">
+              <button data-v="compacto" title="Compacto: más clips por fila">S</button><button data-v="normal" title="Normal">M</button><button data-v="grande" title="Grande: miniaturas grandes">L</button>
+            </div>
+            <div class="seg chico-seg" id="bibVista" role="radiogroup" aria-label="Vista">
+              <button data-v="grilla" title="Vista en grilla">▦</button><button data-v="lista" title="Vista en lista, con todos los datos">☰</button>
+            </div>
             <button id="btnSelTodo" class="chico">Seleccionar todo</button>
           </div>
           <div id="bibBarra" class="bib-barra" hidden>
             <b id="bibSelN"></b>
-            <button id="bibAnalizar" class="chico">⚙ Analizar</button>
-            <label class="sr" for="bibMover">Mover a</label>
-            <select id="bibMover" class="chico"></select>
+            <button id="bibCrearSec" class="chico primario" title="Arma una secuencia nueva con los clips seleccionados, en este orden">🎞 Crear secuencia</button>
             <label class="sr" for="bibASec">Agregar a secuencia</label>
             <select id="bibASec" class="chico"></select>
+            <label class="sr" for="bibMover">Mover a</label>
+            <select id="bibMover" class="chico"></select>
+            <button id="bibAnalizar" class="chico">⚙ Analizar</button>
             <button id="bibBorrar" class="chico peligro">🗑 Borrar</button>
             <span class="espacio"></span>
-            <button id="bibDesel" class="chico">✕</button>
+            <button id="bibDesel" class="chico" title="Quitar la selección (Esc)">✕</button>
           </div>
-          <div id="bibGrilla" class="bib-grilla"></div>
+          <div id="bibGrilla" class="bib-grilla t-normal"></div>
           <div id="bibVacio" class="bib-vacio" hidden>
             <h2>Optical flow, seguimiento, estabilización y color</h2>
             <p class="sub">Agregá tus videos: si traen giroscopio (GoPro, DJI O4…) la app lo detecta para estabilizar; también
@@ -151,6 +178,7 @@
           </div>
         </div>
       </div>
+      <div id="menuCtx" class="menu-ctx" role="menu" hidden></div>
     </section>
 
     <!-- Corrección (antes de analizar) -->
@@ -268,15 +296,31 @@
       </aside>
     </section>
 
-    <!-- Editor -->
+    <!-- Editor: barra superior · visualización (original + resultado) · inspector · montaje -->
     <section id="vistaEditor" class="vista editor" hidden>
-      <div class="col-orig">
+      <div class="ed-visor" id="edVisor">
         <div id="avisoCorr" class="aviso" hidden>La corrección cambió desde el análisis: el render usa la del análisis.
           <button class="chico" id="btnReanalizar">Ir a corrección</button></div>
-        <div class="caja-orig" id="cajaOrig">
-          <video id="video" playsinline preload="auto" muted></video>
-          <canvas id="glOrig" aria-hidden="true"></canvas>
-          <canvas id="overlay" tabindex="0" aria-label="Video: tocá un sujeto para seguirlo desde ese momento, o arrastrá el recuadro para corregirlo"></canvas>
+        <div class="vv-zona" id="visorVistas">
+          <figure class="vv vv-orig" id="vvOrig">
+            <figcaption class="vv-cab"><span class="vv-tit">Original</span>
+              <span class="espacio"></span>
+              <button class="vv-amp" id="btnAmpOrig" title="Ampliar el original (tecla 1). El resultado sigue a la vista, chico y sincronizado. Esc vuelve.">⤢</button></figcaption>
+            <div class="caja-orig" id="cajaOrig">
+              <video id="video" playsinline preload="auto" muted></video>
+              <canvas id="glOrig" aria-hidden="true"></canvas>
+              <canvas id="overlay" tabindex="0" aria-label="Video: tocá un sujeto para seguirlo desde ese momento, o arrastrá el recuadro para corregirlo"></canvas>
+            </div>
+          </figure>
+          <figure class="vv vv-vert" id="vvVert">
+            <figcaption class="vv-cab"><span class="vv-tit">Resultado</span>
+              <div class="seg chico-seg" id="segAspecto" role="radiogroup" aria-label="Formato" title="Formato del video final">
+                <button data-v="9:16" class="on">9:16</button><button data-v="4:5">4:5</button><button data-v="1:1">1:1</button><button data-v="16:9">16:9</button>
+              </div>
+              <span class="espacio"></span>
+              <button class="vv-amp" id="btnAmpVert" title="Ampliar el resultado (tecla 2). El original sigue a la vista, chico y sincronizado. Esc vuelve.">⤢</button></figcaption>
+            <div class="caja-vert"><canvas id="vertical"></canvas><div id="velo" hidden></div><span id="marcaTrans" hidden></span><span id="marcaRecorte" hidden>Este cuadro no está en el montaje</span></div>
+          </figure>
         </div>
         <div class="controles">
           <button id="btnInicio" title="Inicio de la toma (Inicio)">⏮</button>
@@ -286,17 +330,27 @@
           <button id="btnAdelante" title="Cuadro siguiente (→)">▶︎|</button>
           <button id="btnFin" title="Toma siguiente (Fin)">⏭</button>
           <span id="lblTiempo" class="tiempo">0:00.00</span>
-          <label class="check"><input type="checkbox" id="chkSujetos" checked> sujetos</label>
-          <label class="check"><input type="checkbox" id="chkSonido"> sonido</label>
-          <label class="check"><input type="checkbox" id="chkSinColor"> sin color</label>
           <span class="espacio"></span>
-          <span class="ayuda">Tocá a alguien = seguirlo desde acá · arrastrá el recuadro = corregir</span>
+          <label class="check" title="Muestra los recuadros de las personas y vehículos reconocidos sobre el original"><input type="checkbox" id="chkSujetos" checked> sujetos</label>
+          <label class="check" title="Escuchar el audio del clip mientras se reproduce"><input type="checkbox" id="chkSonido"> sonido</label>
+          <label class="check" title="Ver el video sin el color aplicado (para comparar)"><input type="checkbox" id="chkSinColor"> sin color</label>
+          <details class="ayuda-d ayuda-flot">
+            <summary>Atajos</summary>
+            <div><p><b>En el original:</b> tocá a alguien para seguirlo desde ese momento; arrastrá el recuadro para corregir el encuadre.</p>
+              <p><b>Teclado:</b> espacio reproducir · ← → cuadro a cuadro (con Mayús, de a 10) · J / K / L reversa, pausa, adelante ·
+                S cortar · R reversa de la selección · Ctrl+Z deshacer · 1 / 2 ampliar original o resultado · Esc volver.</p></div>
+          </details>
         </div>
+      </div>
+
+      <div class="ed-montaje" id="edMontaje">
         <div class="montaje">
           <div class="barra-montaje">
-            <button class="chico" id="btnCortar" title="Cortar en el cursor (S)">✂ Cortar en el cursor</button>
+            <button class="ed-pleg" id="btnPlegMontaje" title="Mostrar u ocultar las herramientas del montaje" aria-expanded="true">▾</button>
+            <b class="ed-zona-tit">Montaje</b>
+            <button class="chico" id="btnCortar" title="Cortar en el cursor (S)">✂ Cortar</button>
             <button class="chico" id="btnPegar" title="Pegar lo copiado en el cursor (Ctrl+V)">Pegar</button>
-            <button class="chico" id="btnDeshacer" title="Deshacer (Ctrl+Z)">↶ Deshacer</button>
+            <button class="chico" id="btnDeshacer" title="Deshacer (Ctrl+Z)">↶</button>
             <button class="chico" id="btnRehacer" title="Rehacer (Ctrl+Shift+Z)">↷</button>
             <button class="chico" id="btnDarVuelta" title="Dar vuelta: la selección (o todo el clip si no hay nada seleccionado) se reproduce al revés (R)">⇄ Reversa</button>
             <span class="sep"></span>
@@ -309,10 +363,16 @@
                 <option value="negro">Fundido a negro</option><option value="blanco">Fundido a blanco</option><option value="barrido">Barrido</option></select>
               <select id="selTransDur" aria-label="Duración de la transición"><option value="0.25">0,25 s</option><option value="0.5">0,5 s</option>
                 <option value="1">1 s</option><option value="1.5">1,5 s</option><option value="2">2 s</option></select></label>
-            <button class="chico" id="btnCuadroTrans" title="Cuadro de transiciones: elegí la transición general o tocá el rombo de una unión para darle la suya">▦ Transiciones</button>
+            <button class="chico" id="btnCuadroTrans" title="Cuadro de transiciones: elegí la transición general o tocá el rombo de una unión para darle la suya">▦</button>
             <span class="espacio"></span>
-            <button class="chico" id="btnMostrarOriginal" title="Elegir un tramo del video original y agregarlo">+ Agregar del original</button>
+            <span id="lblSel" class="sub mini lbl-montaje"></span>
+            <button class="chico" id="btnMostrarOriginal" title="Elegir un tramo del video original y agregarlo">+ Del original</button>
             <button class="chico" id="btnRestaurar" title="Volver al video original completo">Restaurar todo</button>
+            <details class="ayuda-d ayuda-flot ayuda-arriba">
+              <summary>Cómo se usa</summary>
+              <div><p>Regla de arriba: mover el cursor. Clic en una toma: seleccionarla. Arrastrar: seleccionar un tramo para borrarlo,
+                duplicarlo, copiarlo o darlo vuelta. Ctrl + rueda: zoom · Rueda: desplazar. El rombo de cada unión elige su transición.</p></div>
+            </details>
           </div>
           <div id="panelOriginal" class="panel-original" hidden>
             <div class="sub mini">Original completo (en verde lo que ya está en el montaje). Arrastrá para elegir un tramo y tocá
@@ -324,7 +384,7 @@
             </div>
           </div>
           <div class="caja-tl" id="cajaTl">
-            <span id="pistaSel" class="pista-sel">Tocá una toma o arrastrá sobre el montaje para seleccionar un tramo y borrarlo, duplicarlo o copiarlo.</span>
+            <span id="pistaSel" class="pista-sel" hidden></span>
             <canvas id="timeline" aria-label="Montaje: regla de arriba = mover el cursor; abajo: clic = seleccionar la toma, arrastrar = seleccionar un tramo"></canvas>
             <div id="cuadroTrans" class="cuadro-trans" hidden>
               <div class="ct-tit"><b>Transición</b> <span id="ctUnion" class="sub mini"></span><span class="espacio"></span>
@@ -351,44 +411,35 @@
             </div>
           </div>
           <canvas id="vistaGeneral" aria-label="Vista general del montaje: arrastrá el recuadro para moverte, sus bordes para el zoom"></canvas>
-          <p class="sub mini ayuda-montaje" id="lblSel"></p>
         </div>
-        <div class="velocidad">
-          <div class="vel-tit"><b>Velocidad</b>
-            <span class="sub mini">Tocá la línea para poner un punto y arrastralo: arriba más rápido, abajo cámara lenta (con optical flow). Doble clic borra el punto.</span>
-            <span class="espacio"></span>
+        <div class="velocidad" id="panelVel">
+          <div class="vel-tit">
+            <button class="ed-pleg" id="btnPlegVel" title="Mostrar u ocultar la curva de velocidad" aria-expanded="true">▾</button>
+            <b class="ed-zona-tit">Velocidad</b>
             <span id="lblVel" class="sub mini"></span>
-            <select id="selCurva" aria-label="Forma de las rampas"><option value="suave">Rampas suaves</option><option value="lineal">Rampas lineales</option></select>
-            <button class="chico" id="btnVelReset">Restablecer</button>
+            <span class="espacio"></span>
+            <select id="selCurva" aria-label="Forma de las rampas" title="Cómo pasa de una velocidad a otra entre dos puntos"><option value="suave">Rampas suaves</option><option value="lineal">Rampas lineales</option></select>
+            <button class="chico" id="btnVelReset" title="Borrar todos los puntos: el clip vuelve a velocidad normal">Restablecer</button>
+            <details class="ayuda-d ayuda-flot ayuda-arriba">
+              <summary>Cómo se usa</summary>
+              <div><p>Tocá la línea para poner un punto y arrastralo: arriba más rápido, abajo cámara lenta (los cuadros que faltan
+                se inventan con optical flow). Doble clic borra el punto.</p></div>
+            </details>
           </div>
           <canvas id="curvaVel" aria-label="Curva de velocidad"></canvas>
         </div>
       </div>
 
-      <div class="col-vert">
-        <div class="titulo-col">Vista vertical</div>
-        <div class="caja-vert"><canvas id="vertical"></canvas><div id="velo" hidden></div><span id="marcaTrans" hidden></span><span id="marcaRecorte" hidden>Este cuadro no está en el montaje</span></div>
-        <div class="seg" id="segAspecto" role="radiogroup" aria-label="Formato">
-          <button data-v="9:16" class="on">9:16</button><button data-v="4:5">4:5</button><button data-v="1:1">1:1</button><button data-v="16:9">16:9</button>
-        </div>
-        <div class="seg chico-seg" id="segScope" role="radiogroup" aria-label="Medidor">
-          <button data-v="" class="on">Sin medidor</button><button data-v="histo">Histograma</button><button data-v="onda">Forma de onda</button>
-        </div>
-        <canvas id="scope" hidden aria-label="Forma de onda de luminancia"></canvas>
-        <div id="filtros" class="filtros" hidden>
-          <div class="titulo-col">Filtros · tocá uno para aplicarlo (se ven sobre el espacio de la cámara elegido: D-Log, S-Log…)</div>
-          <div class="tira-filtros" id="tiraFiltros"></div>
-        </div>
-      </div>
-
       <aside class="panel" id="panelEditor">
         <div class="pestanas" id="pestanas" role="tablist" aria-label="Controles">
-          <button data-p="encuadre" role="tab" class="on">Encuadre</button><button data-p="color" role="tab">Color</button><button data-p="exportar" role="tab">Exportar <span id="badgeExp" class="badge" hidden></span></button>
+          <button data-p="encuadre" role="tab" class="on" title="Cómo se arma el recuadro en cada toma: seguir a alguien, centrado o fijo">Encuadre</button><button data-p="color" role="tab" title="Corrección de color, LUTs, filtros y medidores">Color</button><button data-p="exportar" role="tab" title="Formato, calidad y render del video final">Exportar <span id="badgeExp" class="badge" hidden></span></button>
+          <button class="insp-pleg" id="btnPlegInsp" title="Ocultar el inspector para ver los videos más grandes" aria-label="Ocultar el inspector">⟩</button>
         </div>
+        <div class="insp-cuerpo" id="inspCuerpo">
         <div class="bloque" id="panelToma" data-pestana="encuadre">
-          <div class="bloque-tit"><span id="lblToma">Toma</span><button class="chico" id="btnResetToma">Restablecer</button></div>
+          <div class="bloque-tit"><span id="lblToma">Toma</span><button class="chico" id="btnResetToma" title="Vuelve esta toma al encuadre automático">Restablecer</button></div>
           <div class="seg modos" id="segModo" role="radiogroup" aria-label="Modo de encuadre">
-            <button data-v="auto">Automático</button><button data-v="sujeto">Seguir sujeto</button><button data-v="centro">Centrado</button><button data-v="fijo">Fijo</button>
+            <button data-v="auto" title="Elige solo a quién seguir en cada momento">Automático</button><button data-v="sujeto" title="Sigue al sujeto elegido toda la toma">Seguir sujeto</button><button data-v="centro" title="Recuadro quieto en el centro">Centrado</button><button data-v="fijo" title="Recuadro quieto donde vos lo pongas">Fijo</button>
           </div>
           <div id="boxFijo" hidden>
             <button class="chico" id="btnFijoActual">Usar el recuadro de este momento</button>
@@ -396,22 +447,25 @@
           <div class="sub" id="lblSujetos">Sujetos en esta toma (tocá uno para seguirlo toda la toma):
             <label class="check"><input type="checkbox" id="chkTodos"> incluir vehículos</label></div>
           <div id="gridSujetos" class="grid-sujetos"></div>
-          <div class="deslizadores">
-            <label>Zoom máximo <output id="oZoom">1.30</output><input type="range" id="rngZoom" min="1" max="2" step="0.05" value="1.3"></label>
-            <label>Tamaño del sujeto <output id="oTam">0.38</output><input type="range" id="rngTam" min="0.2" max="0.7" step="0.02" value="0.38"></label>
-            <label>Altura en el cuadro <output id="oAlt">0.55</output><input type="range" id="rngAlt" min="0.35" max="0.75" step="0.01" value="0.55"></label>
-            <label>Suavidad <output id="oSuav">1.0</output><input type="range" id="rngSuav" min="0.4" max="2.5" step="0.1" value="1"></label>
+          <div class="deslizadores" id="boxAjustesSeg">
+            <label title="Cuánto puede acercarse el recuadro para mantener al sujeto grande">Zoom máximo <output id="oZoom">1.30</output><input type="range" id="rngZoom" min="1" max="2" step="0.05" value="1.3"></label>
+            <label title="Qué parte del alto del cuadro ocupa el sujeto">Tamaño del sujeto <output id="oTam">0.38</output><input type="range" id="rngTam" min="0.2" max="0.7" step="0.02" value="0.38"></label>
+            <label title="Dónde queda el sujeto de arriba a abajo (más alto = más aire abajo)">Altura en el cuadro <output id="oAlt">0.55</output><input type="range" id="rngAlt" min="0.35" max="0.75" step="0.01" value="0.55"></label>
+            <label title="Qué tan suave sigue la cámara al sujeto (más = movimientos más lentos y estables)">Suavidad <output id="oSuav">1.0</output><input type="range" id="rngSuav" min="0.4" max="2.5" step="0.1" value="1"></label>
           </div>
           <div class="sub">Cambios dentro de la toma:</div>
           <div id="listaClaves" class="lista-claves"></div>
         </div>
 
-        <div class="bloque" id="panelPersp" data-pestana="encuadre">
+        <div class="bloque plegable" id="panelPersp" data-pestana="encuadre">
           <div class="bloque-tit">Perspectiva del recuadro</div>
           <label class="check"><input type="checkbox" id="chkPersp"> Que el sujeto no se deforme cuando va por el borde</label>
-          <div class="sub mini">En un gran angular, lo que está cerca del borde sale estirado a lo ancho. Con esto, el recuadro
-            se toma de una versión del cuadro "des-estirada": el sujeto conserva sus proporciones aunque vaya por el borde, sin
-            zoom ni bordes negros. Las verticales y el horizonte siguen rectos.</div>
+          <details class="ayuda-d">
+            <summary>Qué hace</summary>
+            <p>En un gran angular, lo que está cerca del borde sale estirado a lo ancho. Con esto, el recuadro
+              se toma de una versión del cuadro "des-estirada": el sujeto conserva sus proporciones aunque vaya por el borde, sin
+              zoom ni bordes negros. Las verticales y el horizonte siguen rectos.</p>
+          </details>
           <div class="deslizadores" id="boxPersp">
             <label>Intensidad <output id="oPersp">100 %</output><input type="range" id="rngPersp" min="0.1" max="1" step="0.05" value="1"></label>
             <label id="lblFov">Campo de visión del video <output id="oFov">100°</output><input type="range" id="rngFov" min="60" max="140" step="1" value="100"></label>
@@ -421,16 +475,27 @@
             ya estabilizados, unos 75° para un celular. Si tenés el video original de la cámara, abrilo a ese: trae el lente y el giroscopio.</div>
         </div>
 
-        <div class="bloque" id="panelColor" data-pestana="color">
-          <div class="bloque-tit">Color <span class="acciones"><button class="chico" id="btnBalance" title="Balance de blancos automático en este cuadro">Balance auto</button><button class="chico" id="btnResetColor">Restablecer</button></span></div>
-          <label>Espacio de la cámara (entrada)
+        <div class="bloque plegable" id="panelMedidor" data-pestana="color">
+          <div class="bloque-tit">Medidor</div>
+          <div class="seg chico-seg" id="segScope" role="radiogroup" aria-label="Medidor">
+            <button data-v="" class="on">Ninguno</button><button data-v="histo" title="Cuánta imagen hay en cada nivel de luz, por color">Histograma</button><button data-v="onda" title="Luz de cada columna de la imagen, de izquierda a derecha">Forma de onda</button>
+          </div>
+          <canvas id="scope" hidden aria-label="Forma de onda de luminancia"></canvas>
+        </div>
+        <div class="bloque plegable" id="filtros" data-pestana="color" hidden>
+          <div class="bloque-tit">Filtros</div>
+          <div class="sub mini">Tocá uno para aplicarlo (se ven sobre el espacio de la cámara elegido: D-Log, S-Log…).</div>
+          <div class="tira-filtros" id="tiraFiltros"></div>
+        </div>
+        <div class="bloque plegable" id="panelColor" data-pestana="color">
+          <div class="bloque-tit">Color <span class="acciones"><button class="chico" id="btnBalance" title="Balance de blancos automático en este cuadro">Balance auto</button><button class="chico" id="btnResetColor" title="Vuelve el color a cero">Restablecer</button></span></div>
+          <label title="Cómo grabó la cámara: si es un perfil log (D-Log, S-Log3…) se convierte a color normal">Espacio de la cámara (entrada)
             <select id="selEntrada"></select></label>
           <div id="boxLutEntrada" hidden>
             <label>LUT de entrada <select id="selLutEntrada"></select></label>
           </div>
           <div class="fila-botones">
-            <label class="boton chico" for="inpLut">Subir LUT .cube</label><input id="inpLut" type="file" accept=".cube" hidden>
-            <span class="sub mini">También podés copiarlos en la carpeta <code>luts</code>.</span>
+            <label class="boton chico" for="inpLut" title="También podés copiarlos en la carpeta luts">Subir LUT .cube</label><input id="inpLut" type="file" accept=".cube" hidden>
           </div>
           <div class="seg dos" id="segAmbito" role="radiogroup" aria-label="Qué tomas cambia">
             <button data-v="global" class="on">Todas las tomas</button><button data-v="toma">Solo esta toma</button>
@@ -438,44 +503,54 @@
           <p id="lblAmbito" class="sub mini"></p>
           <div class="deslizadores" id="deslColor"></div>
           <div class="ruedas" id="ruedas"></div>
-          <label>LUT creativo <select id="selLutCre"></select></label>
+          <label title="Un look de color encima de la corrección">LUT creativo <select id="selLutCre"></select></label>
           <div class="deslizadores">
             <label>Mezcla del LUT <output id="oMezcla">100%</output><input type="range" id="rngMezcla" min="0" max="1" step="0.05" value="1"></label>
           </div>
           <button class="chico" id="btnCopiarColor" hidden>Copiar el color de esta toma a todas</button>
         </div>
 
-        <div class="bloque" id="panelRender" data-pestana="exportar">
+        <div class="bloque plegable" id="panelRender" data-pestana="exportar">
           <div class="bloque-tit">Exportar</div>
           <label>Formato <select id="selFormato"></select></label>
           <label>Resolución
             <select id="selRes"><option value="1080">1080 (1080x1920)</option><option value="4k">4K (2160x3840)</option></select></label>
           <label id="lblUpscale" hidden>Upscale a 4K
             <select id="selUpscale"><option value="ia">IA · Real-ESRGAN (más nítido)</option><option value="rapido">Rápido · bicúbico</option></select></label>
-          <label class="check"><input type="checkbox" id="chkArreglar" checked> Optical flow en cámaras lentas con cuadros repetidos <span id="lblRep" class="sub"></span></label>
+          <label class="check" title="Donde la cámara repitió cuadros (cámara lenta del celular o del drone), los reemplaza por cuadros nuevos"><input type="checkbox" id="chkArreglar" checked> Optical flow en cámaras lentas con cuadros repetidos <span id="lblRep" class="sub"></span></label>
           <label>Cuadros por segundo
             <select id="selFps"><option value="">Igual que el original</option><option value="60">60 fps (optical flow)</option><option value="120">120 fps (optical flow)</option></select></label>
           <label>Cámara lenta de todo el video
             <select id="selLenta"><option value="1">No (solo la curva de velocidad)</option><option value="2">x2 (optical flow)</option><option value="4">x4 (optical flow)</option></select></label>
-          <label id="lblEnc">Encoder <select id="selEnc"></select></label>
-          <label id="lblCal">Calidad
-            <select id="selCal"><option value="maxima">Máxima</option><option value="alta" selected>Alta</option><option value="liviana">Liviana</option></select></label>
-          <label class="check"><input type="checkbox" id="chkColor" checked> Aplicar el color</label>
-          <label class="check"><input type="checkbox" id="chkAudio" checked> Incluir audio original <span id="lblAudio" class="sub"></span></label>
+          <details class="ayuda-d avanzado" id="expAvanzado">
+            <summary>Opciones avanzadas</summary>
+            <div class="avanzado-cuerpo">
+              <label id="lblEnc">Encoder <select id="selEnc"></select></label>
+              <label id="lblCal">Calidad
+                <select id="selCal"><option value="maxima">Máxima</option><option value="alta" selected>Alta</option><option value="liviana">Liviana</option></select></label>
+              <label class="check"><input type="checkbox" id="chkColor" checked> Aplicar el color</label>
+              <label class="check"><input type="checkbox" id="chkAudio" checked> Incluir audio original <span id="lblAudio" class="sub"></span></label>
+            </div>
+          </details>
           <label title="Seguro: frena desde unos 80 °C y cuando la placa trabaja cerca de su límite de potencia, para que la notebook no se recaliente ni se apague (más lento). Rápido: frena solo cerca del límite de la GPU, sin mirar la potencia: en una PC de escritorio bien ventilada va bien, en una notebook puede apagarse.">Cuidar la temperatura
             <select id="selRegular"><option value="seguro" selected>Seguro: no deja que se recaliente (recomendado)</option><option value="rapido">Rápido: solo cerca del límite de la GPU (puede apagar una notebook)</option><option value="apagado">Apagado</option></select></label>
           <button id="btnRender" class="primario grande">Renderizar</button>
         </div>
 
-        <div class="bloque" data-pestana="exportar">
+        <div class="bloque plegable" id="panelTrabajos" data-pestana="exportar">
           <div class="bloque-tit">Trabajos</div>
           <div id="listaTrabajos" class="lista-trab"><p class="vacio">Nada en curso.</p></div>
         </div>
-        <div class="bloque" data-pestana="exportar">
+        <div class="bloque plegable" id="panelSalidas" data-pestana="exportar">
           <div class="bloque-tit">Videos exportados</div>
           <div id="listaSalidas" class="lista-trab"><p class="vacio">Todavía no exportaste nada.</p></div>
         </div>
+        </div>
       </aside>
+      <div class="insp-riel" id="inspRiel" hidden>
+        <button id="btnAbrirInsp" title="Mostrar el inspector" aria-label="Mostrar el inspector">⟨</button>
+        <button data-p="encuadre" title="Encuadre">🎯</button><button data-p="color" title="Color">🎨</button><button data-p="exportar" title="Exportar">📤</button>
+      </div>
     </section>
 
     <!-- Secuencia: varios proyectos unidos en un video final -->
