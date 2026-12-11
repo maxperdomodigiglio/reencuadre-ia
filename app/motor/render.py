@@ -494,6 +494,46 @@ class LectorFuente:
         self.ad = None
 
 
+class _Candado:
+    """Marca "en_uso" en la carpeta de partes, renovada cada 10 s desde otro hilo (también durante las pausas para
+    enfriar). Si al empezar hay una renovada hace menos de 45 s, otra copia de Retimorph está haciendo este mismo
+    render: se avisa en vez de pisarle las partes. Si quedó de un corte (apagón, se cerró), ya está vieja y se ignora."""
+
+    VIEJO = 45
+
+    def __init__(self, partes):
+        import threading
+        os.makedirs(partes, exist_ok=True)
+        self.f = os.path.join(partes, "en_uso")
+        try:
+            if time.time() - os.path.getmtime(self.f) < self.VIEJO:
+                raise RuntimeError("Este render ya se está haciendo en otra ventana de Retimorph. Cerrá las copias de "
+                                   "más (o reiniciá la PC), abrí Retimorph una sola vez y tocá Retomar.")
+        except OSError:
+            pass
+        with open(self.f, "w") as fh:
+            fh.write(str(os.getpid()))
+        self.fin = threading.Event()
+        self.h = threading.Thread(target=self._latir, daemon=True, name="candado")
+        self.h.start()
+
+    def _latir(self):
+        while not self.fin.wait(10):
+            try:
+                os.utime(self.f, None)
+            except OSError:
+                pass
+
+    def soltar(self):
+        if self.fin.is_set():
+            return
+        self.fin.set()
+        try:
+            os.remove(self.f)
+        except OSError:
+            pass
+
+
 # ---------------------------------------------------------------- partes (para retomar un render cortado)
 SEG_PARTE = 10  # segundos de video de salida por parte: si se corta la luz, se pierde como mucho una parte
 
@@ -537,6 +577,8 @@ def _preparar_partes(partes, firma, total, P, ext):
     est = _leer_estado(partes)
     nuevo = not est or est.get("firma") != firma
     for x in os.listdir(partes):
+        if x == "en_uso":  # el candado de este mismo render
+            continue
         if nuevo or ".tmp" in x:
             try:
                 os.remove(os.path.join(partes, x))
@@ -618,7 +660,12 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
     if partes is None:
         partes = os.path.splitext(salida)[0] + "_partes"
     firma = _firma(firma_extra, src, inf, ana, len(muestras), edicion, op, enc, fmt, ow, oh, str(fps_out), total, P)
-    est, hechas = _preparar_partes(partes, firma, total, P, ext)
+    candado = _Candado(partes)  # antes de tocar las partes: si otra copia está en este mismo render, no se pisa
+    try:
+        est, hechas = _preparar_partes(partes, firma, total, P, ext)
+    except BaseException:
+        candado.soltar()
+        raise
     k0 = min(total, hechas * P)
     log_path = os.path.join(partes, "encoder.log")
     args_parte = ["-hide_banner", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", FORMATOS[fmt]["pix"],
@@ -864,6 +911,7 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
     finally:
         lector.cerrar()
         escritor.cerrar()
+        candado.soltar()
     return {"archivo": salida, "nombre": os.path.basename(salida), "cuadros": total, "intermedios": n_flow,
             "repetidos": n_rep, "encoder": enc, "formato": FORMATOS[fmt]["nombre"], "tam": [ow, oh], "fps": float(fps_out),
             "segundos": round(time.time() - t0, 1), "corregido": bool(corrige), "retomado_desde": round(k0 / total, 3),

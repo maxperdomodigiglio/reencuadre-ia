@@ -12,6 +12,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 import webbrowser
 
@@ -62,11 +63,45 @@ def puerto_libre(desde=7870):
 
 
 def responde(url, espera=1.5):
+    """True si hay un servidor HTTP en esa dirección (cualquier respuesta, aunque sea un error, cuenta)."""
     try:
-        with urllib.request.urlopen(url + "/api/proyectos", timeout=espera) as r:
-            return r.status == 200
+        with urllib.request.urlopen(url + "/api/vivo", timeout=espera) as r:
+            return r.status < 500
+    except urllib.error.HTTPError as e:
+        return e.code < 500
     except Exception:
         return False
+
+
+def tomado(puerto):
+    with socket.socket() as s:
+        try:
+            s.bind(("127.0.0.1", puerto))
+            return False
+        except OSError:
+            return True
+
+
+def ya_abierto(f_puerto, cartel):
+    """Dirección del servidor que ya está abierto, si hay uno. Mientras renderiza puede tardar en contestar: si su
+    puerto sigue tomado se le dan hasta ~25 s antes de decidir que no está (así no se abre un segundo servidor que
+    haga el mismo render a la vez)."""
+    try:
+        viejo = int(open(f_puerto).read().strip())
+    except Exception:
+        return None
+    url = "http://127.0.0.1:%d" % viejo
+    if responde(url):
+        return url
+    if not tomado(viejo):
+        return None
+    t0 = time.time()
+    while time.time() - t0 < 25:
+        cartel.texto("Retimorph ya está abierto y ocupado: esperando que conteste… %d s" % int(time.time() - t0))
+        if responde(url, espera=4):
+            return url
+        time.sleep(1)
+    return None
 
 
 def edge():
@@ -167,14 +202,12 @@ def main():
             return
     # si ya hay uno abierto, solo se abre otra ventana
     f_puerto = os.path.join(LOGS, "puerto.txt")
-    try:
-        viejo = open(f_puerto).read().strip()
-        if viejo and responde("http://127.0.0.1:" + viejo):
-            abrir_ventana("http://127.0.0.1:" + viejo)
-            return
-    except Exception:
-        pass
     cartel = Cartel()
+    url_viejo = ya_abierto(f_puerto, cartel)
+    if url_viejo:
+        cartel.cerrar()
+        abrir_ventana(url_viejo)
+        return
     port = puerto_libre()
     url = "http://127.0.0.1:%d" % port
     env = dict(os.environ, PORT=str(port), REENCUADRE_DATOS=carpeta_datos(), PYTHONUTF8="1", PYTHONIOENCODING="utf-8",

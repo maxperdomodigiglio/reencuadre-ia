@@ -57,7 +57,7 @@ _limpiar_salidas()
 
 EXT_VIDEO = (".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mts", ".m2ts", ".webm", ".lrv", ".insv")
 EXT_SALIDA = (".mp4", ".mov")
-VERSION = "1.8.2"
+VERSION = "1.8.3"
 # versión del motor de render: entra en la firma de las partes ya renderizadas (para retomar un render cortado). Se
 # cambia solo cuando cambia cómo sale el video; así actualizar la app no tira lo que ya estaba hecho. (1.8.2: el
 # optical flow a escala de salida cambia apenas los cuadros intermedios; no alcanza para tirar partes hechas.)
@@ -1583,6 +1583,12 @@ def hacer_actualizacion():
         ACT.update(estado="bajando", avance=0.0, error=None, texto="Preparando…")
         threading.Thread(target=_hacer_actualizacion, daemon=True, name="actualizar").start()
         return _act_publico()
+
+
+@app.get("/api/vivo")
+def vivo():
+    """Para el lanzador: contesta enseguida aunque haya un render corriendo."""
+    return {"ok": True, "version": VERSION}
 
 
 app.mount("/", StaticFiles(directory=os.path.join(APP, "web"), html=True), name="web")
