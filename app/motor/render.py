@@ -420,6 +420,13 @@ class LectorFuente:
         self.cache = OrderedDict()
         self.reaperturas = 0
         self.tiempos = None
+        self.ult = None
+        # tramos en reversa: en vez de reabrir el decodificador en cada cuadro (cada vez desde el cuadro clave
+        # anterior), se decodifica un bloque hacia adelante y se guarda entero; el tamaño, según la memoria que ocupa
+        # un cuadro (~1 GB por bloque: con 4K de 10 bits, unos 36 cuadros)
+        por_cuadro = self.W * self.H * (1.5 if pix == "yuv420p" else 3.0 if pix == "yuv420p16le" else 6.0)
+        self.bloque = int(max(8, min(96, 1.1e9 / max(por_cuadro, 1))))
+        self.lim = 6
 
     def _tiempo(self, i):
         """Momento (s, desde el inicio del archivo) entre el cuadro i-1 y el i, con las marcas reales del archivo."""
@@ -451,19 +458,28 @@ class LectorFuente:
 
     def __call__(self, i):
         i = int(min(max(i, 0), self.n - 1))
+        ult, self.ult = self.ult, i
         if i in self.cache:
             self.cache.move_to_end(i)
             return self.cache[i]
-        if self.ad is None or i < self.nxt or i - self.nxt > self.salto:
+        guardar_desde = i - 1
+        if self.ad is not None and i < self.nxt and ult is not None and 0 < ult - i <= 8:
+            # leyendo hacia atrás (tramo en reversa): un bloque que termina en i, guardado entero
+            ini = max(0, i - self.bloque + 1)
+            self.lim = self.bloque + 6
+            self._abrir(ini)
+            guardar_desde = ini
+        elif self.ad is None or i < self.nxt or i - self.nxt > self.salto:
+            self.lim = 6
             self._abrir(i)
         while self.nxt <= i:
             item = self.ad.siguiente()
             if item is None:
                 break
             _, b = item
-            if self.nxt >= i - 1:
+            if self.nxt >= guardar_desde:
                 self.cache[self.nxt] = b
-                while len(self.cache) > 6:
+                while len(self.cache) > self.lim:
                     self.cache.popitem(last=False)
             self.nxt += 1
         if i in self.cache:

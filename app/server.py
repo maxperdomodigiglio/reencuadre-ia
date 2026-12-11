@@ -57,7 +57,10 @@ _limpiar_salidas()
 
 EXT_VIDEO = (".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mts", ".m2ts", ".webm", ".lrv", ".insv")
 EXT_SALIDA = (".mp4", ".mov")
-VERSION = "1.8.0"
+VERSION = "1.8.1"
+# versión del motor de render: entra en la firma de las partes ya renderizadas (para retomar un render cortado). Se
+# cambia solo cuando cambia cómo sale el video; así actualizar la app no tira lo que ya estaba hecho.
+MOTOR_RENDER = "1.8.0"
 DETECCION = 2  # versión de la detección de giroscopio/lente (al subirla se re-detecta en proyectos viejos)
 N_LUT = 41
 
@@ -1053,7 +1056,7 @@ def _ejecutar(j):
         _guardar(p2)
         geo = _geo_analisis(pid, p, ana)
         r = render.renderizar(p["fuente"], p["info"], ana, mu, p["edicion"], op, salida, prog, j["_cancel"], cache, geo,
-                              LUTS, partes=_partes_render(pid), firma_extra=VERSION)
+                              LUTS, partes=_partes_render(pid), firma_extra=MOTOR_RENDER)
         p2 = _leer(pid)
         p2.pop("render_pendiente", None)
         _guardar(p2)
@@ -1339,7 +1342,7 @@ def _render_secuencia(sid, op, prog, cancel):
     for i, (p, w) in enumerate(zip(proys, pesos)):
         pid = p["id"]
         fa = os.path.join(_pdir(pid), "analisis.json")
-        h = _huella({"ed": p["edicion"], "op": op_clip, "v": VERSION, "f": p["fuente"], "corr": p.get("correccion"),
+        h = _huella({"ed": p["edicion"], "op": op_clip, "v": MOTOR_RENDER, "f": p["fuente"], "corr": p.get("correccion"),
                      "giro": p.get("giro_sinc"), "ana": os.path.getmtime(fa) if os.path.exists(fa) else 0})
         archivo = os.path.join(cdir, "%s_%s%s" % (pid, h, ext))
         nombre = os.path.splitext(p["nombre"])[0][:40]
@@ -1358,7 +1361,7 @@ def _render_secuencia(sid, op, prog, cancel):
             ana, mu, cache = _analisis(pid)
             geo = _geo_analisis(pid, p, ana)
             render.renderizar(p["fuente"], p["info"], ana, mu, p["edicion"], op_clip, archivo, sub, cancel, cache, geo,
-                              LUTS, partes=os.path.join(_sdir(sid), "partes", pid), firma_extra=VERSION + h)
+                              LUTS, partes=os.path.join(_sdir(sid), "partes", pid), firma_extra=MOTOR_RENDER + h)
         hechos.append(secuencia.sondear(archivo))
         acum += w
         prog(acum / tot, "Clip %d de %d listo" % (i + 1, len(proys)))
