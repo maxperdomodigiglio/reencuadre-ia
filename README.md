@@ -54,7 +54,7 @@ su propia ventana y al cerrarla se apaga. Tus videos van en **Documentos\Retimor
 Como el instalador no está firmado, Windows puede mostrar "Windows protegió tu PC": *Más información* → *Ejecutar de
 todas formas*. El instalador es NSIS (`windows/reencuadre-ia.nsi`): lo compila GitHub Actions al publicar una versión
 (`git tag vX.Y.Z`, o a mano en Actions → *Instalador de Windows* → *Run workflow*), o en Linux/Windows con
-`makensis -DVERSION=1.8.1 -DUV=ruta/a/uv.exe windows/reencuadre-ia.nsi`.
+`makensis -DVERSION=1.8.2 -DUV=ruta/a/uv.exe windows/reencuadre-ia.nsi`.
 
 ### Usarlo desde el iPad o el celular (misma red)
 
@@ -152,10 +152,11 @@ Sin Pinokio ni instalador: `python -m venv env`, activar, `pip install -r requir
      renderizar. Cada filtro cambia solo lo creativo; tu exposición y tu balance se mantienen.
 5. **Exportar**: formato de archivo, resolución 1080 o 4K, optical flow, fps, cámara lenta, encoder y calidad →
    **Renderizar**. Los videos quedan en **Videos exportados**. Un trabajo en curso se puede **Pausar** y **Seguir**
-   (la PC descansa y no se pierde nada). **Cuidar la temperatura**: *Normal* (lo de siempre) frena solo cerca del
-   límite propio de la placa: el tope queda entre 80 y 87 °C según lo que informe la placa, y si lo pasa por 5 °C hace
-   una **pausa para enfriar** corta. Ni el uso al 100 % ni la potencia al máximo frenan (mientras renderiza es lo
-   normal). *Fuerte* es más conservador (frena desde 80 °C y con la potencia al máximo) y *Apagado* no frena. Avisa si
+   (la PC descansa y no se pierde nada). **Cuidar la temperatura**: *Seguro* (por defecto) frena desde unos 80 °C (8 °C
+   debajo del umbral de la placa) y cuando la placa trabaja cerca de su límite de potencia, y si se pasa hace una
+   **pausa para enfriar**: en una notebook lo que la apaga es el calor de todo el equipo (procesador + placa), no solo
+   la GPU. *Rápido* frena solo cerca del límite de la GPU, sin mirar la potencia: va bien en una PC de escritorio
+   bien ventilada, pero puede apagar una notebook. *Apagado* no frena. Avisa si
    la notebook está a batería. Cada parte terminada queda anotada en el registro (`logs/servidor.log`) con su
    velocidad, la temperatura y el tope; al terminar, el trabajo dice qué parte del tiempo frenó.
 6. **Secuencia** (varios clips en un video): **🎞 Secuencia** arriba (o *+ Nueva secuencia* en el inicio).
@@ -247,7 +248,8 @@ reencuadre-ia/
 ## 7. Problemas comunes
 
 - **El render va lento**: mirá en `logs/servidor.log` la línea de cada parte: *regulando al N %* o muchas *pausas
-  para enfriar* indican que frenó por temperatura (probá *Cuidar la temperatura: Normal* o mejorá la ventilación);
+  para enfriar* indican que frenó por temperatura (mejorá la ventilación: base con ventiladores, ambiente fresco; en
+  una PC de escritorio podés usar *Cuidar la temperatura: Rápido*);
   *esperando al encoder N %* indica que el cuello de botella es la codificación (H.264/H.265 con la placa es lo más
   rápido; ProRes usa el procesador).
 - **Dice "Sin GPU"**: en el menú, **Reset** y después **Instalar** de nuevo (reinstala PyTorch con CUDA).

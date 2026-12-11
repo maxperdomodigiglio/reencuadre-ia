@@ -735,7 +735,18 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
         za = fuente(a).rgb(zx0, zy0, zx1, zy1, kr, kb)
         if t > 0 and rife is not None:
             zb = fuente(b).rgb(zx0, zy0, zx1, zy1, kr, kb)
-            zona = rife(za.to(dt).clamp(0, 1), zb.to(dt).clamp(0, 1), float(t), (8, 4, 2, 1)).float()
+            # si el recorte es bastante más grande que la salida (4K -> 1080), el optical flow se calcula a ~1,25x
+            # la resolución de salida: el resultado final es igual y RIFE procesa k² veces menos píxeles
+            k = (cw / ow) / 1.25 if modo == "achicar" else 1.0
+            if k > 1.15:
+                zh0, zw0 = za.shape[2], za.shape[3]
+                chico = (max(32, int(round(zh0 / k))), max(32, int(round(zw0 / k))))
+                za_c = F.interpolate(za, size=chico, mode="area")
+                zb_c = F.interpolate(zb, size=chico, mode="area")
+                zona = rife(za_c.to(dt).clamp(0, 1), zb_c.to(dt).clamp(0, 1), float(t), (8, 4, 2, 1)).float()
+                zona = F.interpolate(zona, size=(zh0, zw0), mode="bilinear", align_corners=False)
+            else:
+                zona = rife(za.to(dt).clamp(0, 1), zb.to(dt).clamp(0, 1), float(t), (8, 4, 2, 1)).float()
         else:
             zona = za
         img = _muestrear(zona, zx0, zy0, gx, gy, ca if (ca[0] or ca[1]) else None, centro)

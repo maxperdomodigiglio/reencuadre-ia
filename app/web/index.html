@@ -444,8 +444,8 @@
             <select id="selCal"><option value="maxima">Máxima</option><option value="alta" selected>Alta</option><option value="liviana">Liviana</option></select></label>
           <label class="check"><input type="checkbox" id="chkColor" checked> Aplicar el color</label>
           <label class="check"><input type="checkbox" id="chkAudio" checked> Incluir audio original <span id="lblAudio" class="sub"></span></label>
-          <label title="Mide la temperatura de la placa. Normal: frena solo cerca del límite propio de la placa (unos grados antes de que ella misma se frene), así no se apaga y casi no pierde velocidad. Fuerte: frena desde 80 °C y con la potencia al máximo (más fresco y más lento).">Cuidar la temperatura
-            <select id="selRegular"><option value="normal" selected>Normal: frena solo cerca del límite</option><option value="fuerte">Fuerte: frena desde 80 °C (más lento)</option><option value="apagado">Apagado</option></select></label>
+          <label title="Seguro: frena desde unos 80 °C y cuando la placa trabaja cerca de su límite de potencia, para que la notebook no se recaliente ni se apague (más lento). Rápido: frena solo cerca del límite de la GPU, sin mirar la potencia: en una PC de escritorio bien ventilada va bien, en una notebook puede apagarse.">Cuidar la temperatura
+            <select id="selRegular"><option value="seguro" selected>Seguro: no deja que se recaliente (recomendado)</option><option value="rapido">Rápido: solo cerca del límite de la GPU (puede apagar una notebook)</option><option value="apagado">Apagado</option></select></label>
           <button id="btnRender" class="primario grande">Renderizar</button>
         </div>
 
@@ -515,8 +515,8 @@
               <select id="secCal"><option value="maxima">Máxima</option><option value="alta" selected>Alta</option><option value="liviana">Liviana</option></select></label>
             <label class="check"><input type="checkbox" id="secColor" checked> Aplicar el color</label>
             <label class="check"><input type="checkbox" id="secAudio" checked> Incluir audio original</label>
-            <label title="Mide la temperatura de la placa. Normal: frena solo cerca del límite propio de la placa (unos grados antes de que ella misma se frene), así no se apaga y casi no pierde velocidad. Fuerte: frena desde 80 °C y con la potencia al máximo (más fresco y más lento).">Cuidar la temperatura
-            <select id="secRegular"><option value="normal" selected>Normal: frena solo cerca del límite</option><option value="fuerte">Fuerte: frena desde 80 °C (más lento)</option><option value="apagado">Apagado</option></select></label>
+            <label title="Seguro: frena desde unos 80 °C y cuando la placa trabaja cerca de su límite de potencia, para que la notebook no se recaliente ni se apague (más lento). Rápido: frena solo cerca del límite de la GPU, sin mirar la potencia: en una PC de escritorio bien ventilada va bien, en una notebook puede apagarse.">Cuidar la temperatura
+            <select id="secRegular"><option value="seguro" selected>Seguro: no deja que se recaliente (recomendado)</option><option value="rapido">Rápido: solo cerca del límite de la GPU (puede apagar una notebook)</option><option value="apagado">Apagado</option></select></label>
             <button id="btnSecRender" class="primario grande">Renderizar secuencia</button>
             <p class="sub mini">Los clips que no cambiaron desde el último render de la secuencia no se vuelven a renderizar.</p>
             <div id="secTrab" class="lista-trab"></div>

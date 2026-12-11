@@ -658,7 +658,11 @@ ov.addEventListener('pointerleave', () => { if (!S.drag) S.hover = null; });
 
 // ------------------------------------------------------------------ transporte y teclado
 // nivel de cuidado de la temperatura: se recuerda entre sesiones
-try { const r = localStorage.getItem('regular'); if (r) $('#selRegular').value = r; } catch (e) { /* nada */ }
+try {  // "normal" y "fuerte" eran de la 1.8.0/1.8.1: pasan a "seguro"
+  const r = localStorage.getItem('regular');
+  if (r === 'rapido' || r === 'apagado') $('#selRegular').value = r;
+  else if (r) localStorage.setItem('regular', 'seguro');
+} catch (e) { /* nada */ }
 $('#selRegular').addEventListener('change', (e) => { try { localStorage.setItem('regular', e.target.value); } catch (er) { /* nada */ } });
 function playPausa() { if (reproduciendo()) detener(); else reproducir(1); }
 video.addEventListener('play', () => botonesPlay());

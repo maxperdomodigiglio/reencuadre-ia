@@ -191,10 +191,11 @@ const I18N = (() => {
     '⇄ Reversa': '⇄ Reverse', 'Dar vuelta la selección (R)': 'Reverse the selection (R)',
     'Cuadro de transiciones: elegí la transición general o tocá el rombo de una unión para darle la suya':
       "Transitions panel: pick the general transition, or tap a cut's diamond to give it its own",
-    'Normal: frena solo cerca del límite': 'Normal: brakes only near the limit', 'Fuerte: frena desde 80 °C (más lento)': 'Strong: brakes from 80 °C (slower)',
+    'Seguro: no deja que se recaliente (recomendado)': "Safe: doesn't let it overheat (recommended)",
+    'Rápido: solo cerca del límite de la GPU (puede apagar una notebook)': 'Fast: only near the GPU limit (may shut down a laptop)',
     'Apagado': 'Off',
-    'Mide la temperatura de la placa. Normal: frena solo cerca del límite propio de la placa (unos grados antes de que ella misma se frene), así no se apaga y casi no pierde velocidad. Fuerte: frena desde 80 °C y con la potencia al máximo (más fresco y más lento).':
-      'Watches the graphics card temperature. Normal: brakes only near the card\'s own limit (a few degrees before it would throttle itself), so it won\'t shut down and barely loses speed. Strong: brakes from 80 °C and at full power draw (cooler and slower).',
+    'Seguro: frena desde unos 80 °C y cuando la placa trabaja cerca de su límite de potencia, para que la notebook no se recaliente ni se apague (más lento). Rápido: frena solo cerca del límite de la GPU, sin mirar la potencia: en una PC de escritorio bien ventilada va bien, en una notebook puede apagarse.':
+      'Safe: slows down from about 80 °C and when the card runs near its power limit, so the laptop does not overheat or shut down (slower). Fast: slows down only near the GPU limit, ignoring power: fine on a well-ventilated desktop, may shut down a laptop.',
     // actualizar desde la app
     'Hay una versión nueva de Retimorph': 'A new version of Retimorph is available', '⬆ Actualizar': '⬆ Update',
     'Actualizar Retimorph': 'Update Retimorph', 'Ahora no': 'Not now', 'Página de descargas': 'Downloads page',

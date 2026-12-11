@@ -371,7 +371,7 @@ function ponerOpciones(op) {
   $('#secCal').value = op.calidad || 'alta';
   $('#secColor').checked = op.color !== false;
   $('#secAudio').checked = op.audio !== false;
-  $('#secRegular').value = op.regular === false ? 'apagado' : op.regular === true || !op.regular ? 'normal' : op.regular;
+  $('#secRegular').value = op.regular === false || op.regular === 'apagado' ? 'apagado' : op.regular === 'rapido' ? 'rapido' : 'seguro';
 }
 $('#btnSecRender').onclick = async () => {
   const s = SQ.s;
