@@ -58,11 +58,11 @@ _limpiar_salidas()
 
 EXT_VIDEO = (".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mts", ".m2ts", ".webm", ".lrv", ".insv")
 EXT_SALIDA = (".mp4", ".mov")
-VERSION = "1.11.0"
+VERSION = "1.11.1"
 # versión del motor de render: entra en la firma de las partes ya renderizadas (para retomar un render cortado). Se
 # cambia solo cuando cambia cómo sale el video; así actualizar la app no tira lo que ya estaba hecho. (1.8.2: el
 # optical flow a escala de salida cambia apenas los cuadros intermedios; no alcanza para tirar partes hechas.)
-MOTOR_RENDER = "1.11.0"  # 1.11: aire hacia adelante en el encuadre (no se mezclan partes de antes)
+MOTOR_RENDER = "1.11.1"  # 1.11.1: encuadre sin saltos al perder al sujeto (no se mezclan partes de antes)
 
 
 def _firma_motor():
@@ -362,6 +362,36 @@ def _geo_actual(pid, p):
     return _geo_cache(("act", pid, inst["firma"], inst["n"], json.dumps(corr, sort_keys=True)),
                       lambda: correccion.construir(inst, p["info"], _pdir(pid)) or geometria.Geometria(
                           p["info"], corr, correccion.lente_para(p, corr, p["info"])))
+
+
+def _analisis_previo(pid, p):
+    """Lo que hace falta del análisis anterior para pasar los sujetos elegidos a la nueva numeración."""
+    try:
+        with open(os.path.join(_pdir(pid), "analisis.json"), encoding="utf-8") as fh:
+            ana = json.load(fh)
+        with open(os.path.join(_pdir(pid), "muestras.json"), encoding="utf-8") as fh:
+            mu = json.load(fh)
+        inf = _inf_c(p, ana)
+        return (ana["paso"], float(p["info"]["fps"]), float(inf["ancho"]), float(inf["alto"]), mu)
+    except Exception:
+        return None
+
+
+def _remapear_sujetos(pid, p, previo):
+    if not previo:
+        return
+    try:
+        ed = p.get("edicion") or {}
+        if not ed.get("cambios") and not any(isinstance(c, dict) and c.get("sujeto") is not None
+                                             for c in (ed.get("tomas") or {}).values()):
+            return
+        nuevo = _analisis_previo(pid, p)
+        if nuevo:
+            n = encuadre.remapear_sujetos(ed, previo, nuevo)
+            if n:
+                print("Análisis nuevo: %d sujetos elegidos pasados a la nueva numeración" % n, flush=True)
+    except Exception as e:
+        print("No se pudieron pasar los sujetos elegidos al análisis nuevo:", e, flush=True)
 
 
 def _inf_c(p, ana):
@@ -1077,6 +1107,7 @@ def _ejecutar(j):
             else:
                 base_prog = 0.0
             prog(base_prog, "Preparando la corrección…")
+            previo = _analisis_previo(pid, p)
             inst = correccion.instantanea(p, corr, p["info"], correccion.n_estimado(p))
             geo = correccion.construir(inst, p["info"], _pdir(pid))
             sub2 = (lambda f, txt: prog(base_prog + (1 - base_prog) * f, txt)) if base_prog else prog
@@ -1085,6 +1116,7 @@ def _ejecutar(j):
             p = _leer(pid)
             p["info"]["cuadros"] = res["cuadros"]
             p["estado"] = "listo"
+            _remapear_sujetos(pid, p, previo)
             _guardar(p)
             _datos.pop(pid, None)
             j["resultado"] = {"cortes": len(res["cortes"]) - 1, "repetidos": len(res["repetidos"]), "sujetos": len(res["pistas"]),

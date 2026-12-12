@@ -130,7 +130,7 @@ const I18N = (() => {
     'Sujetos en esta toma (tocá uno para seguirlo toda la toma):': 'Subjects in this shot (tap one to follow it the whole shot):', 'incluir vehículos': 'include vehicles',
     'Tamaño del sujeto': 'Subject size', 'Altura en el cuadro': 'Height in frame', 'Suavidad': 'Smoothness', 'Cambios dentro de la toma:': 'Changes within the shot:',
     'No se reconocieron sujetos en esta toma.': 'No subjects were recognized in this shot.', 'desde acá': 'from here',
-    'Seguir desde el momento actual': 'Follow from the current moment', 'Volver a automático': 'Back to automatic', 'Recuadro corregido a mano': 'Crop corrected by hand',
+    'Seguir desde el momento actual': 'Follow from the current moment', 'Volver a automático': 'Back to automatic', 'Recuadro corregido a mano': 'Crop corrected by hand', 'Sujeto que ya no está en el análisis (no cuenta)': 'Subject no longer in the analysis (ignored)',
     'Ninguno. Tocá a alguien en el video para seguirlo desde ese momento, o arrastrá el recuadro.': 'None. Tap someone in the video to follow them from that moment, or drag the crop.',
     'Quitar': 'Remove', 'No hay sujetos reconocidos en esta toma': 'No recognized subjects in this shot', 'Ese sujeto es de otra toma': 'That subject belongs to another shot',
     'Perspectiva del recuadro': 'Crop perspective', 'Que el sujeto no se deforme cuando va por el borde': 'Keep the subject undistorted near the edges',

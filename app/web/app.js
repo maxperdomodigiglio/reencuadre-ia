@@ -749,7 +749,12 @@ function actualizarPanelToma(forzar) {
   const lc = $('#listaClaves');
   lc.innerHTML = '';
   const claves = [];
-  (S.ed.cambios || []).forEach((k, i) => { if (k.t >= t0 - 1e-6 && k.t < t1) claves.push({ t: k.t, txt: k.sujeto == null ? 'Volver a automático' : 'Seguir a ' + nombreSujeto(k.sujeto), tipo: 'cambios', i }); });
+  (S.ed.cambios || []).forEach((k, i) => {
+    if (!(k.t >= t0 - 1e-6 && k.t < t1)) return;
+    // un sujeto que el análisis actual no tiene (se rehízo el análisis y no se lo pudo reencontrar): no cuenta
+    const txt = k.sujeto == null ? 'Volver a automático' : (S.pistas && !S.pistas[k.sujeto] ? 'Sujeto que ya no está en el análisis (no cuenta)' : 'Seguir a ' + nombreSujeto(k.sujeto));
+    claves.push({ t: k.t, txt, tipo: 'cambios', i });
+  });
   (S.ed.anclas || []).forEach((k, i) => { if (k.t >= t0 - 1e-6 && k.t < t1) claves.push({ t: k.t, txt: 'Recuadro corregido a mano', tipo: 'anclas', i }); });
   claves.sort((a, b) => a.t - b.t);
   if (!claves.length) lc.innerHTML = '<p class="vacio">Ninguno. Tocá a alguien en el video para seguirlo desde ese momento, o arrastrá el recuadro.</p>';

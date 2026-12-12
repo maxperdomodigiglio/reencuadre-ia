@@ -117,6 +117,112 @@ def _viterbi(frames, nada=0.30):
     return path
 
 
+# Al perder al sujeto, el detector suele ver por un instante "personas nuevas" (la misma persona con otro número
+# después de un giro, un reflejo, alguien lejos). Seguirlas provoca saltos: el recuadro cruza la imagen para
+# encontrar a alguien que desaparece enseguida. Y aunque el cambio de sujeto sea real, ir a buscarlo tiene que ser
+# un paneo, no un tirón.
+MIN_PISTA = 0.6       # s: en automático no se sigue a alguien que se ve menos que esto en toda la toma
+MAX_DESVIO = 2.5      # s: si se pasa a otro y enseguida se vuelve al primero, ese desvío no se sigue
+VEL_REENCUADRE = 1.3  # anchos de recuadro por segundo: lo más rápido que va a buscar a un sujeto nuevo o que reaparece
+
+
+def _limpiar_seleccion(gids, frames, sps, lejos):
+    """Selección automática (un gid o None por muestra) sin pistas fugaces ni desvíos cortos LEJOS del sujeto: esos
+    son los que hacían cruzar la imagen al recuadro. Si están cerca (la misma persona con otro número, dos
+    detecciones que se alternan sobre ella) se dejan, porque no mueven el recuadro."""
+    g = list(gids)
+    n = len(g)
+    cuenta = {}
+    for x in g:
+        if x is not None:
+            cuenta[x] = cuenta.get(x, 0) + 1
+
+    def pos(i):
+        return next((c["cx"] for c in frames[i] if c["gid"] == g[i]), None)
+
+    for _ in range(6):
+        tramos = []  # [gid, desde, hasta) de cada racha con sujeto
+        i = 0
+        while i < n:
+            j = i
+            while j < n and g[j] == g[i]:
+                j += 1
+            if g[i] is not None:
+                tramos.append((g[i], i, j))
+            i = j
+        cambio = False
+        for k, (gid, a, b) in enumerate(tramos):
+            ant = tramos[k - 1] if k > 0 else None
+            sig = tramos[k + 1] if k + 1 < len(tramos) else None
+            fugaz = cuenta[gid] < MIN_PISTA * sps
+            desvio = (ant is not None and sig is not None and ant[0] == sig[0] != gid and (b - a) < MAX_DESVIO * sps)
+            if not (fugaz or desvio):
+                continue
+            pa, pb = pos(a), pos(b - 1)
+            d = []
+            if ant is not None and pa is not None and pos(ant[2] - 1) is not None:
+                d.append(abs(pa - pos(ant[2] - 1)))
+            if sig is not None and pb is not None and pos(sig[1]) is not None:
+                d.append(abs(pb - pos(sig[1])))
+            if d and min(d) > lejos:
+                for t in range(a, b):
+                    g[t] = None
+                cambio = True
+                break
+        if not cambio:
+            break
+    return g
+
+
+def _reencuadres(sel, valid, tx, cw, sps, corto=1.2):
+    """Donde el recuadro tiene que ir a buscar a un sujeto (otro sujeto, o el mismo que reaparece lejos después de
+    perderlo), un paneo de velocidad limitada desde donde estaba la cámara hasta el sujeto en movimiento. Devuelve el
+    objetivo corregido y las muestras "en paneo", donde no se exige todavía que el sujeto esté adentro del recuadro."""
+    tx = np.asarray(tx, float).copy()
+    n = len(tx)
+    paneo = np.zeros(n, bool)
+    ult = None  # (índice, gid) de la última muestra con sujeto
+    for j in range(n):
+        if not valid[j]:
+            continue
+        gid = sel[j]["gid"]
+        if ult is not None:
+            i, gi = ult
+            nuevo = gi != gid or (j - i) > corto * sps
+            if nuevo:
+                a = tx[j - 1]          # donde está el objetivo justo antes (con el hueco ya resuelto)
+                dist = abs(tx[j] - a)
+                d = int(math.ceil(dist / max(VEL_REENCUADRE * cw[j], 1.0) * sps))
+                if dist > 0.15 * cw[j] and d > 1:
+                    for k in range(j, min(n, j + d)):
+                        al = (k - j + 1) / (d + 1)
+                        tx[k] = a * (1 - al) + tx[k] * al
+                        paneo[k] = True
+        ult = (j, gid)
+    return tx, paneo
+
+
+def _sucesor(cands, ult, hueco, W, max_hueco=3.0):
+    """El sujeto elegido desapareció hace `hueco` segundos (el detector suele perderlo y darle otro número al
+    reencontrarlo): el candidato de la misma clase y tamaño parecido más cercano a donde se lo vio por última vez,
+    o None si no hay ninguno lo bastante cerca."""
+    if hueco > max_hueco:
+        return None
+    w = max(ult["x2"] - ult["x1"], 1.0)
+    radio = max(0.6 * w, 0.04 * W) + 0.12 * W * hueco
+    mejor, dmin = None, radio
+    for c in cands:
+        if c["cls"] != ult["cls"]:
+            continue
+        r = c["h"] / max(ult["h"], 1.0)
+        if not (0.5 <= r <= 2.0):
+            continue
+        d = math.hypot(c["cx"] - ult["cx"], c["cy"] - ult["cy"])
+        if d < dmin:
+            mejor, dmin = c, d
+    return mejor
+
+
 def _fill(vals, valid, default):
     idx = np.where(valid)[0]
     if len(idx) == 0:
@@ -163,10 +269,11 @@ def _camara_en_rango(x, w, dt, tau, lo, hi, iters=6):
     return np.clip(c, lo, hi)
 
 
-def _objetivo_huecos(vals, valid, sps, mover=0.8, corto=1.2):
+def _objetivo_huecos(vals, valid, sps, mover=0.8, corto=1.2, vel=None):
     """Completa donde no hay sujeto. Huecos cortos (detección que parpadea): de un lado al otro en línea recta.
     Huecos largos (el sujeto salió de cuadro y volvió): se queda donde lo perdió y recién al final va hacia donde
-    vuelve a aparecer (en `mover` segundos). Antes del primer dato y después del último, se queda quieto."""
+    vuelve a aparecer (en `mover` segundos, o más si es lejos: a `vel` px/s como mucho, sin pasar del hueco). Antes
+    del primer dato y después del último, se queda quieto."""
     vals = np.asarray(vals, float)
     n = len(vals)
     idx = np.where(valid)[0]
@@ -184,7 +291,8 @@ def _objetivo_huecos(vals, valid, sps, mover=0.8, corto=1.2):
             j += 1
         if i > 0 and j < n and (j - i) > corto * sps:
             a, b = vals[i - 1], vals[j]
-            k0 = max(i, j - m)
+            mm = m if not vel else max(m, int(math.ceil(abs(b - a) / vel * sps)))
+            k0 = max(i, j - mm)
             out[i:k0] = a
             out[k0:j] = a + (b - a) * (np.arange(k0, j) - k0 + 1) / (j - k0 + 1)
         i = j
@@ -259,12 +367,19 @@ def calcular(inf, ana, muestras, edicion, cache=None, geo=None):
                         for s in vit]
                 if cache is not None:
                     cache[key] = gids
+            gids = _limpiar_seleccion(gids, auto_frames, sps, 0.35 * bw)
             sel_auto = [next((c for c in auto_frames[i] if c["gid"] == g), None) if g is not None else None
                         for i, g in enumerate(gids)]
-            # sujeto forzado por la toma o por cambios dentro de la toma
+            # sujeto forzado por la toma o por cambios dentro de la toma. Un sujeto que ya no existe (el análisis se
+            # rehízo y los números cambiaron) no se fuerza: ese cambio se ignora y sigue lo que había antes
+            presentes = {c["gid"] for f in frames for c in f}
             base = cfg.get("sujeto") if modo == "sujeto" else None
-            cs = [c for c in cambios if t0 - 1e-6 <= c["t"] < t1]
+            if base is not None and int(base) not in presentes:
+                base = None
+            cs = [c for c in cambios if t0 - 1e-6 <= c["t"] < t1 and
+                  (c.get("sujeto") is None or int(c["sujeto"]) in presentes)]
             sel, forz = [], np.zeros(n, bool)
+            sigo, ult, ult_i = None, None, 0  # el elegido y a quién se sigue ahora (si el detector le cambió el número)
             for i in range(n):
                 g = base
                 for c in cs:
@@ -272,9 +387,20 @@ def calcular(inf, ana, muestras, edicion, cache=None, geo=None):
                         g = c.get("sujeto")
                 if g is None:
                     sel.append(sel_auto[i])
-                else:
-                    forz[i] = True
-                    sel.append(next((c for c in frames[i] if c["gid"] == int(g)), None))
+                    sigo, ult = None, None
+                    continue
+                forz[i] = True
+                g = int(g)
+                if sigo is None or sigo[0] != g:
+                    sigo, ult = [g, g], None
+                c = next((c for c in frames[i] if c["gid"] == g), None)
+                if c is None and sigo[1] != g:
+                    c = next((c for c in frames[i] if c["gid"] == sigo[1]), None)
+                if c is None and ult is not None:
+                    c = _sucesor(frames[i], ult, (i - ult_i) / sps, W)
+                if c is not None:
+                    sigo[1], ult, ult_i = c["gid"], c, i
+                sel.append(c)
             valid = np.array([s is not None for s in sel])
             if valid.mean() < 0.25 and not forz.any():
                 # sin sujeto claro (tomas aéreas): centrado con un acercamiento lento
@@ -287,7 +413,7 @@ def calcular(inf, ana, muestras, edicion, cache=None, geo=None):
                 hs = np.array([s["h"] if s else 0.0 for s in sel])
                 # caja cortada por el borde de la imagen (el sujeto entrando o saliendo): su centro no es confiable
                 borde = np.array([bool(s) and (s["x1"] <= 0.01 * W or s["x2"] >= 0.99 * W) for s in sel])
-                tx = median_filter(_objetivo_huecos(xs, valid, sps), 5, mode="nearest")
+                tx = median_filter(_objetivo_huecos(xs, valid, sps, vel=VEL_REENCUADRE * bw), 5, mode="nearest")
                 ty = median_filter(_objetivo_huecos(ys, valid, sps), 5, mode="nearest")
                 th = median_filter(_objetivo_huecos(hs, valid, sps), 9, mode="nearest")
                 peso = np.where(valid, np.where(borde, 0.3, 1.0), 0.0) + 0.03
@@ -305,12 +431,15 @@ def calcular(inf, ana, muestras, edicion, cache=None, geo=None):
                 # aire hacia donde va: el objetivo se adelanta en el sentido del movimiento (no con el sujeto
                 # cortado por el borde, que no es su velocidad real)
                 tx = tx + aire_adelante(tx, valid & ~borde, cw, sps, aire)
+                # ir a buscar a otro sujeto (o al mismo que reaparece lejos): paneo de velocidad limitada
+                tx, paneo = _reencuadres(sel, valid, tx, cw, sps)
+                peso = np.where(paneo, np.minimum(peso, 0.5), peso)
                 ox, pw = np.clip(tx, lo_x, hi_x), peso.copy()
                 cx = _camara(ox, pw, dt, 0.32 * suav)
                 for _ in range(8):
                     need = np.zeros(n)
                     for i, s in enumerate(sel):
-                        if s is None:
+                        if s is None or paneo[i]:
                             continue
                         m = 0.08 * cw[i]
                         x1, x2 = s["x1"], s["x2"]
@@ -319,8 +448,11 @@ def calcular(inf, ana, muestras, edicion, cache=None, geo=None):
                         lo = x2 + m - cw[i] / 2
                         hi = x1 - m + cw[i] / 2
                         if lo > hi:
-                            need[i] = (x1 + x2) / 2 - cx[i]
-                        elif cx[i] < lo:
+                            # no entra entero (alguien muy cerca, el surfista con la tabla): cualquier posición que
+                            # muestre solo sujeto sirve y decide el objetivo; centrarlo a la fuerza hacía saltar el
+                            # recuadro cada vez que una parte (la tabla) aparecía o dejaba de detectarse
+                            lo, hi = hi, lo
+                        if cx[i] < lo:
                             need[i] = lo - cx[i]
                         elif cx[i] > hi:
                             need[i] = hi - cx[i]
@@ -370,6 +502,73 @@ def calcular(inf, ana, muestras, edicion, cache=None, geo=None):
         CY = np.clip(CY, CW / asp / 2, H - CW / asp / 2)
     return {"cx": CX, "cy": CY, "cw": CW, "sel": SEL, "asp": asp, "paso": paso, "persp": persp, "lente": lente_conocido,
             "vista_persp": geo.vista_perspectiva(persp) if (geo is not None and persp > 0) else None}
+
+
+def remapear_sujetos(edicion, viejo, nuevo):
+    """Al rehacer el análisis el detector numera los sujetos de nuevo y los elegidos a mano (cambios y sujeto de
+    cada toma) quedarían apuntando a números que ya no existen. viejo / nuevo: (paso, fps, ancho, alto, muestras).
+    Cada sujeto elegido pasa al del análisis nuevo que ocupa el mismo lugar en ese momento. Devuelve cuántos
+    cambió; los que no se encuentran quedan como estaban (al calcular el encuadre se ignoran)."""
+    pv, fv, Wv, Hv, mv = viejo
+    pn, fn, Wn, Hn, mn = nuevo
+    if not mv or not mn:
+        return 0
+
+    def caja(m, W, H):
+        return (m[3] / W, m[4] / H, m[5] / W, m[6] / H)
+
+    def iou(a, b):
+        ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+        iy = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+        i = ix * iy
+        u = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - i
+        return i / u if u > 0 else 0.0
+
+    def nuevo_gid(g, t):
+        kv = int(round(t * fv / pv))
+        lejos = int(2.0 * fv / pv)
+        for dk in sorted(range(-lejos, lejos + 1), key=abs):  # la caja del elegido más cerca de ese momento
+            k = kv + dk
+            if 0 <= k < len(mv):
+                m = next((m for m in mv[k] if m[0] == g), None)
+                if m is not None:
+                    break
+        else:
+            return None
+        b = caja(m, Wv, Hv)
+        kn = int(round(k * pv / fv * fn / pn))
+        mejor, best = None, 0.3
+        for k2 in (kn, kn - 1, kn + 1):
+            if 0 <= k2 < len(mn):
+                for m2 in mn[k2]:
+                    v = iou(b, caja(m2, Wn, Hn)) + (0.05 if m2[1] == m[1] else 0.0)
+                    if v > best:
+                        mejor, best = m2[0], v
+        return mejor
+
+    def momento(g):  # para el sujeto de una toma: donde se lo ve más grande
+        mk, area = None, -1.0
+        for k, f in enumerate(mv):
+            for m in f:
+                if m[0] == g and (m[5] - m[3]) * (m[6] - m[4]) > area:
+                    mk, area = k, (m[5] - m[3]) * (m[6] - m[4])
+        return None if mk is None else mk * pv / fv
+
+    hechos = 0
+    for c in edicion.get("cambios", []):
+        if c.get("sujeto") is not None:
+            g2 = nuevo_gid(int(c["sujeto"]), float(c["t"]))
+            if g2 is not None:
+                hechos += int(g2) != int(c["sujeto"])
+                c["sujeto"] = int(g2)
+    for cfg in (edicion.get("tomas") or {}).values():
+        if isinstance(cfg, dict) and cfg.get("sujeto") is not None:
+            t = momento(int(cfg["sujeto"]))
+            g2 = nuevo_gid(int(cfg["sujeto"]), t) if t is not None else None
+            if g2 is not None:
+                hechos += int(g2) != int(cfg["sujeto"])
+                cfg["sujeto"] = int(g2)
+    return hechos
 
 
 def para_cliente(inf, tray):

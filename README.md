@@ -182,7 +182,10 @@ La vista previa muestra un cuadro corregido, que puede compararse con el origina
 ### 2.3 Análisis
 
 El análisis aplica la corrección, genera la vista previa, separa las tomas, detecta cuadros repetidos y reconoce a
-los sujetos. Si la corrección se modifica después, la aplicación indica que es necesario volver a analizar.
+los sujetos. Si la corrección se modifica después, la aplicación indica que es necesario volver a analizar. Al
+volver a analizar, el detector numera nuevamente a los sujetos; los que se eligieron manualmente se trasladan a la
+nueva numeración según la posición que ocupaban en cada momento. Un cambio de sujeto que no puede trasladarse se
+indica en la lista como *Sujeto que ya no está en el análisis* y no se aplica.
 
 ### 2.4 Editor
 
@@ -217,7 +220,9 @@ El editor ocupa toda la ventana y se organiza en cuatro zonas: la **barra superi
   (hasta un 11 % del ancho del recuadro a velocidad alta); 0 % mantiene al sujeto centrado como en versiones
   anteriores. Las restricciones que impiden que el sujeto salga del recuadro siguen vigentes.
 - **Sujetos**: un clic sobre un sujeto (en la lista o en el video) lo sigue desde ese momento; arrastrar el recuadro
-  permite corregirlo manualmente.
+  permite corregirlo manualmente. Si el detector pierde al sujeto elegido y lo reencuentra con otro número (algo
+  habitual tras un giro, una ola o una oclusión breve), el seguimiento continúa con él sin necesidad de volver a
+  elegirlo.
 - **Perspectiva del recuadro**: en un gran angular, los elementos cercanos al borde aparecen estirados en sentido
   horizontal, por lo que un sujeto seguido cerca del borde se deforma. La opción *Que el sujeto no se deforme* toma el
   recuadro de una versión del cuadro corregida en sentido horizontal (proyección conforme): el sujeto conserva sus
@@ -347,6 +352,13 @@ La trayectoria del recuadro se calcula como la de un camarógrafo que conoce la 
 penaliza la aceleración), comienza a desplazarse antes de que el sujeto salga del recuadro y desacelera al llegar a los
 bordes de la imagen. Si el sujeto sale del cuadro y regresa, el recuadro permanece donde lo perdió y solo al final se
 desplaza suavemente hacia el punto de reaparición, sin volver al centro ni alejar el zoom.
+
+Cuando el recuadro debe ir a buscar a un sujeto (otro sujeto, o el mismo que reaparece lejos de donde se lo perdió),
+lo hace con un paneo de velocidad limitada (como máximo 1,3 anchos de recuadro por segundo) y no con un salto. En el
+modo automático no se siguen las detecciones fugaces (menos de 0,6 s en toda la toma) ni los desvíos breves hacia otro
+sujeto alejado (menos de 2,5 s antes de volver al anterior). Si el sujeto es más ancho que el recuadro (por ejemplo, un
+surfista con la tabla en formato vertical), el recuadro muestra la parte que indica el seguimiento en lugar de
+centrarse a la fuerza en el conjunto, que cambia cada vez que una de sus partes deja de detectarse.
 
 ### Atajos de teclado
 
