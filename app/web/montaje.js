@@ -189,16 +189,16 @@ function dibujarTimeline() {
   const P = inicios(), X = (p) => xDeP(p, w), fps = S.fps;
   c.clearRect(0, 0, w, h);
   // regla de tiempo (arrastrar acá mueve el cursor)
-  c.fillStyle = '#12161c';
+  c.fillStyle = COL.bg;
   c.fillRect(0, 0, w, REGLA * dpr);
   const seg = (MJ.v1 - MJ.v0) / fps;
   const pasos = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
   const paso = pasos.find((s) => (s / seg) * w >= 70 * dpr) || 600;
   const sub = paso >= 1 && paso <= 2 ? 4 : 5;  // marcas chicas entre los números
   c.font = 10 * dpr + 'px system-ui';
-  c.fillStyle = '#3a4250';
+  c.fillStyle = COL.linea(0.25);
   for (let t = Math.floor(MJ.v0 / fps / (paso / sub)) * (paso / sub); t <= MJ.v1 / fps; t += paso / sub) c.fillRect(X(t * fps), 0, dpr, 3 * dpr);
-  c.fillStyle = '#8a93a3';
+  c.fillStyle = COL.sub;
   for (let t = Math.ceil(MJ.v0 / fps / paso - 1e-9) * paso; t <= MJ.v1 / fps + 1e-9; t += paso) {
     const x = X(t * fps);
     c.fillRect(x, 0, dpr, 7 * dpr);
@@ -213,13 +213,13 @@ function dibujarTimeline() {
     for (let k = tomaDe(s.a); k < S.cortes.length - 1 && S.cortes[k] < s.b; k++) {
       const a = Math.max(s.a, S.cortes[k]), b = Math.min(s.b, S.cortes[k + 1]);
       const x0 = s.rev ? X(P[i] + s.b - b) : X(P[i] + a - s.a), x1 = s.rev ? X(P[i] + s.b - a) : X(P[i] + b - s.a);
-      c.fillStyle = k === siCur ? '#2d4a63' : (k % 2 ? '#222b36' : '#1b232d');
+      c.fillStyle = k === siCur ? COL.pistaSel : (k % 2 ? COL.pista1 : COL.pista2);
       c.fillRect(x0, y0, Math.max(1, x1 - x0), y1 - y0);
       const conf = (S.ed.tomas || {})[k] || {};
-      if (conf.modo && conf.modo !== 'auto') { c.fillStyle = '#3ddc97'; c.fillRect(x0, y1 - 3 * dpr, x1 - x0, 3 * dpr); }
+      if (conf.modo && conf.modo !== 'auto') { c.fillStyle = COL.acento; c.fillRect(x0, y1 - 3 * dpr, x1 - x0, 3 * dpr); }
       if (S.ed.color && S.ed.color.tomas && S.ed.color.tomas[k]) { c.fillStyle = '#c792ea'; c.fillRect(x0, y0, x1 - x0, 3 * dpr); }
-      if (x1 - x0 > 24 * dpr) { c.fillStyle = '#9aa3b2'; c.fillText('T' + (k + 1), x0 + 4 * dpr, y0 + 13 * dpr); }
-      if (a === S.cortes[k] && a !== s.a) { c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(s.rev ? x1 : x0, y0, dpr, y1 - y0); }
+      if (x1 - x0 > 24 * dpr) { c.fillStyle = COL.sub; c.fillText('T' + (k + 1), x0 + 4 * dpr, y0 + 13 * dpr); }
+      if (a === S.cortes[k] && a !== s.a) { c.fillStyle = COL.linea(0.18); c.fillRect(s.rev ? x1 : x0, y0, dpr, y1 - y0); }
     }
     if (s.rev) {
       // tramo al revés: rayado naranja suave y la marca ⇄
@@ -234,17 +234,17 @@ function dibujarTimeline() {
     // duración del tramo
     if (segs().length > 1 && xb - xa > 46 * dpr) {
       const txt = ((s.b - s.a) / fps).toFixed(2) + ' s';
-      c.fillStyle = 'rgba(15,17,21,0.75)';
+      c.fillStyle = COL.velo(0.75);
       const tw = c.measureText(txt).width;
       c.fillRect(xb - tw - 9 * dpr, y0 + 3 * dpr, tw + 6 * dpr, 13 * dpr);
-      c.fillStyle = '#d5dbe4';
+      c.fillStyle = COL.txt;
       c.fillText(txt, xb - tw - 6 * dpr, y0 + 13 * dpr);
     }
     // límite entre tramos del montaje
-    if (i > 0) { c.fillStyle = '#0f1115'; c.fillRect(xa - dpr, y0 - 2 * dpr, 2 * dpr, y1 - y0 + 4 * dpr); c.fillStyle = '#ff6b6b'; c.fillRect(xa - dpr, y0 - 2 * dpr, 2 * dpr, 4 * dpr); }
-    if (!s.rev && s.a !== (i > 0 ? segs()[i - 1].b : 0) && xb - xa > 60 * dpr) { c.fillStyle = '#6f7888'; c.fillText(T('desde ' + fmt(s.a / fps)), xa + 4 * dpr, y1 - 6 * dpr); }
+    if (i > 0) { c.fillStyle = COL.bg; c.fillRect(xa - dpr, y0 - 2 * dpr, 2 * dpr, y1 - y0 + 4 * dpr); c.fillStyle = '#ff6b6b'; c.fillRect(xa - dpr, y0 - 2 * dpr, 2 * dpr, 4 * dpr); }
+    if (!s.rev && s.a !== (i > 0 ? segs()[i - 1].b : 0) && xb - xa > 60 * dpr) { c.fillStyle = COL.sub; c.fillText(T('desde ' + fmt(s.a / fps)), xa + 4 * dpr, y1 - 6 * dpr); }
     // marcas: cambio de sujeto (arriba) y recuadro corregido (abajo)
-    for (const [lista, col, arriba] of [[S.ed.cambios || [], '#3ddc97', true], [S.ed.anclas || [], '#45c8ff', false]]) {
+    for (const [lista, col, arriba] of [[S.ed.cambios || [], COL.acentoTxt, true], [S.ed.anclas || [], COL.cian, false]]) {
       for (const m of lista) {
         const f = m.t * fps;
         if (f < s.a || f >= s.b) continue;
@@ -270,7 +270,7 @@ function dibujarTimeline() {
       c.beginPath(); c.moveTo(xb, ym - 7 * dpr); c.lineTo(xj, ym); c.lineTo(xb, ym + 7 * dpr); c.closePath(); c.fill();
     }
     const propia = !!segs()[j].trans;
-    c.fillStyle = propia ? '#ffd166' : '#0f1115';
+    c.fillStyle = propia ? '#ffd166' : COL.bg;
     c.strokeStyle = propia ? '#ffd166' : '#ff6b6b'; c.lineWidth = 1.5 * dpr;
     c.beginPath(); c.moveTo(xj, y0 + 1 * dpr); c.lineTo(xj + 5 * dpr, y0 + 7 * dpr); c.lineTo(xj, y0 + 13 * dpr); c.lineTo(xj - 5 * dpr, y0 + 7 * dpr); c.closePath();
     c.fill(); c.stroke();
@@ -287,7 +287,7 @@ function dibujarTimeline() {
   }
   // cursor de reproducción con su manija en la regla
   const xc = X(progActual());
-  c.fillStyle = '#fff';
+  c.fillStyle = COL.txt;
   c.fillRect(xc - dpr, REGLA * dpr - 2 * dpr, 2 * dpr, h);
   c.beginPath(); c.moveTo(xc - 6 * dpr, 0); c.lineTo(xc + 6 * dpr, 0); c.lineTo(xc + 6 * dpr, 8 * dpr); c.lineTo(xc, 15 * dpr); c.lineTo(xc - 6 * dpr, 8 * dpr); c.fill();
   dibujarTira();
@@ -320,20 +320,20 @@ function dibujarGeneral() {
   segs().forEach((s, i) => {
     for (let k = tomaDe(s.a); k < S.cortes.length - 1 && S.cortes[k] < s.b; k++) {
       const a = Math.max(s.a, S.cortes[k]), b = Math.min(s.b, S.cortes[k + 1]);
-      c.fillStyle = k % 2 ? '#26303c' : '#1f2731';
+      c.fillStyle = k % 2 ? COL.pista3 : COL.pista4;
       c.fillRect(X(P[i] + a - s.a), 3 * dpr, Math.max(1, X(P[i] + b - s.a) - X(P[i] + a - s.a)), h - 6 * dpr);
     }
     if (i > 0) { c.fillStyle = '#ff6b6b'; c.fillRect(X(P[i]) - dpr / 2, 3 * dpr, dpr, h - 6 * dpr); }
   });
   if (MJ.sel) { c.fillStyle = 'rgba(255,209,102,0.5)'; c.fillRect(X(MJ.sel.p0), 3 * dpr, Math.max(2, X(MJ.sel.p1) - X(MJ.sel.p0)), h - 6 * dpr); }
   const xa = X(MJ.v0), xb = X(MJ.v1);
-  c.fillStyle = 'rgba(0,0,0,0.45)';
+  c.fillStyle = COL.claro ? 'rgba(0,0,0,0.12)' : 'rgba(0,0,0,0.45)';
   c.fillRect(0, 0, xa, h); c.fillRect(xb, 0, w - xb, h);
-  c.strokeStyle = '#45c8ff'; c.lineWidth = 2 * dpr;
+  c.strokeStyle = COL.cian; c.lineWidth = 2 * dpr;
   c.strokeRect(xa + dpr, dpr, Math.max(4 * dpr, xb - xa - 2 * dpr), h - 2 * dpr);
-  c.fillStyle = '#45c8ff';
+  c.fillStyle = COL.cian;
   c.fillRect(xa, 0, 4 * dpr, h); c.fillRect(xb - 4 * dpr, 0, 4 * dpr, h);
-  c.fillStyle = '#fff';
+  c.fillStyle = COL.txt;
   c.fillRect(X(progActual()) - dpr / 2, 0, dpr, h);
 }
 
@@ -342,15 +342,15 @@ function dibujarTira() {
   ajustarCanvas(tiraF);
   const c = tiraF.getContext('2d'), w = tiraF.width, h = tiraF.height, dpr = window.devicePixelRatio || 1;
   const n = nCuadros(), X = (f) => (f / n) * w;
-  c.fillStyle = '#1a1414'; c.fillRect(0, 0, w, h);
-  for (const s of segs()) { c.fillStyle = 'rgba(61,220,151,0.35)'; c.fillRect(X(s.a), 0, Math.max(1, X(s.b) - X(s.a)), h); }
-  c.fillStyle = 'rgba(255,255,255,0.15)';
+  c.fillStyle = COL.claro ? COL.pista3 : '#1a1414'; c.fillRect(0, 0, w, h);
+  for (const s of segs()) { c.fillStyle = COL.acentoA(COL.claro ? 0.5 : 0.35); c.fillRect(X(s.a), 0, Math.max(1, X(s.b) - X(s.a)), h); }
+  c.fillStyle = COL.linea(0.15);
   for (const k of S.cortes.slice(1, -1)) c.fillRect(X(k), 0, dpr, h);
   if (MJ.selF) {
     c.fillStyle = 'rgba(255,209,102,0.45)';
     c.fillRect(X(MJ.selF.a), 0, Math.max(2, X(MJ.selF.b) - X(MJ.selF.a)), h);
   }
-  c.fillStyle = '#fff';
+  c.fillStyle = COL.txt;
   c.fillRect(X(video.currentTime * S.fps) - dpr, 0, 2 * dpr, h);
 }
 

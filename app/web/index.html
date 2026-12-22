@@ -15,9 +15,16 @@
         var chico = Math.min(screen.width, screen.height) < 600 && window.matchMedia('(pointer: coarse)').matches;
         if (chico && localStorage.getItem('versionCompleta') !== '1') location.replace('/movil.html');
       } catch (e) { /* nada */ }
+      // apariencia elegida (fondo claro u oscuro y color de acento) antes de dibujar, para que no parpadee
+      try {
+        var r = document.documentElement, t = localStorage.getItem('tema'), a = localStorage.getItem('acento');
+        if (t === 'claro') r.setAttribute('data-tema', 'claro');
+        if (a && a !== 'verde') r.setAttribute('data-acento', a);
+      } catch (e) { /* nada */ }
     })();
   </script>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="tema.css">
 </head>
 <body>
   <header class="barra">
@@ -33,6 +40,7 @@
     <button id="btnApagar" class="btn-apagar" title="Cerrar Retimorph: apaga todo (también las copias que hayan quedado abiertas). Un render en curso se corta y después se puede retomar.">⏻</button>
     <div class="espacio"></div>
     <button id="btnRed" class="chico" title="Abrir el programa desde el iPad o el celular, dentro de tu red" hidden>📱 iPad</button>
+    <button id="btnTema" class="chico" title="Apariencia: fondo claro u oscuro y color de acento" aria-haspopup="dialog">🎨</button>
     <div class="seg idioma" id="segIdioma" role="radiogroup" title="Idioma / Language" translate="no">
       <span aria-hidden="true">🌐</span><button data-v="es">ES</button><button data-v="en">EN</button>
     </div>
@@ -494,6 +502,22 @@
             ya estabilizados, unos 75° para un celular. Si tenés el video original de la cámara, abrilo a ese: trae el lente y el giroscopio.</div>
         </div>
 
+        <div class="bloque plegable" id="panelOjo" data-pestana="encuadre">
+          <div class="bloque-tit">Ojo de pez vertical</div>
+          <label class="check"><input type="checkbox" id="chkOjo"> Meter más ancho del video comprimiendo los costados</label>
+          <details class="ayuda-d">
+            <summary>Qué hace</summary>
+            <p>Para exportar en vertical (por ejemplo 9:16) desde un video horizontal. El centro queda igual y los costados se
+              comprimen cada vez más hacia el borde, como en un lente ojo de pez: entra mucho más de la escena (hasta el doble
+              de ancho) a costa de deformar los laterales. Las horizontales se arquean un poco, como en una toma de acción.
+              No aparecen bordes negros. Se puede usar junto con la perspectiva del recuadro.</p>
+          </details>
+          <div class="deslizadores" id="boxOjo">
+            <label title="0 % = recorte normal · 100 % = el doble de ancho">Cantidad <output id="oOjo">50 %</output><input type="range" id="rngOjo" min="0.05" max="1" step="0.05" value="0.5"></label>
+          </div>
+          <div class="sub mini" id="txtOjo" hidden>Solo se usa cuando la salida es más angosta que el video (por ejemplo, 9:16 desde 16:9 o 4:3).</div>
+        </div>
+
         <div class="bloque plegable" id="panelMedidor" data-pestana="color">
           <div class="bloque-tit">Medidor</div>
           <div class="seg chico-seg" id="segScope" role="radiogroup" aria-label="Medidor">
@@ -661,6 +685,7 @@
 
   <div id="toast" role="status" aria-live="polite"></div>
   <script src="i18n.js"></script>
+  <script src="tema.js"></script>
   <script src="vistagl.js"></script>
   <script src="app.js"></script>
   <script src="correccion.js"></script>

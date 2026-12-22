@@ -32,7 +32,11 @@ orientada a tomas de acción (skate, FPV, deportes), en las que el sujeto recorr
   con una transición general o una distinta en cada unión.
 - **Reversa**: reproducción hacia atrás (J / K / L) e inversión de una parte o del clip completo en el render.
 - **Secuencias**: varios clips consecutivos, con cortes o transiciones, exportados como un único video.
+- **Ojo de pez vertical**: al exportar en un formato más angosto que el original (por ejemplo, 9:16 desde 16:9), el
+  recuadro puede abarcar hasta el doble de ancho del video, con el centro sin deformar y los costados comprimidos,
+  como en una lente ojo de pez.
 - **Idiomas**: el selector **ES / EN** de la barra superior cambia toda la interfaz, también desde el iPad.
+- **Apariencia**: fondo oscuro o claro y siete colores de acento, elegidos desde el botón 🎨 de la barra superior.
 - **Procesamiento local**: funciona en la computadora del usuario con una placa NVIDIA (CUDA y NVENC) o en una Mac con
   chip Apple. Ningún video se envía a servidores externos.
 
@@ -230,6 +234,15 @@ El editor ocupa toda la ventana y se organiza en cuatro zonas: la **barra superi
   automáticamente cuando se conoce el lente. Si el video ya fue corregido (por ejemplo, estabilizado con Gyroflow),
   debe activarse manualmente y ajustarse el *campo de visión* (aproximadamente 100° para DJI O4 o GoPro estabilizados
   y 75° para un teléfono).
+- **Ojo de pez vertical**: cuando la salida es más angosta que el video (por ejemplo, 9:16 a partir de un video 16:9),
+  la opción *Meter más ancho del video comprimiendo los costados* amplía el recuadro en sentido horizontal y lo
+  proyecta como una lente ojo de pez: el centro, donde suele estar el sujeto, conserva sus proporciones, y los
+  costados se comprimen progresivamente; las líneas que no pasan por el centro se curvan levemente. La *cantidad*
+  regula el ancho abarcado: con el valor máximo, el recuadro cubre el doble del ancho que tendría sin la opción, siempre
+  dentro de los límites del video, de modo que no aparecen bordes negros. Es compatible con la perspectiva del
+  recuadro, con el seguimiento y con los modos fijo y centrado. La vista previa del editor muestra el resultado y, en el
+  panel del original, el contorno del área tomada. En el render, los costados se muestrean con mayor resolución y se
+  reducen con filtrado para evitar el aliasing.
 
 **Montaje** (la línea de tiempo representa el video final)
 
@@ -345,6 +358,14 @@ la aplicación se cierra y vuelve a abrirse en la misma ventana; en Pinokio se e
 reiniciarse desde Pinokio). Un clic sobre el indicador de la GPU (donde figura la versión) inicia una búsqueda
 manual. La aplicación solo consulta el archivo `version.json` de la página de descargas; no se envía ningún dato del
 equipo.
+
+### 2.9 Apariencia
+
+El botón 🎨 de la barra superior permite elegir el **fondo** (oscuro o claro) y el **color de acento** de la interfaz
+(verde, celeste, azul, violeta, rosa, naranja o ámbar). El acento se aplica a los botones principales, las pestañas,
+los deslizadores, la línea de tiempo y la curva de velocidad. La elección se guarda en el equipo y se aplica también
+al iPad y a la versión Light. Las marcas que se dibujan sobre el video (recuadro y sujetos) conservan colores de alto
+contraste en ambos fondos.
 
 ### Seguimiento
 

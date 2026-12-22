@@ -44,15 +44,15 @@ function dibujarVelocidad() {
   const c = curvaCv.getContext('2d'), w = curvaCv.width, h = curvaCv.height, dpr = window.devicePixelRatio || 1;
   const X = (t) => xDeP(t * S.fps, w);
   c.clearRect(0, 0, w, h);
-  for (const p of limitesProg().slice(1, -1)) { c.fillStyle = 'rgba(255,255,255,0.08)'; c.fillRect(xDeP(p, w), 0, dpr, h); }
+  for (const p of limitesProg().slice(1, -1)) { c.fillStyle = COL.linea(0.08); c.fillRect(xDeP(p, w), 0, dpr, h); }
   const P = inicios();
   for (let i = 1; i < P.length - 1; i++) { c.fillStyle = 'rgba(255,107,107,0.35)'; c.fillRect(xDeP(P[i], w) - dpr, 0, 2 * dpr, h); }
   c.font = 10 * dpr + 'px system-ui';
   for (const v of [0.25, 0.5, 1, 2, 4]) {
     const y = velY(v, h);
-    c.fillStyle = v === 1 ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.1)';
+    c.fillStyle = v === 1 ? COL.linea(0.35) : COL.linea(0.1);
     c.fillRect(0, y, w, v === 1 ? dpr : 1);
-    c.fillStyle = '#6f7888';
+    c.fillStyle = COL.sub;
     c.fillText(Math.round(v * 100) + '%', 3 * dpr, y - 2 * dpr);
   }
   // relleno: lento en cian, rápido en ámbar
@@ -61,20 +61,20 @@ function dibujarVelocidad() {
   for (let x = 0; x < w; x += Math.max(1, Math.round(dpr))) {
     const v = velEn(tDeX(x)), y = velY(v, h);
     if (Math.abs(v - 1) < 1e-3) continue;
-    c.fillStyle = v < 1 ? 'rgba(69,200,255,0.22)' : 'rgba(255,209,102,0.22)';
+    c.fillStyle = v < 1 ? 'rgba(69,200,255,' + (COL.claro ? 0.3 : 0.22) + ')' : 'rgba(255,209,102,' + (COL.claro ? 0.4 : 0.22) + ')';
     c.fillRect(x, Math.min(y, y1), Math.max(1, dpr), Math.abs(y - y1));
   }
-  c.strokeStyle = '#3ddc97'; c.lineWidth = 2 * dpr; c.beginPath();
+  c.strokeStyle = COL.acentoTxt; c.lineWidth = 2 * dpr; c.beginPath();
   for (let x = 0; x <= w; x += 2) { const y = velY(velEn(tDeX(x)), h); if (x) c.lineTo(x, y); else c.moveTo(x, y); }
   c.stroke();
   velPuntos().forEach((p, i) => {
     const on = VEL.drag && VEL.drag.i === i, hv = VEL.hover === i;
-    c.fillStyle = on ? '#ffd166' : hv ? '#fff' : '#3ddc97';
-    c.strokeStyle = '#06110c'; c.lineWidth = 2 * dpr;
+    c.fillStyle = on ? '#ffd166' : hv ? COL.txt : COL.acento;
+    c.strokeStyle = COL.bg2; c.lineWidth = 2 * dpr;
     c.beginPath(); c.arc(X(p.t), velY(p.v, h), (on || hv ? 6 : 5) * dpr, 0, 2 * Math.PI); c.fill(); c.stroke();
-    if (on || hv) { c.fillStyle = '#fff'; c.fillText(Math.round(p.v * 100) + '% · ' + fmt(p.t), Math.min(X(p.t) + 8 * dpr, w - 90 * dpr), velY(p.v, h) - 8 * dpr); }
+    if (on || hv) { c.fillStyle = COL.txt; c.fillText(Math.round(p.v * 100) + '% · ' + fmt(p.t), Math.min(X(p.t) + 8 * dpr, w - 90 * dpr), velY(p.v, h) - 8 * dpr); }
   });
-  c.fillStyle = '#fff';
+  c.fillStyle = COL.txt;
   c.fillRect(xDeP(progActual(), w) - dpr, 0, 2 * dpr, h);
 }
 

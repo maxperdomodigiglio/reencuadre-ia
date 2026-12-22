@@ -1,0 +1,50 @@
+/* Apariencia de Retimorph: fondo claro u oscuro y color de acento (el verde de siempre u otro).
+   Se elige desde el botón 🎨 de la barra y se guarda en el navegador (tema.js). */
+
+/* ---- color de acento ---- */
+html[data-acento="cian"]    { --acento: #38bdf8; --acento2: #1d9fd8; }
+html[data-acento="azul"]    { --acento: #7c9bff; --acento2: #5b7cf0; }
+html[data-acento="violeta"] { --acento: #b794ff; --acento2: #9a72f0; }
+html[data-acento="rosa"]    { --acento: #ff7eb0; --acento2: #ee5d95; }
+html[data-acento="naranja"] { --acento: #ffa24c; --acento2: #ef8a2c; }
+html[data-acento="ambar"]   { --acento: #f5c84c; --acento2: #e0b030; }
+/* con acento cian, el segundo color del logo y de los degradados pasa a verde para que no se repita */
+html[data-acento="cian"] { --cian: #3ddc97; }
+
+/* ---- fondo claro ---- */
+html[data-tema="claro"] {
+  color-scheme: light;
+  --bg: #eef0f4; --bg2: #ffffff; --bg3: #e7eaef; --borde: #d3d8df; --txt: #161a21; --sub: #5a6373;
+  --bg4: #ffffff; --borde2: #aab2bf; --hover: #e3e7ed; --flotante: #ffffff; --borde-flot: #cfd5de;
+  --cian: #0b8fc9; --peligro: #d64545; --amarillo: #a87600;
+  --pista1: #dde2e9; --pista2: #e6eaf0; --pista-sel: #bcd9ee; --pista3: #d5dbe3; --pista4: #e1e6ec;
+  --acento-txt: color-mix(in srgb, var(--acento) 58%, #000);
+  --acento-tenue: color-mix(in srgb, var(--acento) 18%, #fff);
+  --acento-borde: color-mix(in srgb, var(--acento) 55%, #fff);
+  --velo: rgba(255, 255, 255, .95);
+  --aviso-fondo: #fff6dc; --aviso-fondo2: #ffefc2; --aviso-borde: #e2c36a; --aviso-txt: #6b4e00;
+  --peligro-fondo: #fde6e6; --peligro-borde: #e8a3a3; --peligro-txt: #a52626; --peligro-txt2: #8f1d1d;
+}
+html[data-tema="claro"][data-acento="cian"] { --cian: #1f9e6a; }
+/* sombras más suaves sobre fondo claro */
+html[data-tema="claro"] .tarjeta, html[data-tema="claro"] .bib-clip { box-shadow: 0 1px 2px rgba(20, 30, 50, .06); }
+html[data-tema="claro"] select, html[data-tema="claro"] input[type=text], html[data-tema="claro"] input[type=search] { background: #fff; }
+html[data-tema="claro"] input[type=range], html[data-tema="claro"] input[type=checkbox] { accent-color: var(--acento-txt); }
+
+/* ---- selector de apariencia ---- */
+.tema-pop { position: fixed; z-index: 150; width: 250px; background: var(--flotante); border: 1px solid var(--borde-flot);
+  border-radius: 12px; padding: 12px; box-shadow: 0 16px 40px rgba(0, 0, 0, .35); }
+.tema-pop h4 { margin: 0 0 8px; font-size: 13px; }
+.tema-pop .sub { margin: 10px 0 6px; font-size: 12px; }
+.tema-pop .seg { display: flex; }
+.tema-pop .seg button { flex: 1; }
+.tema-colores { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.tema-colores button { width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 2px solid transparent; position: relative; }
+.tema-colores button.on { border-color: var(--txt); box-shadow: 0 0 0 2px var(--bg2) inset; }
+
+/* lo que va encima de un video o una miniatura (fondo oscuro) mantiene los colores claros */
+html[data-tema="claro"] :is(.bib-mini, .sec-mini) { --txt: #e8eaee; --sub: #b4bcc8; --amarillo: #ffd166; --acento-txt: var(--acento); color: var(--txt); }
+html[data-tema="claro"] :is(.suj .badge, .lbl-sin-corr) { color: #ffd166; }
+html[data-tema="claro"] .cargando { color: #c3cad6; }
+html[data-tema="claro"] :is(.m-dur, .m-prev-aviso) { color: #e8eaee; }
+html[data-tema="claro"] .m-est { --sub: #b4bcc8; --amarillo: #ffd166; }

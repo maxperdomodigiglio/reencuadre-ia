@@ -420,3 +420,12 @@ async function sondear() {
   await cargarClips();
   sondear();
 })();
+
+// apariencia elegida en el programa de la PC (fondo claro u oscuro y color de acento)
+api('/api/preferencias').then((p) => {
+  if (!p || !p.tema) return;
+  const r = document.documentElement;
+  if (p.tema === 'claro') r.setAttribute('data-tema', 'claro'); else r.removeAttribute('data-tema');
+  if (p.acento && p.acento !== 'verde') r.setAttribute('data-acento', p.acento); else r.removeAttribute('data-acento');
+  try { localStorage.setItem('tema', p.tema); localStorage.setItem('acento', p.acento || 'verde'); } catch (e) { /* nada */ }
+}).catch(() => {});

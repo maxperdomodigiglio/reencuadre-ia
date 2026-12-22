@@ -247,7 +247,7 @@ $('#secTl').addEventListener('click', (e) => {
   const b = e.target.closest('.sec-bloq');
   if (!b) return;
   const card = document.querySelector('.sec-clip[data-i="' + b.dataset.i + '"]');
-  if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' }); card.animate([{ outline: '2px solid #3ddc97' }, { outline: '2px solid transparent' }], 900); }
+  if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' }); card.animate([{ outline: '2px solid ' + COL.acento }, { outline: '2px solid transparent' }], 900); }
 });
 
 // ------------------------------------------------------------------ transición de cada unión (cuadro flotante)

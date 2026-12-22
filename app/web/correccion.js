@@ -140,23 +140,23 @@ async function cargarGrafico() {
   let m = 0.5;
   for (const a of d.corr) for (const v of a) m = Math.max(m, Math.abs(v));
   const X = (i) => (i / Math.max(1, n - 1)) * w, Y = (v) => h / 2 - (v / m) * (h / 2 - 6 * dpr);
-  c.strokeStyle = 'rgba(255,255,255,0.12)'; c.beginPath(); c.moveTo(0, h / 2); c.lineTo(w, h / 2); c.stroke();
-  const cols = ['#ff8a8a', '#7fd1ff', '#ffd166'];
+  c.strokeStyle = COL.linea(0.12); c.beginPath(); c.moveTo(0, h / 2); c.lineTo(w, h / 2); c.stroke();
+  const cols = COL.claro ? ['#d64545', '#0b8fc9', '#a87600'] : ['#ff8a8a', '#7fd1ff', '#ffd166'];
   for (let k = 0; k < 3; k++) {
     c.strokeStyle = cols[k]; c.lineWidth = 1.3 * dpr; c.beginPath();
     d.corr.forEach((a, i) => { if (i) c.lineTo(X(i), Y(a[k])); else c.moveTo(X(i), Y(a[k])); });
     c.stroke();
   }
   const zm = Math.max(1.05, d.zoom_max);
-  c.strokeStyle = '#3ddc97'; c.setLineDash([4 * dpr, 3 * dpr]); c.lineWidth = 1.2 * dpr; c.beginPath();
+  c.strokeStyle = COL.acentoTxt; c.setLineDash([4 * dpr, 3 * dpr]); c.lineWidth = 1.2 * dpr; c.beginPath();
   d.zoom.forEach((z, i) => { const y = h - 4 * dpr - ((z - 1) / (zm - 1 + 1e-6)) * (h * 0.35); if (i) c.lineTo(X(i), y); else c.moveTo(X(i), y); });
   c.stroke(); c.setLineDash([]);
-  c.fillStyle = '#9aa3b2'; c.font = 11 * dpr + 'px system-ui';
+  c.fillStyle = COL.sub; c.font = 11 * dpr + 'px system-ui';
   c.fillText('±' + m.toFixed(1) + '°', 6 * dpr, 13 * dpr);
   c.fillText(T('zoom hasta ' + d.zoom_max.toFixed(2) + 'x'), w - 110 * dpr, h - 8 * dpr);
   // marca del tiempo de la vista previa
   const t = +$('#rngT').value;
-  c.fillStyle = '#fff'; c.fillRect((t / Math.max(0.01, S.p.info.duracion)) * w - dpr, 0, 2 * dpr, h);
+  c.fillStyle = COL.txt; c.fillRect((t / Math.max(0.01, S.p.info.duracion)) * w - dpr, 0, 2 * dpr, h);
 }
 
 async function buscarLentes() {

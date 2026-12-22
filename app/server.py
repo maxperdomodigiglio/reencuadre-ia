@@ -58,11 +58,11 @@ _limpiar_salidas()
 
 EXT_VIDEO = (".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mts", ".m2ts", ".webm", ".lrv", ".insv")
 EXT_SALIDA = (".mp4", ".mov")
-VERSION = "1.11.1"
+VERSION = "1.12.0"
 # versión del motor de render: entra en la firma de las partes ya renderizadas (para retomar un render cortado). Se
 # cambia solo cuando cambia cómo sale el video; así actualizar la app no tira lo que ya estaba hecho. (1.8.2: el
 # optical flow a escala de salida cambia apenas los cuadros intermedios; no alcanza para tirar partes hechas.)
-MOTOR_RENDER = "1.11.1"  # 1.11.1: encuadre sin saltos al perder al sujeto (no se mezclan partes de antes)
+MOTOR_RENDER = "1.12.0"  # 1.12.0: ojo de pez vertical (no se mezclan partes de antes)
 
 
 def _firma_motor():
@@ -410,9 +410,19 @@ def sistema(request: Request):
             "formatos": [[k, v["nombre"]] for k, v in render.FORMATOS.items()]}
 
 
+ACENTOS = ("verde", "cian", "azul", "violeta", "rosa", "naranja", "ambar")
+
+
+def _apariencia():
+    p = _prefs()
+    tema = p.get("tema") if p.get("tema") in ("oscuro", "claro") else "oscuro"
+    acento = p.get("acento") if p.get("acento") in ACENTOS else "verde"
+    return {"tema": tema, "acento": acento}
+
+
 @app.get("/api/preferencias")
 def ver_preferencias():
-    return {"idioma": _idioma()}
+    return {"idioma": _idioma(), **_apariencia()}
 
 
 @app.put("/api/preferencias")
@@ -420,11 +430,16 @@ def guardar_preferencias(datos: dict = Body(...)):
     p = _prefs()
     if "idioma" in datos:
         p["idioma"] = "en" if datos["idioma"] == "en" else "es"
+    # apariencia de la interfaz: fondo claro u oscuro y color de acento
+    if datos.get("tema") in ("oscuro", "claro"):
+        p["tema"] = datos["tema"]
+    if datos.get("acento") in ACENTOS:
+        p["acento"] = datos["acento"]
     tmp = PREFS + ".tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(p, fh)
     os.replace(tmp, PREFS)
-    return {"idioma": _idioma()}
+    return {"idioma": _idioma(), **_apariencia()}
 
 
 def _todos_proyectos():

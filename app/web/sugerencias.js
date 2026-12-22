@@ -77,7 +77,7 @@ function dibujarCurvaSug() {
   const vals = d.serie.filter((v) => v !== null);
   const tope = Math.max(60, (d.umbral || 0) * 1.5, ...vals) * 1.05;
   const Y = (v) => h - 3 * dpr - (v / tope) * (h - 8 * dpr);
-  c.fillStyle = 'rgba(255,255,255,0.06)';
+  c.fillStyle = COL.linea(0.07);
   if (d.inicio) c.fillRect(X(d.inicio[0]), 0, X(d.inicio[1]) - X(d.inicio[0]), h);
   if (d.final) c.fillRect(X(d.final[0]), 0, X(d.final[1]) - X(d.final[0]), h);
   c.fillStyle = 'rgba(244,190,72,0.22)';
@@ -89,7 +89,7 @@ function dibujarCurvaSug() {
     const x = X(i * k + k / 2), y = Y(v);
     if (!abierto) { c.moveTo(x, y); abierto = true; } else c.lineTo(x, y);
   });
-  c.strokeStyle = '#5ec8e6';
+  c.strokeStyle = COL.claro ? '#0b8fc9' : '#5ec8e6';
   c.lineWidth = 1.3 * dpr;
   c.stroke();
   if (d.umbral) {
@@ -101,7 +101,7 @@ function dibujarCurvaSug() {
   }
   // cursor
   const f = cuadroActual();
-  c.fillStyle = '#ffffff';
+  c.fillStyle = COL.txt;
   c.fillRect(X(f), 0, dpr, h);
 }
 

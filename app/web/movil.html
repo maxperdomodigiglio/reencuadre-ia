@@ -11,6 +11,15 @@
   <link rel="icon" href="icon.png">
   <link rel="apple-touch-icon" href="icon.png">
   <link rel="stylesheet" href="movil.css">
+  <link rel="stylesheet" href="tema.css">
+  <script>
+    // apariencia elegida en el programa (fondo claro u oscuro y color de acento), antes de dibujar
+    try {
+      var r = document.documentElement, t = localStorage.getItem('tema'), a = localStorage.getItem('acento');
+      if (t === 'claro') r.setAttribute('data-tema', 'claro');
+      if (a && a !== 'verde') r.setAttribute('data-acento', a);
+    } catch (e) { /* nada */ }
+  </script>
 </head>
 <body>
   <header class="m-cab">

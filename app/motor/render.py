@@ -23,7 +23,7 @@ import torch
 import torch.nn.functional as F
 
 from . import color as C
-from . import encuadre, ffm, modelos, tiempo
+from . import encuadre, ffm, modelos, ojo, tiempo
 from .geometria import geo_perspectiva
 from .regulador import Regulador, nivel as nivel_regulador
 from . import gpu
@@ -330,7 +330,10 @@ def _muestrear(zona, zx0, zy0, gx, gy, ca=None, centro=None):
     return torch.cat(out, 1)
 
 
-def _grilla_afin(cx, cy, cw, ch, ow, oh, dev):
+def _grilla_afin(cx, cy, cw, ch, ow, oh, dev, deform=None):
+    if deform is not None:  # ojo de pez vertical sin corrección: misma curva directo sobre la fuente
+        xn, yn = deform(ow, oh, dev)
+        return cx + xn * (cw / 2) - 0.5, cy + yn * (ch / 2) - 0.5, None
     xs = (cx - cw / 2) + (torch.arange(ow, device=dev, dtype=torch.float32) + 0.5) * (cw / ow) - 0.5
     ys = (cy - ch / 2) + (torch.arange(oh, device=dev, dtype=torch.float32) + 0.5) * (ch / oh) - 0.5
     gy, gx = torch.meshgrid(ys, xs, indexing="ij")
@@ -828,10 +831,10 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
             gpu_cache.popitem(last=False)
         return c
 
-    def grilla(cx, cy, cw, ch, gw, gh, tau):
+    def grilla(cx, cy, cw, ch, gw, gh, tau, deform=None):
         if corrige:
-            return geo.grilla(cx - cw / 2, cy - ch / 2, cw / gw, ch / gh, gw, gh, tau, dev, persp)
-        return _grilla_afin(cx, cy, cw, ch, gw, gh, dev)
+            return geo.grilla(cx - cw / 2, cy - ch / 2, cw / gw, ch / gh, gw, gh, tau, dev, persp, deform)
+        return _grilla_afin(cx, cy, cw, ch, gw, gh, dev, deform)
 
     t0 = time.time()
     ult = {"f": 0.0}
@@ -846,16 +849,23 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
     def cuadro_salida(a, b, t, s):
         """Un cuadro de salida (tensor 1x3xohxow, 0..1) para la posición s de la fuente (a, b, t: optical flow)."""
         cx, cy, cw, ch = ev(s)
+        kx = ev.kx(s)
+        deform = ojo.Deformacion(kx) if kx > 1.0005 else None
         si = int(np.clip(np.searchsorted(cortes_np, math.floor(s + 1e-6), side="right") - 1, 0, len(cortes_np) - 2))
         tau = s / float(fps)
         nw, nh = max(2, int(round(cw))), max(2, int(round(ch)))
         if usar_ia and oh >= nh * IA_DESDE:
             gw, gh, modo = nw, nh, "ia"
+        elif deform is not None:
+            # los costados comprimidos traen varios píxeles de la fuente por cada uno de la salida: se muestrea más
+            # denso y se achica con antialias, así no aparecen dientes ni parpadeo en los bordes
+            ss = min(2.5, max(1.5, ojo.compresion_borde(kx) * 0.6))
+            gw, gh, modo = max(nw, int(round(ow * ss))), max(nh, int(round(oh * ss))), "achicar"
         elif oh >= nh * 0.98:
             gw, gh, modo = ow, oh, "directo"
         else:
             gw, gh, modo = nw, nh, "achicar"
-        gx, gy, ok = grilla(cx, cy, cw, ch, gw, gh, tau)
+        gx, gy, ok = grilla(cx, cy, cw, ch, gw, gh, tau, deform)
         # zona de la fuente que hace falta (con margen para el optical flow)
         m = 0.25 * cw + 32
         vx = gx if ok is None else gx[ok]

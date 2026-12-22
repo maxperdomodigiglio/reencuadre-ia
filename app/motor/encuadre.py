@@ -302,6 +302,7 @@ def _objetivo_huecos(vals, valid, sps, mover=0.8, corto=1.2, vel=None):
 def calcular(inf, ana, muestras, edicion, cache=None, geo=None):
     """inf: tamaño del espacio donde se analizó (el corregido si hubo corrección). geo: Geometria para evitar bordes."""
     from .geometria import geo_perspectiva
+    from . import ojo
     lente_conocido = geo is not None and geo.lente is not None
     geo, persp = geo_perspectiva(geo, inf, edicion)
     W, H = float(inf["ancho"]), float(inf["alto"])
@@ -310,6 +311,9 @@ def calcular(inf, ana, muestras, edicion, cache=None, geo=None):
     ns = len(muestras)
     asp = ASPECTOS.get(edicion.get("aspecto", "9:16"), 9 / 16)
     bw, bh = base_crop(W, H, asp)
+    # ojo de pez vertical: la salida muestra hasta K veces el ancho del recuadro (los costados comprimidos), así que
+    # el recuadro ancho es el que tiene que quedar dentro de la imagen
+    k_ojo = ojo.k_pedido(ojo.cantidad_de(edicion)) if asp < W / H - 1e-3 else 1.0
     sps = fps / paso  # muestras por segundo
     tomas_cfg = edicion.get("tomas", {})
     cambios = sorted(edicion.get("cambios", []), key=lambda c: c["t"])
@@ -422,7 +426,8 @@ def calcular(inf, ana, muestras, edicion, cache=None, geo=None):
                 z = np.exp(_camara_en_rango(np.log(median_filter(z, 15, mode="nearest")), peso, dt, 0.9 * suav,
                                             0.0, math.log(zmax)))
                 cw, ch = bw / z, bh / z
-                lo_x, hi_x = cw / 2, W - cw / 2
+                ke = ojo.k_disponible(k_ojo, cw, W)
+                lo_x, hi_x = cw * ke / 2, W - cw * ke / 2
                 # altura: el sujeto más arriba o más abajo del centro del recuadro; nunca afuera de la imagen
                 cy = _camara_en_rango(ty - (alt - 0.5) * ch, peso, dt, 0.5 * suav, ch / 2, H - ch / 2)
                 # que el sujeto no se salga del recuadro ni el recuadro de la imagen: donde pasaría, el objetivo pasa
@@ -482,14 +487,16 @@ def calcular(inf, ana, muestras, edicion, cache=None, geo=None):
             cy = cy * (1 - k) + my * k
         cw = bw / z
         ch = bh / z
-        CX[ka:kb] = np.clip(cx, cw / 2, W - cw / 2)
+        ke = ojo.k_disponible(k_ojo, cw, W)
+        CX[ka:kb] = np.clip(cx, cw * ke / 2, W - cw * ke / 2)
         CY[ka:kb] = np.clip(cy, ch / 2, H - ch / 2)
         CW[ka:kb] = cw
         SEL[ka:kb] = [s["gid"] if s is not None else -1 for s in sel]
     if geo is not None and (getattr(geo, "puede_bordes", False) or persp > 0) and ns:
         # zoom extra donde el recuadro vería bordes negros (corrección/estabilización), suave dentro de cada toma
         taus = np.arange(ns) * paso / fps
-        z = geo.zoom_recuadros(taus, CX, CY, CW, CW / asp, persp=persp)
+        KX0 = ojo.k_disponible(k_ojo, CW, W)
+        z = geo.zoom_recuadros(taus, CX, CY, CW * KX0, CW / asp, persp=persp)
         for ka, kb in tramos_muestras(ana["cortes"], paso, ns):
             if ka >= ns or kb <= ka:
                 continue
@@ -498,9 +505,13 @@ def calcular(inf, ana, muestras, edicion, cache=None, geo=None):
             zs = gaussian_filter1d(maximum_filter1d(zz, win, mode="nearest"), win / 3.0, mode="nearest")
             z[ka:kb] = np.maximum(zs, zz)
         CW = CW / z
-        CX = np.clip(CX, CW / 2, W - CW / 2)
+        CX = np.clip(CX, CW * KX0 / 2, W - CW * KX0 / 2)
         CY = np.clip(CY, CW / asp / 2, H - CW / asp / 2)
+        KX = KX0
+    else:
+        KX = ojo.k_disponible(k_ojo, CW, W)
     return {"cx": CX, "cy": CY, "cw": CW, "sel": SEL, "asp": asp, "paso": paso, "persp": persp, "lente": lente_conocido,
+            "kx": np.asarray(KX, float) * np.ones(ns),
             "vista_persp": geo.vista_perspectiva(persp) if (geo is not None and persp > 0) else None}
 
 
@@ -576,7 +587,9 @@ def para_cliente(inf, tray):
     return {"paso": tray["paso"], "asp": tray["asp"],
             "cx": np.round(tray["cx"] / W, 5).tolist(), "cy": np.round(tray["cy"] / H, 5).tolist(),
             "cw": np.round(tray["cw"] / W, 5).tolist(), "sel": tray["sel"].tolist(), "persp": tray.get("vista_persp"),
-            "lente": bool(tray.get("lente"))}
+            "lente": bool(tray.get("lente")),
+            "kx": np.round(tray["kx"], 4).tolist() if "kx" in tray and float(np.max(tray["kx"], initial=1.0)) > 1.0005
+            else None}
 
 
 class Evaluador:
@@ -600,3 +613,16 @@ class Evaluador:
         cy = self.t["cy"][i0] * (1 - f) + self.t["cy"][i1] * f
         cw = self.t["cw"][i0] * (1 - f) + self.t["cw"][i1] * f
         return cx, cy, cw, cw / self.asp
+
+    def kx(self, s):
+        """Ancho extra del ojo de pez vertical (1 = sin ojo de pez) para el cuadro fraccional s."""
+        k = self.t.get("kx")
+        if k is None:
+            return 1.0
+        si = int(np.clip(np.searchsorted(self.cortes, np.floor(s + 1e-6), side="right") - 1, 0, len(self.tr) - 1))
+        ka, kb = self.tr[si]
+        p = float(np.clip(s / self.paso, ka, kb - 1))
+        i0 = int(math.floor(p))
+        i1 = min(i0 + 1, kb - 1)
+        f = p - i0
+        return float(k[i0] * (1 - f) + k[i1] * f)

@@ -474,13 +474,26 @@ class Geometria:
             return 1.0, None
         return float(self.zoom_en([tau])[0]), self.tablas([tau])[0]
 
-    def grilla(self, u0, v0, du, dv, ow, oh, tau, dev, persp=0.0):
+    def grilla(self, u0, v0, du, dv, ow, oh, tau, dev, persp=0.0, deform=None):
         """Coordenadas de la fuente (x, y) y máscara para una grilla ow x oh del espacio corregido.
-        Con persp > 0 las columnas se toman del cuadro des-estirado a lo ancho (ver arriba)."""
+        Con persp > 0 las columnas se toman del cuadro des-estirado a lo ancho (ver arriba).
+        deform (ojo.Deformacion): la grilla no es pareja sino la del ojo de pez vertical, más ancha que el recuadro."""
         import torch
         dt = torch.float32
         z, T = self.estado(tau)
         Tt = torch.tensor(T, device=dev, dtype=dt) if T is not None else None
+        if deform is not None:
+            xn, yn = deform(ow, oh, dev)
+            cu, cv = u0 + du * ow / 2.0, v0 + dv * oh / 2.0
+            v = cv + yn * (dv * oh / 2.0)
+            if persp > 0 and self.lente is not None:
+                # el recuadro ancho (K veces) tiene que entrar entero en el cuadro des-estirado
+                cg, wgk = self.recuadro_persp(cu, du * ow * deform.k, z, persp)
+                xg = float(cg) + xn * (float(wgk) / deform.k / 2.0)
+                u = self.persp_de_remap(xg, z, persp, torch)
+            else:
+                u = cu + xn * (du * ow / 2.0)
+            return self.mapear(u.contiguous(), v.contiguous(), z, Tt)
         v = (v0 + (torch.arange(oh, device=dev, dtype=dt) + 0.5) * dv)[:, None].expand(oh, ow)
         if persp > 0 and self.lente is not None:
             cg, wg = self.recuadro_persp(u0 + du * ow / 2.0, du * ow, z, persp)

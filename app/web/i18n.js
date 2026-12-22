@@ -15,6 +15,10 @@ const I18N = (() => {
     '⚙ Corrección': '⚙ Correction', '+ Abrir video': '+ Open video',
     'Abrir el programa desde el iPad o el celular, dentro de tu red': 'Open the app from an iPad or phone on your network',
     'Idioma / Language': 'Language / Idioma',
+    'Apariencia: fondo claro u oscuro y color de acento': 'Appearance: light or dark background and accent color',
+    'Apariencia': 'Appearance', 'Fondo': 'Background', '☾ Oscuro': '☾ Dark', '☀ Claro': '☀ Light', 'Color de acento': 'Accent color',
+    'Verde': 'Green', 'Celeste': 'Sky blue', 'Violeta': 'Violet', 'Rosa': 'Pink', 'Naranja': 'Orange', 'Ámbar': 'Amber',
+    'Se guarda en este equipo y vale también desde el iPad.': 'Saved on this computer; it also applies from the iPad.',
     'Abrir desde el iPad o el celular': 'Open from an iPad or phone',
     'Mientras el programa esté abierto en esta PC, lo podés usar desde otro dispositivo conectado a la misma red (el mismo WiFi). Todo pasa dentro de tu red: desde internet no se puede entrar.':
       'While the app is open on this computer, you can use it from another device on the same network (the same WiFi). Everything stays inside your network: it cannot be reached from the internet.',
@@ -137,6 +141,11 @@ const I18N = (() => {
     'En un gran angular, lo que está cerca del borde sale estirado a lo ancho. Con esto, el recuadro se toma de una versión del cuadro "des-estirada": el sujeto conserva sus proporciones aunque vaya por el borde, sin zoom ni bordes negros. Las verticales y el horizonte siguen rectos.':
       'With a wide-angle lens, whatever is near the edge looks stretched sideways. With this, the crop is taken from an "un-stretched" version of the frame: the subject keeps its proportions even at the edge, with no zoom and no black borders. Verticals and the horizon stay straight.',
     'Intensidad': 'Strength', 'Campo de visión del video': 'Video field of view',
+    'Ojo de pez vertical': 'Vertical fisheye', 'Meter más ancho del video comprimiendo los costados': 'Fit more of the frame by squeezing the sides',
+    'Cantidad': 'Amount', '0 % = recorte normal · 100 % = el doble de ancho': '0 % = normal crop · 100 % = twice as wide',
+    'Para exportar en vertical (por ejemplo 9:16) desde un video horizontal. El centro queda igual y los costados se comprimen cada vez más hacia el borde, como en un lente ojo de pez: entra mucho más de la escena (hasta el doble de ancho) a costa de deformar los laterales. Las horizontales se arquean un poco, como en una toma de acción. No aparecen bordes negros. Se puede usar junto con la perspectiva del recuadro.':
+      'For vertical exports (for example 9:16) from a horizontal video. The center stays as it is and the sides are squeezed more and more toward the edge, like a fisheye lens: much more of the scene fits (up to twice the width) at the cost of distorting the sides. Horizontal lines bend slightly, like in an action shot. No black borders appear. It can be combined with the crop perspective.',
+    'Solo se usa cuando la salida es más angosta que el video (por ejemplo, 9:16 desde 16:9 o 4:3).': 'Only used when the output is narrower than the video (for example, 9:16 from 16:9 or 4:3).',
     'Este video no trae los datos del lente (por ejemplo, porque ya viene estabilizado con Gyroflow). Ajustá el campo de visión hasta que el sujeto se vea natural en el borde: unos 100° para DJI O4 o GoPro ya estabilizados, unos 75° para un celular. Si tenés el video original de la cámara, abrilo a ese: trae el lente y el giroscopio.':
       "This video has no lens data (for example, because it was already stabilized in Gyroflow). Adjust the field of view until the subject looks natural at the edge: about 100° for an already stabilized DJI O4 or GoPro, about 75° for a phone. If you have the camera's original video, open that one instead: it carries the lens and the gyro.",
 

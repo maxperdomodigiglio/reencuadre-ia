@@ -107,7 +107,7 @@ function recuadro(f) {
 // ------------------------------------------------------------------ perspectiva al reencuadrar (misma cuenta que geometria.py)
 // El recuadro se toma del cuadro "des-estirado" a lo ancho: cada columna del recuadro viene de una columna del video
 // corregido (las filas no cambian). Devuelve los vértices de una malla en píxeles del espacio corregido (S.W x S.H).
-const MALLA_NX = 24, MALLA_NY = 1;
+const MALLA_NX = 24, MALLA_NY = 16;
 function interpTabla(xs, ys, x) {  // xs creciente
   const n = xs.length - 1;
   if (x <= xs[0]) return ys[0];
@@ -117,34 +117,73 @@ function interpTabla(xs, ys, x) {  // xs creciente
   const w = (x - xs[lo]) / Math.max(xs[hi] - xs[lo], 1e-9);
   return ys[lo] * (1 - w) + ys[hi] * w;
 }
+// ojo de pez vertical (misma cuenta que motor/ojo.py): el centro natural y los costados comprimidos, con la curva
+// de un lente equidistante; las horizontales se arquean y las verticales de los costados se abomban un poco
+const OJO = { KMAX: 2.0, AH: 0.10, AV: 0.06 };
+const ojoCache = {};
+function ojoParams(K) {
+  const clave = K.toFixed(4);
+  if (ojoCache[clave]) return ojoCache[clave];
+  const b = Math.min(1, Math.max(0, (K - 1) / (OJO.KMAX - 1)));
+  const c = OJO.AH * b, d = OJO.AV * b, s0 = (1 - c) / (1 - d), r = K / s0;
+  let al = 0;
+  if (r > 1 + 1e-6) {
+    let lo = 1e-6, hi = Math.PI / 2 - 1e-6;
+    for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (Math.tan(m) / m < r) lo = m; else hi = m; }
+    al = (lo + hi) / 2;
+  }
+  return (ojoCache[clave] = { s0, al, c, d });
+}
+function ojoCurva(u, v, P) {
+  const g = P.al > 0 ? P.s0 * Math.tan(P.al * u) / P.al : P.s0 * u;
+  return [g * (1 - P.d * (1 - v * v)), v * (1 - P.c * (1 - u * u))];
+}
+function kxEn(f) {
+  const K = S.tray && S.tray.kx;
+  if (!K || !K.length) return 1;
+  const q = f / S.tray.paso, i = clamp(Math.floor(q), 0, K.length - 1), j = Math.min(i + 1, K.length - 1), w = clamp(q - i, 0, 1);
+  return K[i] * (1 - w) + K[j] * w;
+}
+// malla del recuadro cuando no es un rectángulo plano: perspectiva, ojo de pez vertical o las dos cosas
 function mallaPersp(r, f) {
   const P = S.tray && S.tray.persp;
-  if (!P) return null;
-  let z = 1;
-  if (P.zoom) { const q = f / P.zoom.paso, i = Math.min(Math.max(Math.floor(q), 0), P.zoom.z.length - 1), j = Math.min(i + 1, P.zoom.z.length - 1), w = Math.min(Math.max(q - i, 0), 1); z = P.zoom.z[i] * (1 - w) + P.zoom.z[j] * w; }
-  const W = P.W, Wc = P.Wc, a = P.a, p = P.p;
-  const Gp = P.G.map((g, i) => (1 - p) * P.X[i] + p * g);
-  const cAr = (u) => {  // corregido -> virtual (deshace el estirado 4:3 -> 16:9)
-    if (a == null) return u;
-    const y = (u - Wc / 2) / (Wc / 2);
-    let x = y;
-    for (let k = 0; k < 6; k++) x -= (x * (a + (1 - a) * x * x) - y) / (a + 3 * (1 - a) * x * x);
-    return W / 2 + x * W / 2;
-  };
-  const rAc = (xr) => { if (a == null) return xr; const x = (xr - W / 2) / (W / 2); return Wc / 2 + x * (a + (1 - a) * x * x) * Wc / 2; };
-  const aRemap = (u) => { const x = (cAr(u) - W / 2) / z; return Math.sign(x) * interpTabla(P.X, Gp, Math.abs(x)); };
-  const deRemap = (g) => rAc(W / 2 + Math.sign(g) * interpTabla(Gp, P.X, Math.abs(g)) * z);
-  const wg = r.cw * P.kx0 / z;
-  const g0 = aRemap(0), g1 = aRemap(Wc);
-  let cg = aRemap(r.cx);
-  cg = g1 - g0 > wg ? Math.min(Math.max(cg, g0 + wg / 2), g1 - wg / 2) : (g0 + g1) / 2;
+  const K = kxEn(f);
+  const ojo = K > 1.0005;
+  if (!P && !ojo) return null;
+  let col;  // posición normalizada (medio recuadro) -> columna del espacio corregido
+  if (P) {
+    let z = 1;
+    if (P.zoom) { const q = f / P.zoom.paso, i = Math.min(Math.max(Math.floor(q), 0), P.zoom.z.length - 1), j = Math.min(i + 1, P.zoom.z.length - 1), w = Math.min(Math.max(q - i, 0), 1); z = P.zoom.z[i] * (1 - w) + P.zoom.z[j] * w; }
+    const W = P.W, Wc = P.Wc, a = P.a, p = P.p;
+    const Gp = P.G.map((g, i) => (1 - p) * P.X[i] + p * g);
+    const cAr = (u) => {  // corregido -> virtual (deshace el estirado 4:3 -> 16:9)
+      if (a == null) return u;
+      const y = (u - Wc / 2) / (Wc / 2);
+      let x = y;
+      for (let k = 0; k < 6; k++) x -= (x * (a + (1 - a) * x * x) - y) / (a + 3 * (1 - a) * x * x);
+      return W / 2 + x * W / 2;
+    };
+    const rAc = (xr) => { if (a == null) return xr; const x = (xr - W / 2) / (W / 2); return Wc / 2 + x * (a + (1 - a) * x * x) * Wc / 2; };
+    const aRemap = (u) => { const x = (cAr(u) - W / 2) / z; return Math.sign(x) * interpTabla(P.X, Gp, Math.abs(x)); };
+    const deRemap = (g) => rAc(W / 2 + Math.sign(g) * interpTabla(Gp, P.X, Math.abs(g)) * z);
+    const wg = r.cw * P.kx0 / z, wk = wg * K;  // el recuadro ancho (con ojo de pez) tiene que entrar entero
+    const g0 = aRemap(0), g1 = aRemap(Wc);
+    let cg = aRemap(r.cx);
+    cg = g1 - g0 > wk ? Math.min(Math.max(cg, g0 + wk / 2), g1 - wk / 2) : (g0 + g1) / 2;
+    col = (x) => deRemap(cg + x * wg / 2);
+  } else {
+    col = (x) => r.cx + x * r.cw / 2;
+  }
+  const O = ojo ? ojoParams(K) : null;
   const pts = new Float64Array((MALLA_NX + 1) * (MALLA_NY + 1) * 2);
-  for (let i = 0; i <= MALLA_NX; i++) {
-    const u = deRemap(cg + (i / MALLA_NX - 0.5) * wg);
-    for (let j = 0; j <= MALLA_NY; j++) {
+  for (let j = 0; j <= MALLA_NY; j++) {
+    const v = j / MALLA_NY * 2 - 1;
+    for (let i = 0; i <= MALLA_NX; i++) {
+      const u = i / MALLA_NX * 2 - 1;
+      const [x, y] = O ? ojoCurva(u, v, O) : [u, v];
       const k = (j * (MALLA_NX + 1) + i) * 2;
-      pts[k] = u;
-      pts[k + 1] = r.cy + (j / MALLA_NY - 0.5) * r.ch;
+      pts[k] = col(x);
+      pts[k + 1] = r.cy + y * r.ch / 2;
     }
   }
   return pts;
@@ -183,6 +222,34 @@ function cambiarPersp(cambios) {
 $('#chkPersp').onchange = (e) => cambiarPersp({ activo: e.target.checked });
 $('#rngPersp').oninput = (e) => cambiarPersp({ intensidad: +e.target.value });
 $('#rngFov').oninput = (e) => cambiarPersp({ fov: +e.target.value });
+
+// ------------------------------------------------------------------ ojo de pez vertical
+function ojoActual() {
+  const o = S.ed.ojo || {};
+  return { activo: !!o.activo, cantidad: o.cantidad == null ? 0.5 : +o.cantidad };
+}
+function salidaMasAngosta() {
+  const asp = { '9:16': 9 / 16, '4:5': 4 / 5, '1:1': 1, '4:3': 4 / 3, '16:9': 16 / 9 }[S.ed.aspecto || '9:16'] || 9 / 16;
+  return S.W && S.H ? asp < S.W / S.H - 1e-3 : true;
+}
+function mostrarOjo() {
+  const o = ojoActual();
+  const sirve = salidaMasAngosta();
+  $('#chkOjo').checked = o.activo;
+  $('#chkOjo').disabled = !sirve;
+  $('#boxOjo').hidden = !o.activo || !sirve;
+  $('#rngOjo').value = o.cantidad;
+  $('#oOjo').textContent = Math.round(o.cantidad * 100) + ' %';
+  $('#txtOjo').hidden = sirve;
+}
+function cambiarOjo(cambios) {
+  S.ed.ojo = Object.assign(ojoActual(), cambios);
+  if (S.ed.ojo.activo) S.ed.ojo.cantidad = Math.max(0.05, S.ed.ojo.cantidad);
+  mostrarOjo();
+  guardar();
+}
+$('#chkOjo').onchange = (e) => cambiarOjo({ activo: e.target.checked });
+$('#rngOjo').oninput = (e) => cambiarOjo({ cantidad: +e.target.value });
 
 // ------------------------------------------------------------------ transiciones entre tramos del montaje
 const NOMBRE_TRANS = { fundido: 'Fundido cruzado', negro: 'Fundido a negro', blanco: 'Fundido a blanco', barrido: 'Barrido' };
@@ -333,6 +400,7 @@ async function abrir(id, forzarCorreccion) {
   S.muestras = await api('/api/proyectos/' + id + '/muestras');
   S.tray = await api('/api/proyectos/' + id + '/trayectoria');
   mostrarPersp();
+  mostrarOjo();
   mostrarTrans();
   $('#cajaOrig').style.aspectRatio = S.W + ' / ' + S.H;
   video.src = '/api/proyectos/' + id + '/proxy.mp4';
@@ -613,12 +681,12 @@ function dibujarOverlay(r) {
       if (TABLAS.has(cls)) continue;
       const on = gid === sel, hv = gid === S.hover;
       c.lineWidth = (on || hv ? 3 : 1.2) * (window.devicePixelRatio || 1);
-      c.strokeStyle = hv ? '#ffd166' : on ? '#3ddc97' : 'rgba(255,255,255,0.55)';
+      c.strokeStyle = hv ? '#ffd166' : on ? COL.acento : 'rgba(255,255,255,0.55)';
       c.strokeRect(x1 * s, y1 * s, (x2 - x1) * s, (y2 - y1) * s);
       if (on || hv || (x2 - x1) * s > 26) {
         const txt = T((CLASE[cls] || '') + ' ' + idCorto(gid));
         const tw = c.measureText(txt).width + 8;
-        c.fillStyle = on ? '#3ddc97' : hv ? '#ffd166' : 'rgba(0,0,0,0.6)';
+        c.fillStyle = on ? COL.acento : hv ? '#ffd166' : 'rgba(0,0,0,0.6)';
         c.fillRect(x1 * s, y1 * s - 16 * (window.devicePixelRatio || 1), tw, 16 * (window.devicePixelRatio || 1));
         c.fillStyle = on || hv ? '#06110c' : '#fff';
         c.fillText(txt, x1 * s + 4, y1 * s - 4 * (window.devicePixelRatio || 1));
@@ -626,7 +694,7 @@ function dibujarOverlay(r) {
     }
   }
   c.lineWidth = 2 * (window.devicePixelRatio || 1);
-  c.strokeStyle = '#45c8ff';
+  c.strokeStyle = COL.cianVivo;
   if (S.drag && S.drag.activo) c.setLineDash([8, 6]);
   if (contorno) { c.beginPath(); trazar(c, contorno, s); c.stroke(); } else c.strokeRect((r.cx - r.cw / 2) * s, (r.cy - r.ch / 2) * s, r.cw * s, r.ch * s);
   c.setLineDash([]);
@@ -943,7 +1011,7 @@ document.addEventListener('keydown', (e) => {
 
 // ------------------------------------------------------------------ formato y render
 for (const b of document.querySelectorAll('#segAspecto button')) {
-  b.onclick = () => { S.ed.aspecto = b.dataset.v; marcarSeg('#segAspecto', b.dataset.v); ajustarVertical(); guardar(); };
+  b.onclick = () => { S.ed.aspecto = b.dataset.v; marcarSeg('#segAspecto', b.dataset.v); ajustarVertical(); mostrarOjo(); guardar(); };
 }
 $('#selRes').onchange = () => { $('#lblUpscale').hidden = $('#selRes').value !== '4k'; };
 function opcionesEncoder() {
