@@ -311,7 +311,7 @@ def calcular(inf, ana, muestras, edicion, cache=None, geo=None):
     ns = len(muestras)
     asp = ASPECTOS.get(edicion.get("aspecto", "9:16"), 9 / 16)
     bw, bh = base_crop(W, H, asp)
-    # ojo de pez vertical: la salida muestra hasta K veces el ancho del recuadro (los costados comprimidos), así que
+    # gran angular vertical: la salida muestra hasta K veces el ancho del recuadro (los costados comprimidos), así que
     # el recuadro ancho es el que tiene que quedar dentro de la imagen
     k_ojo = ojo.k_pedido(ojo.cantidad_de(edicion)) if asp < W / H - 1e-3 else 1.0
     sps = fps / paso  # muestras por segundo
@@ -615,7 +615,7 @@ class Evaluador:
         return cx, cy, cw, cw / self.asp
 
     def kx(self, s):
-        """Ancho extra del ojo de pez vertical (1 = sin ojo de pez) para el cuadro fraccional s."""
+        """Ancho extra del gran angular vertical (1 = sin gran angular) para el cuadro fraccional s."""
         k = self.t.get("kx")
         if k is None:
             return 1.0

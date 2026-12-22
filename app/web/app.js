@@ -107,7 +107,7 @@ function recuadro(f) {
 // ------------------------------------------------------------------ perspectiva al reencuadrar (misma cuenta que geometria.py)
 // El recuadro se toma del cuadro "des-estirado" a lo ancho: cada columna del recuadro viene de una columna del video
 // corregido (las filas no cambian). Devuelve los vértices de una malla en píxeles del espacio corregido (S.W x S.H).
-const MALLA_NX = 24, MALLA_NY = 16;
+const MALLA_NX = 24, MALLA_NY = 32;
 function interpTabla(xs, ys, x) {  // xs creciente
   const n = xs.length - 1;
   if (x <= xs[0]) return ys[0];
@@ -117,26 +117,24 @@ function interpTabla(xs, ys, x) {  // xs creciente
   const w = (x - xs[lo]) / Math.max(xs[hi] - xs[lo], 1e-9);
   return ys[lo] * (1 - w) + ys[hi] * w;
 }
-// ojo de pez vertical (misma cuenta que motor/ojo.py): el centro natural y los costados comprimidos, con la curva
-// de un lente equidistante; las horizontales se arquean y las verticales de los costados se abomban un poco
-const OJO = { KMAX: 2.0, AH: 0.10, AV: 0.06 };
+// gran angular vertical (misma cuenta que motor/ojo.py): la escena se aleja sin deformar el centro, el cielo y el piso
+// se estiran hacia los bordes para llenar el alto y los costados se comprimen
+const OJO = { REPARTO: 0.555 };
 const ojoCache = {};
+function ojoBisec(f, valor, lo, hi) {
+  for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (f(m) < valor) lo = m; else hi = m; }
+  return (lo + hi) / 2;
+}
 function ojoParams(K) {
   const clave = K.toFixed(4);
   if (ojoCache[clave]) return ojoCache[clave];
-  const b = Math.min(1, Math.max(0, (K - 1) / (OJO.KMAX - 1)));
-  const c = OJO.AH * b, d = OJO.AV * b, s0 = (1 - c) / (1 - d), r = K / s0;
-  let al = 0;
-  if (r > 1 + 1e-6) {
-    let lo = 1e-6, hi = Math.PI / 2 - 1e-6;
-    for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (Math.tan(m) / m < r) lo = m; else hi = m; }
-    al = (lo + hi) / 2;
-  }
-  return (ojoCache[clave] = { s0, al, c, d });
+  const m = Math.pow(K, OJO.REPARTO);
+  const a = ojoBisec((q) => Math.tan(q) / q, K / m, 1e-6, Math.PI / 2 - 1e-6);
+  const b = ojoBisec((q) => q / Math.atan(q), m, 1e-6, 60);
+  return (ojoCache[clave] = { m, a, b });
 }
 function ojoCurva(u, v, P) {
-  const g = P.al > 0 ? P.s0 * Math.tan(P.al * u) / P.al : P.s0 * u;
-  return [g * (1 - P.d * (1 - v * v)), v * (1 - P.c * (1 - u * u))];
+  return [P.m * Math.tan(P.a * u) / P.a, Math.atan(P.b * v) / Math.atan(P.b)];
 }
 function kxEn(f) {
   const K = S.tray && S.tray.kx;
@@ -144,7 +142,7 @@ function kxEn(f) {
   const q = f / S.tray.paso, i = clamp(Math.floor(q), 0, K.length - 1), j = Math.min(i + 1, K.length - 1), w = clamp(q - i, 0, 1);
   return K[i] * (1 - w) + K[j] * w;
 }
-// malla del recuadro cuando no es un rectángulo plano: perspectiva, ojo de pez vertical o las dos cosas
+// malla del recuadro cuando no es un rectángulo plano: perspectiva, gran angular vertical o las dos cosas
 function mallaPersp(r, f) {
   const P = S.tray && S.tray.persp;
   const K = kxEn(f);
@@ -166,7 +164,7 @@ function mallaPersp(r, f) {
     const rAc = (xr) => { if (a == null) return xr; const x = (xr - W / 2) / (W / 2); return Wc / 2 + x * (a + (1 - a) * x * x) * Wc / 2; };
     const aRemap = (u) => { const x = (cAr(u) - W / 2) / z; return Math.sign(x) * interpTabla(P.X, Gp, Math.abs(x)); };
     const deRemap = (g) => rAc(W / 2 + Math.sign(g) * interpTabla(Gp, P.X, Math.abs(g)) * z);
-    const wg = r.cw * P.kx0 / z, wk = wg * K;  // el recuadro ancho (con ojo de pez) tiene que entrar entero
+    const wg = r.cw * P.kx0 / z, wk = wg * K;  // el recuadro ancho (con gran angular) tiene que entrar entero
     const g0 = aRemap(0), g1 = aRemap(Wc);
     let cg = aRemap(r.cx);
     cg = g1 - g0 > wk ? Math.min(Math.max(cg, g0 + wk / 2), g1 - wk / 2) : (g0 + g1) / 2;
@@ -223,10 +221,10 @@ $('#chkPersp').onchange = (e) => cambiarPersp({ activo: e.target.checked });
 $('#rngPersp').oninput = (e) => cambiarPersp({ intensidad: +e.target.value });
 $('#rngFov').oninput = (e) => cambiarPersp({ fov: +e.target.value });
 
-// ------------------------------------------------------------------ ojo de pez vertical
+// ------------------------------------------------------------------ gran angular vertical
 function ojoActual() {
   const o = S.ed.ojo || {};
-  return { activo: !!o.activo, cantidad: o.cantidad == null ? 0.5 : +o.cantidad };
+  return { activo: !!o.activo, cantidad: o.cantidad == null ? 0.73 : +o.cantidad };
 }
 function salidaMasAngosta() {
   const asp = { '9:16': 9 / 16, '4:5': 4 / 5, '1:1': 1, '4:3': 4 / 3, '16:9': 16 / 9 }[S.ed.aspecto || '9:16'] || 9 / 16;

@@ -1,22 +1,21 @@
-"""Ojo de pez vertical: meter más ancho del cuadro en una salida angosta (9:16 desde 16:9 o 4:3).
+"""Gran angular vertical: que en una salida angosta (9:16 desde 16:9 o 4:3) entre casi todo el ancho del cuadro.
 
-El centro del recuadro queda en su escala natural y los costados se comprimen cada vez más hacia el borde, con la
-curva de un lente equidistante (la posición en la salida es proporcional al ángulo: x_fuente ∝ tan(α·u)). Así entra
-hasta KMAX veces el ancho del recuadro normal. Para que se vea como un ojo de pez y no como un estirado plano, las
-líneas también se curvan un poco: las horizontales se arquean (el centro del cuadro se acerca un poco en vertical) y
-las verticales de los costados se abomban. Nunca se pide imagen fuera del alto del recuadro: no aparecen bordes
-negros arriba ni abajo.
+La escena entera se aleja, como con un lente más abierto: en el centro la escala baja m veces, igual a lo ancho que a
+lo alto (nada se deforma en el medio). A lo alto no hay más imagen que la del cuadro, así que el cielo y el piso se
+estiran cada vez más hacia los bordes de arriba y de abajo (y = atan(b·v)/atan(b)) hasta llenar la salida; a lo ancho
+los costados se comprimen hacia el borde (x proporcional a tan(a·u)). Nunca se pide imagen fuera del alto del recuadro:
+no aparecen bordes negros.
 
-Coordenadas normalizadas de la salida: u, v ∈ [-1, 1] (centro del recuadro = 0). Devuelve x, y en unidades de medio
-recuadro: x ∈ [-K, K], y ∈ [-1, 1]. En píxeles: X = cx + x·cw/2, Y = cy + y·ch/2.
-La misma cuenta está en web/app.js (mallaOjo) para la vista previa del editor."""
+Coordenadas normalizadas de la salida: u, v en [-1, 1] (centro del recuadro = 0). Devuelve x, y en unidades de medio
+recuadro: x en [-K, K], y en [-1, 1]. En píxeles: X = cx + x·cw/2, Y = cy + y·ch/2.
+La misma cuenta está en web/app.js (ojoParams, ojoCurva) para la vista previa del editor.
+En la edición se guarda como "ojo" {activo, cantidad} (el nombre viene de la 1.12.0)."""
 import math
 
 import numpy as np
 
-KMAX = 2.0           # con el 100 %: hasta el doble de ancho que el recuadro normal
-ARCO_H = 0.10        # cuánto se arquean las horizontales con el 100 %
-ARCO_V = 0.06        # cuánto se abomban las verticales de los costados con el 100 %
+KMAX = 3.2           # con el 100 %: hasta 3,2 veces el ancho del recuadro normal (todo el ancho de un 16:9 en 9:16)
+REPARTO = 0.555      # cuánto del ancho extra sale de alejar la escena (m = K^REPARTO); el resto, de comprimir los costados
 
 
 def k_pedido(cantidad):
@@ -33,44 +32,45 @@ def cantidad_de(edicion):
         return 0.0
 
 
-def parametros(K):
-    """(s0, alfa, c, d) para un ancho extra K (ya limitado a lo que hay en la imagen)."""
-    K = max(1.0, float(K))
-    b = min(1.0, (K - 1.0) / (KMAX - 1.0))
-    c = ARCO_H * b
-    d = ARCO_V * b
-    s0 = (1.0 - c) / (1.0 - d)  # pendiente en el centro: escala igual en x y en y (nada se deforma en el medio)
-    r = K / s0  # tan(alfa)/alfa = r
-    if r <= 1.0 + 1e-6:
-        return s0, 0.0, c, d
-    lo, hi = 1e-6, math.pi / 2 - 1e-6
-    for _ in range(60):
+def _bisec(f, valor, lo, hi):
+    for _ in range(70):
         m = (lo + hi) / 2
-        if math.tan(m) / m < r:
+        if f(m) < valor:
             lo = m
         else:
             hi = m
-    return s0, (lo + hi) / 2, c, d
+    return (lo + hi) / 2
+
+
+def parametros(K):
+    """(m, a, b) para un ancho extra K (ya limitado a lo que hay en la imagen): alejamiento, costados y alto."""
+    K = max(1.0, float(K))
+    if K <= 1.0 + 1e-6:
+        return 1.0, 0.0, 0.0
+    m = K ** REPARTO
+    a = _bisec(lambda q: math.tan(q) / q, K / m, 1e-6, math.pi / 2 - 1e-6)
+    b = _bisec(lambda q: q / math.atan(q), m, 1e-6, 60.0)
+    return m, a, b
 
 
 def curva(u, v, K, xp=np):
     """x, y (medio recuadro) para u, v de la salida (arrays de numpy o tensores de torch que se puedan combinar)."""
-    s0, al, c, d = parametros(K)
-    if al > 0:
-        g = s0 * xp.tan(al * u) / al
-    else:
-        g = s0 * u
-    x = g * (1.0 - d * (1.0 - v * v))
-    y = v * (1.0 - c * (1.0 - u * u))
-    return x, y
+    m, a, b = parametros(K)
+    if a <= 0:
+        return u, v
+    atan = xp.arctan if hasattr(xp, "arctan") else xp.atan
+    return m * xp.tan(a * u) / a, atan(b * v) / math.atan(b)
 
 
 def compresion_borde(K):
-    """Cuántos píxeles de la fuente entran en uno de la salida en el borde, relativo al centro (para muestrear)."""
-    s0, al, c, d = parametros(K)
-    if al <= 0:
-        return 1.0
-    return (s0 / math.cos(al) ** 2) / s0
+    """Cuántos píxeles de la fuente entran en uno de la salida en el costado, relativo al recuadro normal."""
+    m, a, _ = parametros(K)
+    return m / math.cos(a) ** 2
+
+
+def alejamiento(K):
+    """Lo mismo en el centro (vale a lo ancho y a lo alto)."""
+    return parametros(K)[0]
 
 
 def k_disponible(K, cw, W):

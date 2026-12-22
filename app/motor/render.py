@@ -331,7 +331,7 @@ def _muestrear(zona, zx0, zy0, gx, gy, ca=None, centro=None):
 
 
 def _grilla_afin(cx, cy, cw, ch, ow, oh, dev, deform=None):
-    if deform is not None:  # ojo de pez vertical sin corrección: misma curva directo sobre la fuente
+    if deform is not None:  # gran angular vertical sin corrección: misma curva directo sobre la fuente
         xn, yn = deform(ow, oh, dev)
         return cx + xn * (cw / 2) - 0.5, cy + yn * (ch / 2) - 0.5, None
     xs = (cx - cw / 2) + (torch.arange(ow, device=dev, dtype=torch.float32) + 0.5) * (cw / ow) - 0.5
@@ -854,13 +854,22 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
         si = int(np.clip(np.searchsorted(cortes_np, math.floor(s + 1e-6), side="right") - 1, 0, len(cortes_np) - 2))
         tau = s / float(fps)
         nw, nh = max(2, int(round(cw))), max(2, int(round(ch)))
-        if usar_ia and oh >= nh * IA_DESDE:
+        achicar_a = None
+        if deform is not None:
+            # gran angular vertical: la escena se aleja, así que cada píxel de la salida junta varios de la fuente. Se
+            # muestrea denso (más a lo ancho, por los costados comprimidos) y se achica con antialias
+            aleja, borde = ojo.alejamiento(kx), ojo.compresion_borde(kx)
+            if usar_ia and oh >= nh * aleja * IA_DESDE:
+                bw, bh = nw, nh  # todavía falta resolución en el centro: después de achicar va la IA
+                achicar_a = (nh, nw)
+                modo = "ia"
+            else:
+                bw, bh, modo = ow, oh, "achicar"
+            sx = min(2.5, max(1.0, 0.6 * borde * cw / bw))
+            sy = min(2.5, max(1.0, 1.1 * aleja * ch / bh))
+            gw, gh = int(round(bw * sx)), int(round(bh * sy))
+        elif usar_ia and oh >= nh * IA_DESDE:
             gw, gh, modo = nw, nh, "ia"
-        elif deform is not None:
-            # los costados comprimidos traen varios píxeles de la fuente por cada uno de la salida: se muestrea más
-            # denso y se achica con antialias, así no aparecen dientes ni parpadeo en los bordes
-            ss = min(2.5, max(1.5, ojo.compresion_borde(kx) * 0.6))
-            gw, gh, modo = max(nw, int(round(ow * ss))), max(nh, int(round(oh * ss))), "achicar"
         elif oh >= nh * 0.98:
             gw, gh, modo = ow, oh, "directo"
         else:
@@ -901,6 +910,8 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
             img = img * (1 + vin * r2)[None, None]
         if ok is not None:
             img = img * ok[None, None]
+        if achicar_a is not None and tuple(img.shape[2:]) != achicar_a:
+            img = gpu.interpolate(img, size=achicar_a, mode="bicubic", antialias=True, align_corners=False)
         if modo == "ia":
             if colorista is not None:
                 img = colorista(img, si)

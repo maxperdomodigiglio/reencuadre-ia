@@ -477,7 +477,7 @@ class Geometria:
     def grilla(self, u0, v0, du, dv, ow, oh, tau, dev, persp=0.0, deform=None):
         """Coordenadas de la fuente (x, y) y máscara para una grilla ow x oh del espacio corregido.
         Con persp > 0 las columnas se toman del cuadro des-estirado a lo ancho (ver arriba).
-        deform (ojo.Deformacion): la grilla no es pareja sino la del ojo de pez vertical, más ancha que el recuadro."""
+        deform (ojo.Deformacion): la grilla no es pareja sino la del gran angular vertical, más ancha que el recuadro."""
         import torch
         dt = torch.float32
         z, T = self.estado(tau)
@@ -493,6 +493,8 @@ class Geometria:
                 u = self.persp_de_remap(xg, z, persp, torch)
             else:
                 u = cu + xn * (du * ow / 2.0)
+            # medio píxel afuera del cuadro no es un borde: se toma la última fila o columna (si no, queda una línea negra)
+            u, v = u.clamp(0, self.Wc - 1), v.clamp(0, self.Hc - 1)
             return self.mapear(u.contiguous(), v.contiguous(), z, Tt)
         v = (v0 + (torch.arange(oh, device=dev, dtype=dt) + 0.5) * dv)[:, None].expand(oh, ow)
         if persp > 0 and self.lente is not None:

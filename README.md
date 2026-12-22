@@ -32,9 +32,8 @@ orientada a tomas de acción (skate, FPV, deportes), en las que el sujeto recorr
   con una transición general o una distinta en cada unión.
 - **Reversa**: reproducción hacia atrás (J / K / L) e inversión de una parte o del clip completo en el render.
 - **Secuencias**: varios clips consecutivos, con cortes o transiciones, exportados como un único video.
-- **Ojo de pez vertical**: al exportar en un formato más angosto que el original (por ejemplo, 9:16 desde 16:9), el
-  recuadro puede abarcar hasta el doble de ancho del video, con el centro sin deformar y los costados comprimidos,
-  como en una lente ojo de pez.
+- **Gran angular vertical**: al exportar en un formato más angosto que el original (por ejemplo, 9:16 desde 16:9),
+  la escena se aleja como con un lente más abierto y puede entrar todo el ancho del video, sin deformar el centro.
 - **Idiomas**: el selector **ES / EN** de la barra superior cambia toda la interfaz, también desde el iPad.
 - **Apariencia**: fondo oscuro o claro y siete colores de acento, elegidos desde el botón 🎨 de la barra superior.
 - **Procesamiento local**: funciona en la computadora del usuario con una placa NVIDIA (CUDA y NVENC) o en una Mac con
@@ -234,15 +233,13 @@ El editor ocupa toda la ventana y se organiza en cuatro zonas: la **barra superi
   automáticamente cuando se conoce el lente. Si el video ya fue corregido (por ejemplo, estabilizado con Gyroflow),
   debe activarse manualmente y ajustarse el *campo de visión* (aproximadamente 100° para DJI O4 o GoPro estabilizados
   y 75° para un teléfono).
-- **Ojo de pez vertical**: cuando la salida es más angosta que el video (por ejemplo, 9:16 a partir de un video 16:9),
-  la opción *Meter más ancho del video comprimiendo los costados* amplía el recuadro en sentido horizontal y lo
-  proyecta como una lente ojo de pez: el centro, donde suele estar el sujeto, conserva sus proporciones, y los
-  costados se comprimen progresivamente; las líneas que no pasan por el centro se curvan levemente. La *cantidad*
-  regula el ancho abarcado: con el valor máximo, el recuadro cubre el doble del ancho que tendría sin la opción, siempre
-  dentro de los límites del video, de modo que no aparecen bordes negros. Es compatible con la perspectiva del
-  recuadro, con el seguimiento y con los modos fijo y centrado. La vista previa del editor muestra el resultado y, en el
-  panel del original, el contorno del área tomada. En el render, los costados se muestrean con mayor resolución y se
-  reducen con filtrado para evitar el aliasing.
+- **Gran angular vertical**: cuando la salida es más angosta que el video (por ejemplo, 9:16 a partir de un video 16:9),
+  la opción *Que entre casi todo el ancho del video* aleja la escena completa, como un lente más abierto: el centro
+  conserva sus proporciones, el cielo y el piso se estiran progresivamente para llenar el alto y los costados se
+  comprimen levemente. La *cantidad* regula el ancho abarcado: con el 73 % (valor inicial) entra alrededor del 80 % de un
+  video 16:9 y con el 100 %, la totalidad. No aparecen bordes negros. Es compatible con la perspectiva del recuadro, con
+  el seguimiento y con los modos fijo y centrado, y la vista previa del editor muestra el resultado. Reemplaza al *ojo de
+  pez vertical* de la versión 1.12.0; las ediciones que lo utilizaban pasan a este modo.
 
 **Montaje** (la línea de tiempo representa el video final)
 

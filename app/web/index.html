@@ -503,17 +503,14 @@
         </div>
 
         <div class="bloque plegable" id="panelOjo" data-pestana="encuadre">
-          <div class="bloque-tit">Ojo de pez vertical</div>
-          <label class="check"><input type="checkbox" id="chkOjo"> Meter más ancho del video comprimiendo los costados</label>
+          <div class="bloque-tit">Gran angular vertical</div>
+          <label class="check"><input type="checkbox" id="chkOjo"> Que entre casi todo el ancho del video</label>
           <details class="ayuda-d">
             <summary>Qué hace</summary>
-            <p>Para exportar en vertical (por ejemplo 9:16) desde un video horizontal. El centro queda igual y los costados se
-              comprimen cada vez más hacia el borde, como en un lente ojo de pez: entra mucho más de la escena (hasta el doble
-              de ancho) a costa de deformar los laterales. Las horizontales se arquean un poco, como en una toma de acción.
-              No aparecen bordes negros. Se puede usar junto con la perspectiva del recuadro.</p>
+            <p>Para exportar en vertical (por ejemplo 9:16) desde un video horizontal. La escena entera se aleja, como con un lente más abierto, y el centro no se deforma. El cielo y el piso se estiran para llenar el alto y los costados se comprimen un poco. No aparecen bordes negros. Con más cantidad entra más ancho, pero se nota más el estirado de arriba y abajo.</p>
           </details>
           <div class="deslizadores" id="boxOjo">
-            <label title="0 % = recorte normal · 100 % = el doble de ancho">Cantidad <output id="oOjo">50 %</output><input type="range" id="rngOjo" min="0.05" max="1" step="0.05" value="0.5"></label>
+            <label title="0 % = recorte normal · 100 % = todo el ancho de un video 16:9">Cantidad <output id="oOjo">73 %</output><input type="range" id="rngOjo" min="0.05" max="1" step="0.01" value="0.73"></label>
           </div>
           <div class="sub mini" id="txtOjo" hidden>Solo se usa cuando la salida es más angosta que el video (por ejemplo, 9:16 desde 16:9 o 4:3).</div>
         </div>
