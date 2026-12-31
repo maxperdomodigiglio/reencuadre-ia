@@ -219,7 +219,15 @@ def analizar(src, inf, carpeta, modelos, dispositivo, progreso, cancel, geo=None
         err = pp.communicate()[1]
         if pp.returncode != 0:
             raise RuntimeError("FFmpeg no pudo crear la vista previa: %s" % (err or b"").decode("utf-8", "ignore")[-400:])
-        os.replace(proxy_tmp, os.path.join(carpeta, "proxy.mp4"))
+        # en Windows no se puede reemplazar mientras el editor lo está leyendo: se reintenta hasta que lo suelta
+        for intento in range(60):
+            try:
+                os.replace(proxy_tmp, os.path.join(carpeta, "proxy.mp4"))
+                break
+            except PermissionError:
+                if intento == 59:
+                    raise ValueError("Otra ventana tiene abierta la vista previa de este clip: cerrala y volvé a analizar")
+                time.sleep(0.5)
     except BaseException:
         try:
             pp.kill()

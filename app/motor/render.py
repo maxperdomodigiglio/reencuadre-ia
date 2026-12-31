@@ -23,7 +23,7 @@ import torch
 import torch.nn.functional as F
 
 from . import color as C
-from . import encuadre, ffm, modelos, ojo, tiempo
+from . import encuadre, ffm, malla, modelos, ojo, tiempo
 from .geometria import geo_perspectiva
 from .regulador import Regulador, nivel as nivel_regulador
 from . import gpu
@@ -846,11 +846,13 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
     encp = None
     tmp_parte = None
     logf = open(log_path, "a", encoding="utf-8", errors="replace")
+    puntos = malla.leer(edicion)
+
     def cuadro_salida(a, b, t, s):
         """Un cuadro de salida (tensor 1x3xohxow, 0..1) para la posición s de la fuente (a, b, t: optical flow)."""
         cx, cy, cw, ch = ev(s)
         kx = ev.kx(s)
-        deform = ojo.Deformacion(kx) if kx > 1.0005 else None
+        deform = ojo.Deformacion(kx, puntos) if kx > 1.0005 or puntos is not None else None
         si = int(np.clip(np.searchsorted(cortes_np, math.floor(s + 1e-6), side="right") - 1, 0, len(cortes_np) - 2))
         tau = s / float(fps)
         nw, nh = max(2, int(round(cw))), max(2, int(round(ch)))
@@ -865,8 +867,9 @@ def renderizar(src, inf, ana, muestras, edicion, op, salida, progreso, cancel, c
                 modo = "ia"
             else:
                 bw, bh, modo = ow, oh, "achicar"
-            sx = min(2.5, max(1.0, 0.6 * borde * cw / bw))
-            sy = min(2.5, max(1.0, 1.1 * aleja * ch / bh))
+            px, py = malla.tabla(puntos)[1:] if puntos is not None else (1.0, 1.0)
+            sx = min(2.5, max(1.0, max(0.6 * borde, 1.1 * aleja) * px * cw / bw))
+            sy = min(2.5, max(1.0, 1.1 * aleja * py * ch / bh))
             gw, gh = int(round(bw * sx)), int(round(bh * sy))
         elif usar_ia and oh >= nh * IA_DESDE:
             gw, gh, modo = nw, nh, "ia"

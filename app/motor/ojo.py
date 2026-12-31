@@ -81,11 +81,15 @@ def k_disponible(K, cw, W):
 class Deformacion:
     """Para geometria.grilla: posiciones normalizadas de una grilla ow x oh de la salida."""
 
-    def __init__(self, K):
+    def __init__(self, K, malla=None):
         self.k = float(K)
+        self.malla = malla  # deformación con puntos (malla.leer), antes de la curva del gran angular
 
     def __call__(self, ow, oh, dev):
         import torch
         u = ((torch.arange(ow, device=dev, dtype=torch.float32) + 0.5) / ow * 2 - 1)[None].expand(oh, ow)
         v = ((torch.arange(oh, device=dev, dtype=torch.float32) + 0.5) / oh * 2 - 1)[:, None].expand(oh, ow)
+        if self.malla is not None:
+            from . import malla as M
+            u, v = M.aplicar(u, v, self.malla)
         return curva(u, v, self.k, torch)

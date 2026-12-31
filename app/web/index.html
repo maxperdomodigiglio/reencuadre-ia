@@ -45,6 +45,19 @@
       <span aria-hidden="true">🌐</span><button data-v="es">ES</button><button data-v="en">EN</button>
     </div>
     <span id="chipGpu" class="chip">…</span>
+    <nav class="etapas" id="etapas" aria-label="Etapas del trabajo" hidden>
+      <button class="et-mov" id="etAntes">‹ Anterior</button>
+      <div class="et-lista">
+        <button data-e="clips" title="Elegir o agregar un video"><i>1</i><span>Clips</span></button>
+        <button data-e="correccion" title="Lente, giroscopio y relación de aspecto. Después se analiza el video"><i>2</i><span>Corrección</span></button>
+        <button data-e="encuadre" title="Formato y a quién sigue el recuadro"><i>3</i><span>Encuadre</span></button>
+        <button data-e="deforma" title="Gran angular, perspectiva y puntos para deformar la imagen"><i>4</i><span>Deformación</span></button>
+        <button data-e="montaje" title="Cortes, orden, transiciones y velocidad"><i>5</i><span>Montaje</span></button>
+        <button data-e="color" title="Corrección de color, filtros y LUTs"><i>6</i><span>Color</span></button>
+        <button data-e="exportar" title="Calidad y render del video final"><i>7</i><span>Exportar</span><span id="badgeExp" class="badge" hidden></span></button>
+      </div>
+      <button class="et-mov et-sigue" id="etSigue">Siguiente ›</button>
+    </nav>
   </header>
 
   <dialog id="dlgAct" class="dlg">
@@ -330,7 +343,7 @@
               </div>
               <span class="espacio"></span>
               <button class="vv-amp" id="btnAmpVert" title="Ampliar el resultado (tecla 2). El original sigue a la vista, chico y sincronizado. Esc vuelve.">⤢</button></figcaption>
-            <div class="caja-vert"><canvas id="vertical"></canvas><div id="velo" hidden></div><span id="marcaTrans" hidden></span><span id="marcaRecorte" hidden>Este cuadro no está en el montaje</span></div>
+            <div class="caja-vert"><canvas id="vertical"></canvas><canvas id="mallaOv" tabindex="0" hidden aria-label="Puntos para deformar el resultado: arrastralos"></canvas><div id="velo" hidden></div><span id="marcaTrans" hidden></span><span id="marcaRecorte" hidden>Este cuadro no está en el montaje</span></div>
           </figure>
         </div>
         <div class="controles">
@@ -457,8 +470,7 @@
       </div>
 
       <aside class="panel" id="panelEditor">
-        <div class="pestanas" id="pestanas" role="tablist" aria-label="Controles">
-          <button data-p="encuadre" role="tab" class="on" title="Cómo se arma el recuadro en cada toma: seguir a alguien, centrado o fijo">Encuadre</button><button data-p="color" role="tab" title="Corrección de color, LUTs, filtros y medidores">Color</button><button data-p="exportar" role="tab" title="Formato, calidad y render del video final">Exportar <span id="badgeExp" class="badge" hidden></span></button>
+        <div class="pestanas" id="pestanas"><div class="et-tit"><b id="etTit"></b><span id="etSub" class="sub mini"></span></div>
           <button class="insp-pleg" id="btnPlegInsp" title="Ocultar el inspector para ver los videos más grandes" aria-label="Ocultar el inspector">⟩</button>
         </div>
         <div class="insp-cuerpo" id="inspCuerpo">
@@ -484,25 +496,7 @@
           <div id="listaClaves" class="lista-claves"></div>
         </div>
 
-        <div class="bloque plegable" id="panelPersp" data-pestana="encuadre">
-          <div class="bloque-tit">Perspectiva del recuadro</div>
-          <label class="check"><input type="checkbox" id="chkPersp"> Que el sujeto no se deforme cuando va por el borde</label>
-          <details class="ayuda-d">
-            <summary>Qué hace</summary>
-            <p>En un gran angular, lo que está cerca del borde sale estirado a lo ancho. Con esto, el recuadro
-              se toma de una versión del cuadro "des-estirada": el sujeto conserva sus proporciones aunque vaya por el borde, sin
-              zoom ni bordes negros. Las verticales y el horizonte siguen rectos.</p>
-          </details>
-          <div class="deslizadores" id="boxPersp">
-            <label>Intensidad <output id="oPersp">100 %</output><input type="range" id="rngPersp" min="0.1" max="1" step="0.05" value="1"></label>
-            <label id="lblFov">Campo de visión del video <output id="oFov">100°</output><input type="range" id="rngFov" min="60" max="140" step="1" value="100"></label>
-          </div>
-          <div class="sub mini" id="txtFov">Este video no trae los datos del lente (por ejemplo, porque ya viene estabilizado con
-            Gyroflow). Ajustá el campo de visión hasta que el sujeto se vea natural en el borde: unos 100° para DJI O4 o GoPro
-            ya estabilizados, unos 75° para un celular. Si tenés el video original de la cámara, abrilo a ese: trae el lente y el giroscopio.</div>
-        </div>
-
-        <div class="bloque plegable" id="panelOjo" data-pestana="encuadre">
+        <div class="bloque plegable" id="panelOjo" data-pestana="deforma">
           <div class="bloque-tit">Gran angular vertical</div>
           <label class="check"><input type="checkbox" id="chkOjo"> Que entre casi todo el ancho del video</label>
           <details class="ayuda-d">
@@ -513,6 +507,49 @@
             <label title="0 % = recorte normal · 100 % = todo el ancho de un video 16:9">Cantidad <output id="oOjo">73 %</output><input type="range" id="rngOjo" min="0.05" max="1" step="0.01" value="0.73"></label>
           </div>
           <div class="sub mini" id="txtOjo" hidden>Solo se usa cuando la salida es más angosta que el video (por ejemplo, 9:16 desde 16:9 o 4:3).</div>
+        </div>
+
+        <div class="bloque plegable" id="panelMalla" data-pestana="deforma">
+          <div class="bloque-tit">Deformar con puntos</div>
+          <label class="check"><input type="checkbox" id="chkMalla"> Acomodar la imagen a mano</label>
+          <details class="ayuda-d">
+            <summary>Cómo se usa</summary>
+            <p>Sobre el resultado aparece una red de puntos: arrastrá uno y la imagen lo sigue. Los del borde se mueven hacia afuera o a lo largo del borde, así nunca queda negro. Doble clic: el punto vuelve a su lugar. Con Mayús se mueve más fino, y con las flechas del teclado de a poquito.</p>
+          </details>
+          <div id="boxMalla" class="caja-malla" hidden>
+            <div class="fila-btn-ma"><span class="sub">Puntos</span>
+              <div class="seg chico-seg" id="segMaN" role="radiogroup" aria-label="Cantidad de puntos"><button data-v="3" title="Cambios amplios y suaves">3×3</button><button data-v="5">5×5</button><button data-v="7" title="Más detalle">7×7</button><button data-v="9" title="Máximo detalle">9×9</button></div></div>
+            <label class="check" title="Lo que movés de un lado se repite del otro"><input type="checkbox" id="chkMaEspejo" checked> Mover los dos lados a la vez</label>
+            <div class="deslizadores">
+              <label title="Izquierda: hunde los lados. Derecha: los infla. Sirve para enderezar líneas curvas">Curvatura <output id="oMaCurva">0</output><input type="range" id="rngMaCurva" min="-1" max="1" step="0.01" value="0"></label>
+              <label title="Derecha: el cielo y el piso se achican y el centro crece. Izquierda: al revés">Cielo y piso <output id="oMaAlto">0</output><input type="range" id="rngMaAlto" min="-1" max="1" step="0.01" value="0"></label>
+              <label title="Derecha: los costados se achican y el centro crece. Izquierda: al revés">Costados <output id="oMaAncho">0</output><input type="range" id="rngMaAncho" min="-1" max="1" step="0.01" value="0"></label>
+              <label title="Para paredes que se cierran: ensancha arriba (izquierda) o abajo (derecha)">Verticales <output id="oMaFuga">0</output><input type="range" id="rngMaFuga" min="-1" max="1" step="0.01" value="0"></label>
+            </div>
+            <div class="fila-botones">
+              <button class="chico" id="btnMaDeshacer">↶ Deshacer</button>
+              <button class="chico" id="btnMaComparar" title="Mantené apretado para ver la imagen sin deformar">Ver sin deformar</button>
+              <button class="chico" id="btnMaReset">Restablecer</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="bloque plegable" id="panelPersp" data-pestana="deforma">
+          <div class="bloque-tit">Perspectiva del recuadro</div>
+          <label class="check"><input type="checkbox" id="chkPersp"> Que el sujeto no se deforme cuando va por el borde</label>
+          <details class="ayuda-d">
+            <summary>Qué hace</summary>
+            <p>En un gran angular, lo que está cerca del borde sale estirado a lo ancho. Con esto, el recuadro
+              se toma de una versión del cuadro "des-estirada": el sujeto conserva sus proporciones aunque vaya por el borde, sin
+              zoom ni bordes negros. Las verticales y el horizonte siguen rectos.</p>
+          </details>
+          <div class="deslizadores" id="boxPersp">
+            <label>Intensidad <output id="oPersp">100 %</output><input type="range" id="rngPersp" min="0.1" max="1" step="0.05" value="1"></label>
+            <label id="lblFov">Campo de visión del video <output id="oFovP">100°</output><input type="range" id="rngFovP" min="60" max="140" step="1" value="100"></label>
+          </div>
+          <div class="sub mini" id="txtFov">Este video no trae los datos del lente (por ejemplo, porque ya viene estabilizado con
+            Gyroflow). Ajustá el campo de visión hasta que el sujeto se vea natural en el borde: unos 100° para DJI O4 o GoPro
+            ya estabilizados, unos 75° para un celular. Si tenés el video original de la cámara, abrilo a ese: trae el lente y el giroscopio.</div>
         </div>
 
         <div class="bloque plegable" id="panelMedidor" data-pestana="color">
@@ -589,7 +626,7 @@
       </aside>
       <div class="insp-riel" id="inspRiel" hidden>
         <button id="btnAbrirInsp" title="Mostrar el inspector" aria-label="Mostrar el inspector">⟨</button>
-        <button data-p="encuadre" title="Encuadre">🎯</button><button data-p="color" title="Color">🎨</button><button data-p="exportar" title="Exportar">📤</button>
+        <button data-p="encuadre" title="Encuadre">🎯</button><button data-p="deforma" title="Deformación">🕸</button><button data-p="color" title="Color">🎨</button><button data-p="exportar" title="Exportar">📤</button>
       </div>
     </section>
 
@@ -693,6 +730,8 @@
   <script src="red.js"></script>
   <script src="secuencia.js"></script>
   <script src="biblioteca.js"></script>
+  <script src="malla.js"></script>
+  <script src="etapas.js"></script>
   <script src="actualizar.js"></script>
 </body>
 </html>

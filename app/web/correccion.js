@@ -23,6 +23,8 @@ function cset(ruta, v) { let o = K.estado.correccion; for (const k of ruta.slice
 
 async function mostrarCorreccion() {
   mostrar('vistaCorreccion');
+  // suelta la vista previa del editor: en Windows, mientras está abierta no se puede reemplazar al volver a analizar
+  if (video.getAttribute('src')) { video.pause(); video.removeAttribute('src'); video.load(); }
   const p = S.p;
   $('#corrNombre').textContent = p.nombre;
   $('#corrInfo').textContent = descripcionVideo(p.info);

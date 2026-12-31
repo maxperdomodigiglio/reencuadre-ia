@@ -107,7 +107,7 @@ function recuadro(f) {
 // ------------------------------------------------------------------ perspectiva al reencuadrar (misma cuenta que geometria.py)
 // El recuadro se toma del cuadro "des-estirado" a lo ancho: cada columna del recuadro viene de una columna del video
 // corregido (las filas no cambian). Devuelve los vértices de una malla en píxeles del espacio corregido (S.W x S.H).
-const MALLA_NX = 24, MALLA_NY = 32;
+const MALLA_NX = 32, MALLA_NY = 48;
 function interpTabla(xs, ys, x) {  // xs creciente
   const n = xs.length - 1;
   if (x <= xs[0]) return ys[0];
@@ -147,7 +147,8 @@ function mallaPersp(r, f) {
   const P = S.tray && S.tray.persp;
   const K = kxEn(f);
   const ojo = K > 1.0005;
-  if (!P && !ojo) return null;
+  const M = window.mallaVertices ? mallaVertices(MALLA_NX, MALLA_NY) : null;  // deformación con puntos
+  if (!P && !ojo && !M) return null;
   let col;  // posición normalizada (medio recuadro) -> columna del espacio corregido
   if (P) {
     let z = 1;
@@ -178,8 +179,9 @@ function mallaPersp(r, f) {
     const v = j / MALLA_NY * 2 - 1;
     for (let i = 0; i <= MALLA_NX; i++) {
       const u = i / MALLA_NX * 2 - 1;
-      const [x, y] = O ? ojoCurva(u, v, O) : [u, v];
       const k = (j * (MALLA_NX + 1) + i) * 2;
+      const mu = M ? M[k] : u, mv = M ? M[k + 1] : v;
+      const [x, y] = O ? ojoCurva(mu, mv, O) : [mu, mv];
       pts[k] = col(x);
       pts[k + 1] = r.cy + y * r.ch / 2;
     }
@@ -207,8 +209,8 @@ function mostrarPersp() {
   $('#boxPersp').hidden = !pe.activo;
   $('#rngPersp').value = pe.intensidad;
   $('#oPersp').textContent = Math.round(pe.intensidad * 100) + ' %';
-  $('#rngFov').value = pe.fov;
-  $('#oFov').textContent = Math.round(pe.fov) + '°';
+  $('#rngFovP').value = pe.fov;
+  $('#oFovP').textContent = Math.round(pe.fov) + '°';
   $('#lblFov').hidden = conLente;
   $('#txtFov').hidden = conLente || !pe.activo;
 }
@@ -219,7 +221,7 @@ function cambiarPersp(cambios) {
 }
 $('#chkPersp').onchange = (e) => cambiarPersp({ activo: e.target.checked });
 $('#rngPersp').oninput = (e) => cambiarPersp({ intensidad: +e.target.value });
-$('#rngFov').oninput = (e) => cambiarPersp({ fov: +e.target.value });
+$('#rngFovP').oninput = (e) => cambiarPersp({ fov: +e.target.value });
 
 // ------------------------------------------------------------------ gran angular vertical
 function ojoActual() {
@@ -282,17 +284,18 @@ function vistaTransicion() {
 
 // ------------------------------------------------------------------ pestañas del panel (Encuadre · Color · Exportar)
 function pestana(p) {
-  for (const b of document.querySelectorAll('#pestanas button')) b.classList.toggle('on', b.dataset.p === p);
+  document.body.dataset.etapa = p;
+  const tx = (typeof ETAPA_TXT !== 'undefined' && ETAPA_TXT[p]) || ['', ''];
+  $('#etTit').textContent = tx[0]; $('#etSub').textContent = tx[1];
   for (const el of document.querySelectorAll('#panelEditor [data-pestana]')) el.hidden = el.dataset.pestana !== p;
   document.body.classList.toggle('pest-color', p === 'color');
   $('#filtros').hidden = p !== 'color';
   try { localStorage.setItem('reencuadre.pestana', p); } catch (e) { /* sin almacenamiento */ }
-  if (S.ed) ajustarVertical();
+  if (S.ed) requestAnimationFrame(redibujarEditor);
+  if (window.pintarEtapas) pintarEtapas();
   $('#inspCuerpo').scrollTop = 0;
   for (const x of document.querySelectorAll('#inspRiel [data-p]')) x.classList.toggle('on', x.dataset.p === p);
 }
-$('#pestanas').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) pestana(b.dataset.p); });
-(function () { let p = 'encuadre'; try { p = localStorage.getItem('reencuadre.pestana') || p; } catch (e) { /* */ } pestana(p); })();
 // en la pestaña Exportar se ve cuánto falta del render aunque estés en otra
 function marcarPestanaExportar() {
   const j = S.trabajos.find((x) => x.tipo === 'render' && (x.estado === 'corriendo' || x.estado === 'en cola'));
@@ -399,6 +402,7 @@ async function abrir(id, forzarCorreccion) {
   S.tray = await api('/api/proyectos/' + id + '/trayectoria');
   mostrarPersp();
   mostrarOjo();
+  if (window.iniciarMalla) iniciarMalla();
   mostrarTrans();
   $('#cajaOrig').style.aspectRatio = S.W + ' / ' + S.H;
   video.src = '/api/proyectos/' + id + '/proxy.mp4';
@@ -733,6 +737,7 @@ function dibujarVertical(r) {
     ajustarCanvas(go);
     glO.dibujar(video, 0, 0, video.videoWidth, video.videoHeight, conColor);
   }
+  if (window.dibujarMallaOv) dibujarMallaOv();
   $('#marcaRecorte').hidden = !(window.fueraDelMontaje && fueraDelMontaje());
   vistaTransicion();
   const ahora = performance.now();

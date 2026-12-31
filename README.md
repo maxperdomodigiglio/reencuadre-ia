@@ -203,10 +203,14 @@ El editor ocupa toda la ventana y se organiza en cuatro zonas: la **barra superi
   previa ya la incluye y por eso se titula **Corregido**. El botón **Sin corregir** (o la tecla **C**) muestra el
   cuadro actual tal como salió de la cámara, para compararlo; se actualiza al moverse cuadro a cuadro y se desactiva
   al reproducir. No requiere una vista previa adicional.
-- **Inspector**: pestañas **Encuadre**, **Color** (con medidor y filtros) y **Exportar** (con las *Opciones
-  avanzadas* contraídas). Cada bloque se contrae desde su título y el botón **⟩** oculta el inspector para ampliar
-  los videos; se restablece desde la barra lateral. La pestaña *Exportar* indica el progreso del render aunque esté
-  activa otra pestaña.
+- **Etapas**: una barra superior ordena el trabajo en siete pasos: **1 Clips · 2 Corrección · 3 Encuadre ·
+  4 Deformación · 5 Montaje · 6 Color · 7 Exportar**. Se avanza con **Siguiente** y **Anterior**, o directamente con un
+  clic en cualquier paso. Cada etapa muestra solo sus controles; los pasos 3 a 7 se habilitan una vez analizado el clip.
+  El número resaltado en color indica que esa etapa ya tiene cambios en el clip. El paso *Exportar* muestra el progreso
+  del render en curso.
+- **Inspector**: contiene los controles de la etapa activa. Cada bloque se contrae desde su título y el botón **⟩**
+  oculta el inspector para ampliar los videos. En *Montaje*, la línea de tiempo y la curva de velocidad ocupan todo el
+  ancho; en las demás etapas solo se muestra la línea de tiempo.
 - El montaje y la curva de velocidad también pueden contraerse (▾). En pantallas de poca altura, la curva de
   velocidad se muestra contraída al inicio.
 - Al situar el puntero sobre un control se muestra una descripción de su función. Las explicaciones extensas se
@@ -226,6 +230,8 @@ El editor ocupa toda la ventana y se organiza en cuatro zonas: la **barra superi
   permite corregirlo manualmente. Si el detector pierde al sujeto elegido y lo reencuentra con otro número (algo
   habitual tras un giro, una ola o una oclusión breve), el seguimiento continúa con él sin necesidad de volver a
   elegirlo.
+**Deformación**
+
 - **Perspectiva del recuadro**: en un gran angular, los elementos cercanos al borde aparecen estirados en sentido
   horizontal, por lo que un sujeto seguido cerca del borde se deforma. La opción *Que el sujeto no se deforme* toma el
   recuadro de una versión del cuadro corregida en sentido horizontal (proyección conforme): el sujeto conserva sus
@@ -240,6 +246,15 @@ El editor ocupa toda la ventana y se organiza en cuatro zonas: la **barra superi
   video 16:9 y con el 100 %, la totalidad. No aparecen bordes negros. Es compatible con la perspectiva del recuadro, con
   el seguimiento y con los modos fijo y centrado, y la vista previa del editor muestra el resultado. Reemplaza al *ojo de
   pez vertical* de la versión 1.12.0; las ediciones que lo utilizaban pasan a este modo.
+
+- **Deformar con puntos**: la opción *Acomodar la imagen a mano* muestra sobre el resultado una red de puntos (3×3, 5×5,
+  7×7 o 9×9). Al arrastrar un punto, la imagen lo acompaña de forma suave. Los puntos del borde se desplazan hacia
+  afuera o a lo largo del borde, de modo que no aparecen zonas negras, y los puntos vecinos no pueden cruzarse. El doble
+  clic devuelve un punto a su lugar; con Mayús el movimiento es más fino y las flechas del teclado lo desplazan de a
+  poco. *Mover los dos lados a la vez* repite cada cambio en espejo. Cuatro controles generales (*curvatura*, *cielo y
+  piso*, *costados* y *verticales*) resuelven los casos habituales y se combinan con los puntos. *Ver sin deformar*
+  permite comparar mientras se mantiene presionado. La deformación es la misma durante todo el clip, se suma al gran
+  angular y a la perspectiva, y no requiere volver a analizar.
 
 **Montaje** (la línea de tiempo representa el video final)
 
@@ -342,7 +357,7 @@ ya renderizado se conserva y puede reanudarse más adelante. Retimorph ejecuta u
 abre nuevamente mientras renderiza, espera la respuesta de la copia existente y abre otra ventana de esa misma copia.
 Con varias ventanas abiertas, la aplicación se cierra al cerrar la última.
 
-La sección **Trabajos** (pestaña Exportar) muestra los renders reales a partir del estado del disco: los de la ventana
+La sección **Trabajos** (etapa Exportar) muestra los renders reales a partir del estado del disco: los de la ventana
 actual, los que esté realizando otra copia (con su progreso y **Detener**), los que quedaron incompletos en cualquier
 proyecto (**Retomar** o **Descartar**) y un aviso con **Cerrar las otras copias** si hay más de una abierta. Un
 render no se inicia si otra copia ya está procesando el mismo trabajo.
